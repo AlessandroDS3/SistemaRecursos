@@ -2,10 +2,10 @@
 
 import re
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import app as modulo_app
-from app import ManejadorSinVersion, create_app, iniciar_servidor_web
+from app import ManejadorSinVersion, create_app
 from servicios.reportes.filtro_reporte import FiltroReporte
 from tests.soporte_roles import crear_cliente_con_sesion_simulada, crear_cuenta_de_prueba
 from tests.unitarios.test_presentacion_reportes import fila_de_ejemplo
@@ -57,29 +57,38 @@ class CabecerasSeguridadTest(unittest.TestCase):
 
 
 class ArranqueServidorTest(unittest.TestCase):
+    def setUp(self):
+        self.aplicacion = self.enterContext(patch.object(modulo_app, 'create_app')).return_value
+        self.detener = self.enterContext(patch.object(modulo_app, 'Event')).return_value
+        self.crear_hilo = self.enterContext(patch.object(modulo_app, 'Thread'))
+        self.hilo = self.crear_hilo.return_value
+        self.enterContext(patch.object(modulo_app.logging, 'basicConfig'))
+
     def test_manejador_no_revela_versiones(self):
         self.assertEqual(ManejadorSinVersion.version_string(None), 'SistemaRecursos')
 
-    def iniciar_con(self, argumentos):
-        aplicacion = MagicMock()
-        detener = MagicMock()
-        with patch.object(modulo_app, 'create_app', return_value=aplicacion), \
-                patch.object(modulo_app, 'iniciar_procesador_vencimientos', return_value=detener) as procesador, \
-                patch.object(modulo_app.logging, 'basicConfig'):
-            iniciar_servidor_web(argumentos)
-        return aplicacion, procesador, detener
-
     def test_inicia_web_y_procesador_con_el_manejador_sin_version(self):
-        aplicacion, procesador, detener = self.iniciar_con([])
-        procesador.assert_called_once()
-        self.assertIs(aplicacion.run.call_args.kwargs['request_handler'], ManejadorSinVersion)
-        self.assertEqual(aplicacion.run.call_args.kwargs['host'], '127.0.0.1')
-        detener.set.assert_called_once()
+        modulo_app.iniciar_sistema()
+        self.crear_hilo.assert_called_once_with(
+            target=modulo_app.ejecutar_procesador, args=(self.detener,), name='vencimientos',
+        )
+        self.hilo.start.assert_called_once()
+        self.aplicacion.run.assert_called_once()
+        opciones = self.aplicacion.run.call_args.kwargs
+        self.assertIs(opciones['request_handler'], ManejadorSinVersion)
+        self.assertEqual(opciones['host'], '127.0.0.1')
+        self.assertFalse(opciones['use_reloader'])
+        self.detener.set.assert_called_once()
+        self.hilo.join.assert_called_once_with()
 
-    def test_sin_procesador_solo_inicia_la_web(self):
-        aplicacion, procesador, _ = self.iniciar_con(['--sin-procesador'])
-        procesador.assert_not_called()
-        aplicacion.run.assert_called_once()
+    def test_cierra_el_procesador_si_falla_la_web(self):
+        self.aplicacion.run.side_effect = RuntimeError('Web no disponible')
+
+        with self.assertRaisesRegex(RuntimeError, 'Web no disponible'):
+            modulo_app.iniciar_sistema()
+
+        self.detener.set.assert_called_once()
+        self.hilo.join.assert_called_once_with()
 
 
 if __name__ == '__main__':

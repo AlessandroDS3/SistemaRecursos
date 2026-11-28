@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from dominio.compartido.validacion import Conflicto
 from dominio.gestion_personas_usuarios.cuenta import version_cuenta
-from dominio.gestion_personas_usuarios.rol import permisos_del_rol
+from dominio.gestion_personas_usuarios.rol import obtener_permisos_del_rol
 from repositorio.base_datos.base_sql import RepositorioSQL
 from repositorio.personas_usuarios.repositorio_acceso_sql import RepositorioAccesoSQL
 from servicios.personas_usuarios.servicio_cuenta import ServicioAplicacionCuenta
@@ -32,8 +32,8 @@ class PermisosFijosTest(unittest.TestCase):
             ('ADMINISTRADOR', administrador),
         ):
             with self.subTest(rol=rol):
-                self.assertEqual(permisos_del_rol(rol), permisos)
-        self.assertFalse(permisos_del_rol('OTRO'))
+                self.assertEqual(obtener_permisos_del_rol(rol), permisos)
+        self.assertFalse(obtener_permisos_del_rol('OTRO'))
 
     def test_autenticacion_no_consulta_permisos_editables_en_sql(self):
         for rol in ('USUARIO', 'ENCARGADO_PRESTAMOS', 'ADMINISTRADOR'):
@@ -66,25 +66,25 @@ class PermisosFijosTest(unittest.TestCase):
             id_usuario=1, dni_persona='20000001', rol='ADMINISTRADOR', estado_cuenta='ACTIVA',
             estado_persona='ACTIVA', debe_cambiar_clave=False,
             nombre_usuario='admin', contrasena_hash='hash-de-prueba',
-            permisos=permisos_del_rol('ADMINISTRADOR'),
+            permisos=obtener_permisos_del_rol('ADMINISTRADOR'),
         )
         usuario = dict(admin, id_usuario=2, dni_persona='20000002', rol='USUARIO', nombre_usuario='usuario')
         repo.consultar_cuenta_actor.return_value = admin
-        repo.consultar_cuentas_para_actualizar.return_value = [admin, usuario]
+        repo.consultar_cuentas_con_bloqueo.return_value = [admin, usuario]
         servicio = ServicioAplicacionCuenta(repo)
         datos = dict(rol='ENCARGADO_PRESTAMOS', version=version_cuenta(usuario))
-        servicio.actualizar_cuenta('20000002', datos, 1)
-        repo.actualizar_cuenta.assert_called_once_with(2, {'rol': 'ENCARGADO_PRESTAMOS'})
-        repo.actualizar_cuenta.reset_mock()
+        servicio.editar_cuenta('20000002', datos, 1)
+        repo.guardar_cambios_cuenta.assert_called_once_with(2, {'rol': 'ENCARGADO_PRESTAMOS'})
+        repo.guardar_cambios_cuenta.reset_mock()
         with self.assertRaisesRegex(ValueError, 'Rol inexistente'):
-            servicio.actualizar_cuenta('20000002', dict(datos, rol='OTRO'), 1)
+            servicio.editar_cuenta('20000002', dict(datos, rol='OTRO'), 1)
         with self.assertRaises(Conflicto):
-            servicio.actualizar_cuenta('20000002', dict(datos, version='anterior'), 1)
+            servicio.editar_cuenta('20000002', dict(datos, version='anterior'), 1)
         with self.assertRaisesRegex(ValueError, 'al menos una cuenta administradora'):
-            servicio.actualizar_cuenta('20000001', dict(rol='USUARIO', version=version_cuenta(admin)), 1)
-        repo.actualizar_cuenta.assert_not_called()
+            servicio.editar_cuenta('20000001', dict(rol='USUARIO', version=version_cuenta(admin)), 1)
+        repo.guardar_cambios_cuenta.assert_not_called()
         repo.consultar_cuenta_actor.return_value = dict(
-            admin, rol='ENCARGADO_PRESTAMOS', permisos=permisos_del_rol('ENCARGADO_PRESTAMOS')
+            admin, rol='ENCARGADO_PRESTAMOS', permisos=obtener_permisos_del_rol('ENCARGADO_PRESTAMOS')
         )
         with self.assertRaises(PermissionError):
-            servicio.actualizar_cuenta('20000002', dict(datos, rol='ADMINISTRADOR'), 1)
+            servicio.editar_cuenta('20000002', dict(datos, rol='ADMINISTRADOR'), 1)

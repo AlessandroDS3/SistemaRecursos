@@ -37,10 +37,10 @@ class ServicioAplicacionPrestamo:
             cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'USUARIOS_GESTIONAR')
             if cuenta['rol'] != 'ADMINISTRADOR' or cuenta['dni_persona'] == operador:
                 raise PermissionError('La autorización debe emitirla otro administrador.')
-            if not op.consultar_operador_autorizable(operador):
+            if not op.es_operador_autorizable(operador):
                 raise ValueError('El DNI debe corresponder a un encargado o administrador activo.')
             if prestamo_id is not None:
-                prestamo = op.consultar_prestamo_para_actualizar(prestamo_id)
+                prestamo = op.consultar_prestamo_operativo_con_bloqueo(prestamo_id)
                 if prestamo is None:
                     raise NoEncontrado('Préstamo inexistente.')
                 if prestamo['dni_persona'] != operador and not op.es_participante(prestamo_id, operador):
@@ -77,7 +77,7 @@ class ServicioAplicacionPrestamo:
             raise PermissionError('Otro responsable autorizado debe revisar este caso.')
 
     @staticmethod
-    def validar_autorizacion_si_es_recepcion_propia(op, prestamo, documento, codigo):
+    def validar_autorizacion_de_recepcion_propia(op, prestamo, documento, codigo):
         if ServicioAplicacionPrestamo.es_titular_o_integrante_del_prestamo(op, prestamo, documento):
             return ServicioAplicacionPrestamo.validar_autorizacion_propia(
                 op, documento, 'DEVOLUCION', codigo, prestamo['id_prestamo']
@@ -176,10 +176,10 @@ class ServicioAplicacionPrestamo:
             cuenta = exigir_permiso(
                 operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
-            prestamo = operacion.consultar_prestamo_para_actualizar(validar_entero(identificador))
+            prestamo = operacion.consultar_prestamo_operativo_con_bloqueo(validar_entero(identificador))
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
-            autorizacion = self.validar_autorizacion_si_es_recepcion_propia(operacion, prestamo, cuenta['dni_persona'],
+            autorizacion = self.validar_autorizacion_de_recepcion_propia(operacion, prestamo, cuenta['dni_persona'],
                                                            datos.get('autorizacion'))
             por_id = {d['id_detalle']: d for d in prestamo['detalles']}
             for devolucion in devoluciones:
@@ -193,7 +193,7 @@ class ServicioAplicacionPrestamo:
                 registrar_sancion_por_retraso(
                     operacion.sanciones, detalle, ahora
                 )
-                operacion.registrar_devolucion(detalle, devolucion, ahora, cuenta['dni_persona'])
+                operacion.guardar_devolucion(detalle, devolucion, ahora, cuenta['dni_persona'])
                 detalle['fecha_devolucion'] = ahora
                 detalle['condicion_devolucion'] = devolucion.condicion
                 if hay_danio_nuevo(detalle['condicion_entrega'], devolucion.condicion):
@@ -205,7 +205,7 @@ class ServicioAplicacionPrestamo:
                         operacion.sanciones, detalle, devolucion.condicion, cuenta['dni_persona'], ahora,
                     )
             nuevo = calcular_estado_prestamo(prestamo['detalles'], ahora)
-            operacion.actualizar_estado_prestamo(
+            operacion.guardar_estado_prestamo(
                 prestamo, nuevo, cuenta['dni_persona'], f'Recepción de {len(detalles)} bien(es).'
             )
             if autorizacion:
@@ -215,7 +215,7 @@ class ServicioAplicacionPrestamo:
         nota = validar_texto(motivo, 'Discrepancia observada', 200, True)
         with self.repositorio.transaccion() as op:
             cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
-            prestamo = op.consultar_prestamo_para_actualizar(validar_entero(identificador))
+            prestamo = op.consultar_prestamo_operativo_con_bloqueo(validar_entero(identificador))
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
             detalle_id = validar_entero(detalle_id)
@@ -235,7 +235,7 @@ class ServicioAplicacionPrestamo:
             cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'USUARIOS_GESTIONAR')
             if cuenta['rol'] != 'ADMINISTRADOR':
                 raise PermissionError('Solo el administrador puede rectificar devoluciones.')
-            prestamo = op.consultar_prestamo_para_actualizar(identificador)
+            prestamo = op.consultar_prestamo_operativo_con_bloqueo(identificador)
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
             detalle = next((fila for fila in prestamo['detalles'] if fila['id_detalle'] == detalle_id), None)
@@ -258,7 +258,7 @@ class ServicioAplicacionPrestamo:
             op.rectificar_devolucion(detalle, movimiento, nota, cuenta['dni_persona'])
             detalle['fecha_devolucion'] = None
             estado = calcular_estado_prestamo(prestamo['detalles'], op.consultar_fecha_actual())
-            op.actualizar_estado_prestamo(prestamo, estado, cuenta['dni_persona'],
+            op.guardar_estado_prestamo(prestamo, estado, cuenta['dni_persona'],
                                          f'Rectificación de devolución del detalle #{detalle_id}. {nota}'[:255])
 
     def registrar_perdida_bien_material(self, identificador, detalle_id, motivo, actor, *, gravedad='GRAVE'):
@@ -267,7 +267,7 @@ class ServicioAplicacionPrestamo:
             cuenta = exigir_permiso(
                 operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
-            prestamo = operacion.consultar_prestamo_para_actualizar(validar_entero(identificador))
+            prestamo = operacion.consultar_prestamo_operativo_con_bloqueo(validar_entero(identificador))
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
             self.exigir_operador_que_no_participe_en_el_prestamo(operacion, prestamo, cuenta['dni_persona'])
@@ -287,15 +287,15 @@ class ServicioAplicacionPrestamo:
                 prestamo, detalle, cuenta['dni_persona'], motivo
             )
 
-    def actualizar_estados_prestamos_vencidos(self, actor):
+    def registrar_vencimientos_de_prestamos(self, actor):
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
                 operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
             for fila in operacion.consultar_prestamos({'estado': 'VENCIDO'}):
-                prestamo = operacion.consultar_prestamo_para_actualizar(fila['id_prestamo'])
+                prestamo = operacion.consultar_prestamo_operativo_con_bloqueo(fila['id_prestamo'])
                 nuevo = calcular_estado_prestamo(prestamo['detalles'], operacion.consultar_fecha_actual())
                 if nuevo != prestamo['estado']:
-                    operacion.actualizar_estado_prestamo(
+                    operacion.guardar_estado_prestamo(
                         prestamo, nuevo, cuenta['dni_persona'], 'Vencimiento registrado.'
                     )

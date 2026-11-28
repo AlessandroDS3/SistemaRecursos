@@ -51,17 +51,38 @@ $env:DB_NAME = 'prestamos_escuela_pruebas'   # o 'prestamos_escuela' para uso re
 
 ### 2.3 Crear el administrador con `schema.sql`
 
-Si elegiste `schema.sql`, crea la primera cuenta desde la carpeta `SistemaRecursos`.
+Si la base todavía no tiene cuentas, crea la primera desde `SistemaRecursos` con el
+entorno y la conexión a MySQL ya configurados. Si la persona ya está registrada y
+activa, basta con indicar su DNI y el nombre de usuario.
 
 ```powershell
 $env:DB_NAME = 'prestamos_escuela'
-.\run.ps1 -CrearAdministrador
+..\.venv\Scripts\python.exe -m herramientas.crear_administrador --dni 10000001 --usuario ana
 ```
 
-El script pide los datos del responsable y muestra un código de un solo uso. Después de iniciar
-la web, entra a **Activar cuenta** dentro de las próximas 24 horas para elegir la contraseña.
-Esta opción solo está disponible mientras la base no tenga cuentas. Usa `prestamos_escuela`
-también en `config.local.ps1` si configuraste la conexión allí.
+Para una instalación vacía con `schema.sql`, puedes registrar a la persona y su
+cuenta en el mismo comando. Indica el `--tipo` institucional, los nombres y
+apellidos, y los campos que correspondan. La primera cuenta recibe el rol
+`ADMINISTRADOR` para cualquiera de los tres tipos.
+
+| Tipo | Datos adicionales |
+|---|---|
+| `ESTUDIANTE` | `--cui`. El correo, el ciclo y el estado de matrícula son opcionales. |
+| `DOCENTE` | `--correo`, `--codigo-docente`, `--departamento-academico`, `--facultad` y `--escuela-profesional`. |
+| `ADMINISTRATIVO` | `--correo`, `--codigo-empleado` y `--area`. |
+
+Por ejemplo, para registrar a un estudiante como primer administrador:
+
+```powershell
+..\.venv\Scripts\python.exe -m herramientas.crear_administrador `
+    --tipo ESTUDIANTE --dni 20000001 --nombres Ana --apellidos Perez `
+    --cui 20100001 --usuario ana
+```
+
+El comando muestra un código de un solo uso. Inicia el sistema con
+`..\.venv\Scripts\python.exe app.py` en la misma terminal y entra a
+**Activar cuenta** dentro de las próximas 24 horas para elegir la contraseña.
+Esta opción solo está disponible mientras la base no tenga cuentas.
 
 ### 2.4 Iniciar el sistema
 
@@ -69,21 +90,13 @@ también en `config.local.ps1` si configuraste la conexión allí.
 .\run.ps1
 ```
 
-Desde `SistemaRecursos`, el script prepara `.venv` e instala las dependencias la primera vez
-o cuando cambia `requirements.txt`. Luego inicia la web y la revisión automática de vencimientos.
+Desde `SistemaRecursos`, el script instala las dependencias al preparar `.venv`.
+Luego inicia la web y ejecuta la revisión automática de vencimientos en un hilo en segundo plano.
 Abre <http://127.0.0.1:5001>.
 
-Para operarlos por separado, usa PowerShell en dos terminales:
-
-```powershell
-.\run.ps1 -SoloProcesador
-.\run.ps1 -SoloWeb
-```
-
-Si usas `flask run` o un servidor WSGI que importe `create_app`, ejecuta el procesador
-independiente. Ambos deben apuntar a la misma base. El procesador revisa cada 30 segundos,
-coordina la ejecución por base y vuelve a intentar los ciclos que fallan. Inicio muestra
-la última revisión correcta y un aviso si queda desactualizada.
+Con el entorno y MySQL ya configurados, `python app.py` también inicia la web
+y el procesador juntos. El procesador revisa cada 30 segundos y coordina la ejecución
+por base. Si un ciclo falla, registra el error en la consola y reintenta en el siguiente.
 
 ### Actualizar una base que ya tiene reservas
 
@@ -131,7 +144,7 @@ $env:TEST_MYSQL_PASSWORD = 'contraseña_del_servidor_de_pruebas'
 | El navegador muestra el diseño antiguo | Caché del navegador | Recarga con Ctrl + F5 |
 | «Demasiados intentos fallidos» al iniciar sesión | 5 intentos fallidos seguidos de esa cuenta (o 20 del mismo equipo) | Espera 15 minutos; reiniciar la aplicación también borra el contador |
 | «Tu sesión terminó» | 30 minutos sin actividad u 8 horas desde el ingreso | Vuelve a iniciar sesión |
-| Aviso en Inicio: «La revisión automática … no se está ejecutando» | Procesador detenido o error de MySQL | Revisa el proceso y el último error que muestra Inicio |
+| Las revisiones automáticas dejaron de aplicarse | Procesador detenido o error de MySQL | Revisa los mensajes de la terminal donde iniciaste el sistema |
 | `Puerto 5001 en uso` | Otra instancia sigue abierta | Cierra la otra ventana o define `$env:PORT = '5002'` |
 
 ## 5. Seguridad al publicar en red

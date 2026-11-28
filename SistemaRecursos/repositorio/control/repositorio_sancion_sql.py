@@ -109,7 +109,7 @@ class RepositorioSancionSQL(RepositorioSQL):
     def registrar_sancion(self, datos):
         return self.insertar_fila_sql('sancion', datos)
 
-    def actualizar_sancion(self, identificador, datos):
+    def guardar_cambios_sancion(self, identificador, datos):
         permitidos = {
             'gravedad', 'fecha_inicio_nivel', 'fecha_fin', 'motivo', 'descripcion', 'estado',
             'fecha_regularizacion', 'tipo_regularizacion', 'dni_regularizacion',
@@ -121,7 +121,7 @@ class RepositorioSancionSQL(RepositorioSQL):
         self.ejecutar_escritura_sql('UPDATE sancion SET ' + ','.join(k + '=%s' for k in datos)
                       + ' WHERE id_sancion=%s', (*datos.values(), identificador))
 
-    def actualizar_incidencia(self, identificador, datos):
+    def guardar_cambios_incidencia(self, identificador, datos):
         if not datos or set(datos) - {'tipo', 'estado', 'descripcion', 'dni_registrador'}:
             raise ValueError('Campos de incidencia inválidos.')
         self.ejecutar_escritura_sql('UPDATE incidencia SET ' + ','.join(k + '=%s' for k in datos)

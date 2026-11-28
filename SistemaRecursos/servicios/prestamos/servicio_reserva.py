@@ -58,20 +58,20 @@ class ServicioAplicacionReserva:
         recursos = validar_recursos_de_reserva(datos)
         with self.repositorio.transaccion() as op:
             cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'RESERVAS_PROPIAS_GESTIONAR')
-            principal = Reserva.desde_formulario(
+            principal = Reserva.crear(
                 dict(datos, id_recurso=recursos[0]), cuenta['dni_persona'], op.consultar_fecha_actual(),
             )
             lineas = [principal, *(replace(principal, id_recurso=r, participantes=()) for r in recursos[1:])]
             self._bloquear_recursos_y_personas(op, lineas)
             self._validar_cupo_y_recursos_de_reserva(op, lineas, nueva=True)
-            configuracion = self._obtener_horario_y_plazos_de_reserva(op)
-            HorarioAtencion.desde_datos(configuracion).obtener_cierre_si_hay_atencion(principal.fecha_requerida)
+            configuracion = self._consultar_horario_y_plazos_de_reserva(op)
+            HorarioAtencion.desde_diccionario(configuracion).obtener_cierre_si_hay_atencion(principal.fecha_requerida)
             limite = self._leer_plazos_de_reserva(configuracion).calcular_vencimiento_de_reserva(
                 principal.fecha_requerida, 'espera',
             )
-            identificador = op.guardar_nueva_reserva(principal.con_plazo_de_espera(limite))
+            identificador = op.registrar_reserva(principal.con_plazo_de_espera(limite))
             for linea in lineas[1:]:
-                op.guardar_nueva_reserva(replace(linea.con_plazo_de_espera(limite), id_reserva_principal=identificador))
+                op.registrar_reserva(replace(linea.con_plazo_de_espera(limite), id_reserva_principal=identificador))
             op.registrar_historial_estado('RESERVA', identificador, None, principal.estado,
                                          principal.dni_persona, 'Solicitud registrada.')
             return identificador
@@ -118,7 +118,7 @@ class ServicioAplicacionReserva:
         return [principal, *op.consultar_lineas_de_reserva(identificador, bloquear=True)]
 
     @staticmethod
-    def _obtener_horario_y_plazos_de_reserva(op: IRepositorioReserva) -> dict:
+    def _consultar_horario_y_plazos_de_reserva(op: IRepositorioReserva) -> dict:
         fila = op.consultar_horario_y_plazos_de_reserva()
         if fila is None:
             raise ValueError('Configura los plazos de reserva en Políticas.')
@@ -151,7 +151,7 @@ class ServicioAplicacionReserva:
         for recurso in sorted({linea.id_recurso for linea in lineas}):
             if op.consultar_primera_reserva_en_espera(recurso, ahora) != principal.identificador:
                 raise Conflicto('Atiende primero la reserva anterior de este recurso.')
-        plazos = self._leer_plazos_de_reserva(self._obtener_horario_y_plazos_de_reserva(op))
+        plazos = self._leer_plazos_de_reserva(self._consultar_horario_y_plazos_de_reserva(op))
         inicio_retiro = max(ahora, principal.fecha_requerida)
         limite = plazos.calcular_vencimiento_de_reserva(inicio_retiro, 'retiro')
         preparadas = []
@@ -228,7 +228,7 @@ class ServicioAplicacionReserva:
         op: IRepositorioReserva, anterior: Reserva, actuales: list[Reserva], actor: str | None, nota: str
     ) -> None:
         for linea in actuales:
-            op.actualizar_reserva(linea)
+            op.guardar_cambios_reserva(linea)
         op.registrar_historial_estado('RESERVA', anterior.identificador, anterior.estado, actuales[0].estado, actor, nota)
 
     @staticmethod

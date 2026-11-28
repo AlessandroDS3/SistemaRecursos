@@ -22,7 +22,7 @@ class FiltroReporte:
     dni_persona: str = ''
 
     @classmethod
-    def desde_datos(cls, datos):
+    def desde_diccionario(cls, datos):
         return cls(**{k: datos[k] for k in cls.__dataclass_fields__ if k in datos})
 
     def __post_init__(self):

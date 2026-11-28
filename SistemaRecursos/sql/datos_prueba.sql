@@ -326,14 +326,6 @@ CREATE TABLE IF NOT EXISTS solicitud_ampliacion (
   FOREIGN KEY (dni_resolucion) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS estado_procesador (
-  id_procesador              TINYINT PRIMARY KEY CHECK (id_procesador = 1),
-  ultima_ejecucion_correcta  DATETIME NULL,
-  ultimo_error_fecha         DATETIME NULL,
-  ultimo_error               VARCHAR(500) NULL,
-  fallos_consecutivos        INT NOT NULL DEFAULT 0
-) ENGINE=InnoDB;
-
 -- DATOS FICTICIOS. EJECUTAR SOLO EN UNA BASE NUEVA/VACIA.
 START TRANSACTION;
 
@@ -627,8 +619,6 @@ UPDATE bien_material SET fecha_registro=COALESCE(TIMESTAMP(fecha_adquisicion,'12
   LPAD(UPPER(CONV(id_bien*7919+104729,10,36)),6,'0'))
 WHERE id_bien BETWEEN 1 AND 201
 LIMIT 201;
-
-INSERT IGNORE INTO estado_procesador(id_procesador) VALUES (1);
 
 -- REGLAS GENERALES Y LIMITES DEMOSTRATIVOS.
 INSERT INTO `configuracion_general` (`id_configuracion`, `hora_apertura`, `hora_cierre`, `dias_atencion`, `plazo_espera`, `unidad_espera`, `plazo_retiro`, `unidad_retiro`, `dias_leve`, `dias_grave`, `dias_espera_perdida`) VALUES

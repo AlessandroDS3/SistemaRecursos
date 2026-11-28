@@ -140,7 +140,7 @@ class Reserva:
     participantes: tuple[str, ...] = ()
 
     @classmethod
-    def desde_formulario(cls, datos: Mapping, documento: str, ahora: datetime) -> 'Reserva':
+    def crear(cls, datos: Mapping, documento: str, ahora: datetime) -> 'Reserva':
         if datos.get('tipo_gestion', 'RESERVA') != 'RESERVA':
             raise ValueError('El préstamo inmediato se registra presencialmente con el encargado.')
         if datos.get('acepta_condiciones') != '1':

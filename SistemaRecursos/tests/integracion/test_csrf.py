@@ -30,7 +30,7 @@ class CsrfTest(unittest.TestCase):
             sesion['csrf'] = 'token'
         acceso = self.app.extensions['servicios']['acceso']
         with patch.object(acceso, 'autenticar_cuenta', return_value=crear_cuenta_de_prueba('USUARIO')) as autenticar, \
-                patch.object(acceso, 'crear_sesion_de_cuenta', return_value='token-sesion') as iniciar:
+                patch.object(acceso, 'registrar_sesion', return_value='token-sesion') as iniciar:
             respuesta = cliente.post('/login', data={
                 'csrf_token': 'token', 'usuario': 'prueba', 'clave': 'clave',
             })
@@ -42,7 +42,7 @@ class CsrfTest(unittest.TestCase):
 
     def test_accion_autenticada_con_token_unicode_no_ejecuta_cambios(self):
         cliente = crear_cliente_con_sesion_simulada(self, self.app, crear_cuenta_de_prueba('ADMINISTRADOR'))
-        with patch.object(self.app.extensions['servicios']['cuentas'], 'actualizar_cuenta') as actualizar:
+        with patch.object(self.app.extensions['servicios']['cuentas'], 'editar_cuenta') as actualizar:
             respuesta = cliente.post('/cuentas/20000002/editar', data={
                 'csrf_token': 'ñ', 'rol': 'USUARIO',
             })

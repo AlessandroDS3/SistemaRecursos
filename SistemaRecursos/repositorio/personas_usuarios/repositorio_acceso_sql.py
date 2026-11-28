@@ -1,5 +1,5 @@
 from dominio.gestion_personas_usuarios.acceso import CuentaAcceso
-from dominio.gestion_personas_usuarios.rol import Rol, permisos_del_rol
+from dominio.gestion_personas_usuarios.rol import Rol, obtener_permisos_del_rol
 from repositorio.base_datos.base_sql import RepositorioSQL
 
 
@@ -17,7 +17,7 @@ class RepositorioAccesoSQL(RepositorioSQL):
         if fila_cuenta is None:
             return None
         fila_cuenta['rol'] = Rol(fila_cuenta['rol'])
-        return CuentaAcceso(**fila_cuenta, permisos=permisos_del_rol(fila_cuenta['rol']))
+        return CuentaAcceso(**fila_cuenta, permisos=obtener_permisos_del_rol(fila_cuenta['rol']))
 
     def consultar_cuenta_por_usuario(self, nombre):
         return self._consultar_cuenta('u.nombre_usuario', nombre)
@@ -32,7 +32,7 @@ class RepositorioAccesoSQL(RepositorioSQL):
                 (identificador,),
             )
 
-    def crear_sesion(self, huella, id_usuario):
+    def registrar_sesion(self, huella, id_usuario):
         with self.transaccion() as operacion:
             operacion.ejecutar_escritura_sql(
                 '''INSERT INTO sesion_usuario(id_sesion,id_usuario,fecha_inicio,ultima_actividad)

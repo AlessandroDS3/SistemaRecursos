@@ -26,14 +26,8 @@ def registrar_inicio(app, servicios):
             else 0
         )
 
-        procesador = (
-            servicios['procesador'].consultar_estado_procesador()
-            if usuario.tiene_permiso('USUARIOS_GESTIONAR')
-            else None
-        )
         return render_template(
             'inicio.html',
             resumen=resumen,
             solicitudes_pendientes=solicitudes,
-            procesador=procesador,
         )

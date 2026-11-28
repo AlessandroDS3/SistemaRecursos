@@ -21,8 +21,9 @@ cd SistemaRecursos
 .\run.ps1
 ```
 
-`run.ps1` crea `.venv` si hace falta e instala las dependencias en la primera ejecución
-o cuando cambia `requirements.txt`. Solicita la contraseña de MySQL si hace falta.
+`run.ps1` crea `.venv` e instala las dependencias al preparar el entorno. Solicita
+la contraseña de MySQL para iniciar el sistema. Si cambia `requirements.txt`,
+actualiza el entorno con `..\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
 Puedes definir `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME` en el entorno
 o en `config.local.ps1`, que está excluido de Git.
 
@@ -32,18 +33,18 @@ El repositorio de reportes ejecuta las consultas de la aplicación. El archivo
 
 ### Instalación sin datos de demostración
 
-Importa `SistemaRecursos/sql/schema.sql`. Desde `SistemaRecursos`, crea la primera
-cuenta administradora e inicia el sistema con estos comandos.
+Importa `SistemaRecursos/sql/schema.sql` y configura la conexión a MySQL. Desde
+`SistemaRecursos`, puedes consultar cómo crear la primera cuenta. Si la persona
+ya está registrada y activa, basta con su DNI y un nombre de usuario.
 
 ```powershell
 $env:DB_NAME = 'prestamos_escuela'
-.\run.ps1 -CrearAdministrador
-.\run.ps1
+..\.venv\Scripts\python.exe -m herramientas.crear_administrador --help
 ```
 
-Introduce los datos del responsable cuando el comando te los pida. El código que muestra
-sirve para elegir la contraseña en **Activar cuenta** dentro de 24 horas. Si usas
-`config.local.ps1`, configura allí también `DB_NAME` como `prestamos_escuela`.
+La [guía de instalación](docs/GUIA_INSTALACION.md#23-crear-el-administrador-con-schemasql)
+incluye el comando completo. Con la conexión configurada, inicia la web y las revisiones
+con `..\.venv\Scripts\python.exe app.py`.
 
 ## Roles fijos
 
@@ -66,9 +67,8 @@ sanción conserva una copia de estos valores. Cambiarlos no modifica sanciones a
 - **Muy grave:** solo el administrador puede aplicarla y rehabilitarla, después
   de regularizar el incidente. No vence automáticamente.
 
-La revisión automática se ejecuta cada 30 segundos. `run.ps1` inicia la revisión y la web.
-Con `run.ps1 -SoloProcesador` puedes operar la revisión en otra terminal y usar
-`run.ps1 -SoloWeb` o un servidor que importe la fábrica Flask para la web.
+La revisión automática se ejecuta cada 30 segundos. Tanto `run.ps1` como
+`python app.py` inician la web y ejecutan la revisión en un hilo en segundo plano.
 Cumple leves y graves únicamente si terminó su periodo y el bien fue regularizado.
 Los posibles casos de pérdida o custodia se muestran como alertas para revisión;
 el tiempo transcurrido no confirma una pérdida ni aplica una muy grave.

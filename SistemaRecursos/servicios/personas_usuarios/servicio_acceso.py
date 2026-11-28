@@ -60,7 +60,7 @@ class ServicioAplicacionAcceso:
             # Se registra el intento sin la contraseña.
             registro.warning('Acceso fallido desde %s', clave_origen[1])
             return None
-        self.limitador_usuario.borrar_intentos_y_bloqueo(clave_usuario)
+        self.limitador_usuario.restablecer_intentos_y_bloqueo(clave_usuario)
         self.repositorio.registrar_ultimo_inicio_de_sesion(cuenta_acceso.id_usuario)
         return cuenta_acceso
 
@@ -74,10 +74,10 @@ class ServicioAplicacionAcceso:
             return None
         return cuenta_acceso
 
-    def crear_sesion_de_cuenta(self, id_usuario) -> str:
+    def registrar_sesion(self, id_usuario) -> str:
         """Registra una sesión en el servidor y devuelve el token que irá en la cookie."""
         token = token_urlsafe(32)
-        self.repositorio.crear_sesion(calcular_huella_del_token_de_sesion(token), validar_entero(id_usuario))
+        self.repositorio.registrar_sesion(calcular_huella_del_token_de_sesion(token), validar_entero(id_usuario))
         return token
 
     def validar_sesion(self, token, id_usuario) -> bool:

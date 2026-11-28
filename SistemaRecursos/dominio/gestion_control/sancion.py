@@ -47,7 +47,7 @@ class FaltaAutomatica:
     inicio: datetime
 
 
-def determinar_falta_por_retraso(detalle: PlazoDetallePrestamo, ahora: datetime) -> FaltaAutomatica | None:
+def calcular_falta_por_retraso(detalle: PlazoDetallePrestamo, ahora: datetime) -> FaltaAutomatica | None:
     if detalle.get('fecha_regularizacion') or not hay_retraso(detalle, ahora):
         return None
     return FaltaAutomatica(TipoIncidencia.RETRASO, 'LEVE', 'Devolución fuera de plazo', detalle['fecha_limite_devolucion'])
@@ -65,7 +65,7 @@ def evaluar_danio_nuevo(
     return FaltaAutomatica(TipoIncidencia.DANIO, 'GRAVE', observacion, ahora)
 
 
-def determinar_regularizacion_por_devolucion(
+def calcular_regularizacion_por_devolucion(
     sancion: SancionPorIncidencia, condicion: str,
 ) -> Literal['DEVOLUCION', 'RECUPERACION'] | None:
     if (sancion['estado'] != EstadoSancion.ACTIVA or sancion_tiene_regularizacion(sancion)
@@ -95,10 +95,10 @@ class ConfiguracionSanciones:
             ))
 
     @classmethod
-    def desde_datos(cls, datos):
+    def desde_diccionario(cls, datos):
         return cls(**{k: datos[k] for k in cls.__dataclass_fields__ if k in datos})
 
-    def como_diccionario(self):
+    def a_diccionario(self):
         return asdict(self)
 
     def calcular_periodo_por_gravedad(self, gravedad, inicio):
@@ -173,7 +173,7 @@ def calcular_cambios_de_sancion(sancion, gravedad, causa, motivo, ahora):
             observacion_regularizacion=None, id_bien_reposicion=None,
         )
     if sancion['gravedad'] != gravedad:
-        cambios.update(ConfiguracionSanciones.desde_datos(sancion).calcular_periodo_por_gravedad(gravedad, ahora))
+        cambios.update(ConfiguracionSanciones.desde_diccionario(sancion).calcular_periodo_por_gravedad(gravedad, ahora))
     return cambios
 
 

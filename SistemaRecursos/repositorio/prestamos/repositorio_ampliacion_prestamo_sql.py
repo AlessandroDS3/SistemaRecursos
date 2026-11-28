@@ -14,7 +14,7 @@ from repositorio.prestamos.repositorio_prestamo_sql import RepositorioPrestamoSQ
 
 
 class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
-    def consultar_datos_para_validar_ampliacion(self, prestamo: int, detalle: int) -> DatosParaValidarAmpliacion:
+    def consultar_datos_para_ampliar(self, prestamo: int, detalle: int) -> DatosParaValidarAmpliacion:
         recurso = self.consultar_sql(
             '''SELECT b.id_recurso FROM detalle_prestamo d JOIN bien_material b ON b.id_bien=d.id_bien
             WHERE d.id_prestamo=%s AND d.id_detalle=%s''', (prestamo, detalle), una=True,
@@ -55,8 +55,8 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
             ampliado=bool(fila['ampliado']),
         )
         return DatosParaValidarAmpliacion(
-            prestamo=cabecera, detalle=bien, politica=PoliticaPrestamo.desde_datos(politica) if politica else None,
-            horario=HorarioAtencion.desde_datos(horario) if horario else None,
+            prestamo=cabecera, detalle=bien, politica=PoliticaPrestamo.desde_diccionario(politica) if politica else None,
+            horario=HorarioAtencion.desde_diccionario(horario) if horario else None,
         )
 
     def consultar_restricciones_ampliacion(
@@ -134,7 +134,7 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
         if self._cursor.rowcount != 1:
             raise Conflicto('La solicitud ya fue resuelta. Recarga la lista.')
 
-    def actualizar_plazo_prestamo(self, detalle: int, anterior: datetime, nueva: datetime) -> None:
+    def guardar_ampliacion_detalle(self, detalle: int, anterior: datetime, nueva: datetime) -> None:
         self.ejecutar_escritura_sql(
             '''UPDATE detalle_prestamo SET fecha_limite_devolucion=%s,ampliado=TRUE
             WHERE id_detalle=%s AND fecha_limite_devolucion=%s

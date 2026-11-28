@@ -2,7 +2,7 @@
 -- Crea prestamos_escuela para una instalación nueva. Los datos ficticios se cargan con datos_prueba.sql.
 -- Esquema vigente para instalar el sistema desde cero.
 -- Incluye roles fijos, sanciones por gravedad, sesiones, mantenimientos, ampliaciones,
--- procesador y auditoría en historial_estado. Importa el archivo completo en una base nueva.
+-- y auditoría en historial_estado. Importa el archivo completo en una base nueva.
 -- CREATE TABLE IF NOT EXISTS no modifica la estructura de tablas ya existentes.
 SET NAMES utf8mb4;
 
@@ -341,14 +341,3 @@ CREATE TABLE IF NOT EXISTS solicitud_ampliacion (
   FOREIGN KEY (dni_solicitante) REFERENCES persona(dni) ON UPDATE CASCADE,
   FOREIGN KEY (dni_resolucion) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS estado_procesador (
-  id_procesador              TINYINT PRIMARY KEY CHECK (id_procesador = 1),
-  ultima_ejecucion_correcta  DATETIME NULL,
-  ultimo_error_fecha         DATETIME NULL,
-  ultimo_error               VARCHAR(500) NULL,
-  fallos_consecutivos        INT NOT NULL DEFAULT 0
-) ENGINE=InnoDB;
-
--- Fila operativa del procesador para que pueda iniciar desde la primera ejecución.
-INSERT IGNORE INTO estado_procesador(id_procesador) VALUES (1);

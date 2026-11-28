@@ -120,7 +120,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             parametros = (documento, documento)
         return self.consultar_sql(sql, parametros, una=True)
 
-    def consultar_prestamo_para_actualizar(self, identificador):
+    def consultar_prestamo_operativo_con_bloqueo(self, identificador):
         prestamo = self.consultar_sql(
             'SELECT id_prestamo,dni_persona,estado FROM prestamo WHERE id_prestamo=%s FOR UPDATE',
             (identificador,),
@@ -170,7 +170,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         return self.consultar_sql('''SELECT id_participante FROM participante_prestamo
             WHERE id_prestamo=%s AND dni_persona=%s FOR SHARE''', (prestamo, documento), una=True) is not None
 
-    def consultar_operador_autorizable(self, documento):
+    def es_operador_autorizable(self, documento):
         return self.consultar_sql('''SELECT u.id_usuario FROM usuario_sistema u
             JOIN persona p ON p.dni=u.dni_persona WHERE u.dni_persona=%s AND p.estado='ACTIVA'
             AND u.estado_cuenta='ACTIVA' AND u.rol IN ('ENCARGADO_PRESTAMOS','ADMINISTRADOR') FOR SHARE''',
@@ -330,7 +330,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             bienes=[BienParaEntrega(b['id_bien'], EstadoBien(b['estado']), b['id_categoria']) for b in bienes],
             hay_entregas_pendientes=bool(entregas),
             hay_reservas_con_prioridad=hay_reservas_con_prioridad,
-            politicas={p['id_categoria']: PoliticaPrestamo.desde_datos(p) for p in politicas},
+            politicas={p['id_categoria']: PoliticaPrestamo.desde_diccionario(p) for p in politicas},
             horario=HorarioAtencion(**configuracion) if configuracion else None,
             ahora=self.consultar_fecha_actual(),
         )
@@ -395,7 +395,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         return self.consultar_sql('SELECT * FROM politica_prestamo WHERE id_politica=%s',
                                   (identificador,), una=True)
 
-    def registrar_devolucion(self, detalle, devolucion, fecha, actor):
+    def guardar_devolucion(self, detalle, devolucion, fecha, actor):
         self.ejecutar_escritura_sql(
             '''UPDATE detalle_prestamo SET fecha_devolucion=%s,dni_encargado_devolucion=%s,
             condicion_devolucion=%s,observaciones_devolucion=%s WHERE id_detalle=%s
@@ -453,7 +453,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         self.registrar_historial_estado('BIEN_MATERIAL', detalle['id_bien'], detalle['estado_bien'],
                                      movimiento['estado_anterior'], actor, f'Rectificación: {motivo}'[:255])
 
-    def actualizar_estado_prestamo(self, prestamo, nuevo, actor, motivo):
+    def guardar_estado_prestamo(self, prestamo, nuevo, actor, motivo):
         self.ejecutar_escritura_sql(
             'UPDATE prestamo SET estado=%s WHERE id_prestamo=%s', (nuevo, prestamo['id_prestamo'])
         )

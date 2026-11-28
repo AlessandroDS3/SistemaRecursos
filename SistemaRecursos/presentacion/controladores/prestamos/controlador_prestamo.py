@@ -57,8 +57,8 @@ class ControladorPrestamo:
             ),
             (
                 '/vencimientos',
-                'actualizar_estados_prestamos_vencidos',
-                self.actualizar_estados_prestamos_vencidos,
+                'registrar_vencimientos_de_prestamos',
+                self.registrar_vencimientos_de_prestamos,
                 ['POST'],
             ),
         ):
@@ -219,7 +219,7 @@ class ControladorPrestamo:
         return redirect(obtener_url_del_detalle_de_prestamo(identificador))
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
-    def actualizar_estados_prestamos_vencidos(self):
-        self.servicio.actualizar_estados_prestamos_vencidos(g.usuario.id_usuario)
+    def registrar_vencimientos_de_prestamos(self):
+        self.servicio.registrar_vencimientos_de_prestamos(g.usuario.id_usuario)
         flash('Vencimientos registrados.')
         return redirect(obtener_url_de_regreso_a_prestamos())

@@ -80,7 +80,7 @@ class ControladorPoliticaPrestamo:
     @recuperar_formulario_tras_error(lambda self, identificador: self._mostrar_formulario_politica(identificador))
     def editar_politica_prestamo(self, identificador):
         if request.method == 'POST':
-            self.servicio.actualizar_politica_prestamo(
+            self.servicio.editar_politica_prestamo(
                 identificador, request.form.to_dict(), g.usuario.id_usuario
             )
             flash('Política actualizada.')

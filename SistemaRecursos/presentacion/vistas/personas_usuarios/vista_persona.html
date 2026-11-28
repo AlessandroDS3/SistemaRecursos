@@ -90,7 +90,7 @@
                   {{ insignia_de_estado('SIN_CUENTA' if not p.id_usuario else 'INACTIVA' if p.estado=='INACTIVA' else 'CON_ACCESO' if p.estado_cuenta=='ACTIVA' else p.estado_cuenta) }}
                   {% if g.usuario.tiene_permiso("USUARIOS_GESTIONAR") %}
                     {% if p.id_usuario or p.estado=="ACTIVA" %}
-                      <a href="{{ url_for('cuentas.actualizar_cuenta' if p.id_usuario else 'cuentas.registrar_cuenta',documento=p.dni) }}">{{ 'Ver cuenta' if p.id_usuario else 'Crear cuenta' }}</a>
+                      <a href="{{ url_for('cuentas.editar_cuenta' if p.id_usuario else 'cuentas.registrar_cuenta',documento=p.dni) }}">{{ 'Ver cuenta' if p.id_usuario else 'Crear cuenta' }}</a>
                     {% endif %}
                   {% endif %}
                 </td>
@@ -122,7 +122,7 @@
       {{ persona.estado }}
     </p>
     <dl>
-      {% for nombre, valor in persona.como_diccionario().items() if valor is not none and valor != '' and nombre not in ('estado_matricula','dni','nombres','apellidos','tipo','estado') %}
+      {% for nombre, valor in persona.a_diccionario().items() if valor is not none and valor != '' and nombre not in ('estado_matricula','dni','nombres','apellidos','tipo','estado') %}
         <dt>{{ nombre|replace('_', ' ')|title }}</dt>
         <dd>
           {{ valor }}
@@ -160,7 +160,7 @@
       {% endif %}
       {% if g.usuario.tiene_permiso("USUARIOS_GESTIONAR") %}
         {% if tiene_cuenta %}
-          <a href="{{ url_for('cuentas.actualizar_cuenta',documento=persona.dni) }}">Editar cuenta y rol</a>
+          <a href="{{ url_for('cuentas.editar_cuenta',documento=persona.dni) }}">Editar cuenta y rol</a>
         {% elif persona.estado=="ACTIVA" %}
           <a href="{{ url_for('cuentas.registrar_cuenta',documento=persona.dni) }}">Crear cuenta</a>
         {% endif %}

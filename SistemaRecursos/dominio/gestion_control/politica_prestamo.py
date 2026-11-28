@@ -51,7 +51,7 @@ class HorarioAtencion:
         self.dias_atencion = validar_entero(self.dias_atencion, 'Días de atención', maximo=127)
 
     @classmethod
-    def desde_datos(cls, datos: Mapping[str, Any]) -> 'HorarioAtencion':
+    def desde_diccionario(cls, datos: Mapping[str, Any]) -> 'HorarioAtencion':
         return cls(**{campo: datos[campo] for campo in cls.__dataclass_fields__ if campo in datos})
 
     def obtener_cierre_si_hay_atencion(self, fecha: datetime) -> datetime:
@@ -69,7 +69,7 @@ class HorarioAtencion:
             .replace(tzinfo=None)
         )
 
-    def siguiente_dia_de_atencion(self, fecha: datetime) -> datetime:
+    def calcular_proximo_dia_de_atencion(self, fecha: datetime) -> datetime:
         dia = fecha.replace(tzinfo=timezone.utc).astimezone(LIMA).weekday()
         dias = dias_habilitados(self.dias_atencion)
         desplazamiento = min((atencion - dia) % 7 for atencion in dias)
@@ -103,7 +103,7 @@ class PoliticaPrestamo:
         self.permite_salida = self.permite_salida in (True, 1, '1')
 
     @classmethod
-    def desde_datos(cls, datos: Mapping[str, Any]) -> 'PoliticaPrestamo':
+    def desde_diccionario(cls, datos: Mapping[str, Any]) -> 'PoliticaPrestamo':
         valores = {k: datos[k] for k in cls.__dataclass_fields__ if k in datos}
         for campo in ('tipo_persona', 'id_categoria', 'plazo_maximo', 'unidad_plazo'):
             valores.setdefault(campo, None)
@@ -117,7 +117,7 @@ class PoliticaPrestamo:
         fin = entrega + self.duracion
         return (
             min(fin, horario.obtener_cierre_si_hay_atencion(entrega)) if self.unidad_plazo is UnidadPlazo.HORAS
-            else horario.siguiente_dia_de_atencion(fin)
+            else horario.calcular_proximo_dia_de_atencion(fin)
         )
 
 

@@ -49,6 +49,6 @@ PERMISOS_POR_ROL = MappingProxyType({
 })
 
 
-def permisos_del_rol(rol: str) -> frozenset[str]:
+def obtener_permisos_del_rol(rol: str) -> frozenset[str]:
     """Un rol desconocido no concede acceso a ninguna operación."""
     return PERMISOS_POR_ROL.get(rol, frozenset())

@@ -8,7 +8,7 @@ class ServicioAplicacionReporte:
         self.repositorio = repositorio
 
     def consultar_reporte_filtrado(self, datos):
-        filtro = FiltroReporte.desde_datos(datos)
+        filtro = FiltroReporte.desde_diccionario(datos)
         if filtro.tipo in ('historial_bien', 'historial_persona'):
             return self._consultar_y_construir_historial(filtro)
         filas = self.repositorio.consultar_filas_reporte(filtro)

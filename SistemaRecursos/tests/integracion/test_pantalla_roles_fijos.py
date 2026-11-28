@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from app import create_app
-from dominio.gestion_personas_usuarios.rol import permisos_del_rol
+from dominio.gestion_personas_usuarios.rol import obtener_permisos_del_rol
 from tests.soporte_roles import crear_cliente_con_sesion_simulada, crear_cuenta_de_prueba
 
 
@@ -38,7 +38,7 @@ class PantallaRolesFijosTest(unittest.TestCase):
         })
         self.assertEqual(respuesta.status_code, 404)
         self.assertEqual(cliente.get('/roles').status_code, 404)
-        self.assertNotIn('ROLES_GESTIONAR', permisos_del_rol('USUARIO'))
+        self.assertNotIn('ROLES_GESTIONAR', obtener_permisos_del_rol('USUARIO'))
 
     def test_solo_administrador_puede_asignar_roles(self):
         cuentas = self.app.extensions['servicios']['cuentas']
@@ -46,7 +46,7 @@ class PantallaRolesFijosTest(unittest.TestCase):
         for rol in ('USUARIO', 'ENCARGADO_PRESTAMOS', 'ADMINISTRADOR'):
             with self.subTest(rol=rol):
                 cliente = self.crear_cliente_para_rol(rol)
-                with patch.object(cuentas, 'actualizar_cuenta') as actualizar:
+                with patch.object(cuentas, 'editar_cuenta') as actualizar:
                     respuesta = cliente.post('/cuentas/20000002/editar', data=datos)
                     if rol == 'ADMINISTRADOR':
                         self.assertEqual(respuesta.status_code, 302)

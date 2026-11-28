@@ -6,7 +6,7 @@ from dominio.gestion_recursos.bien_material import (
     ESTADOS_MANUALES,
     validar_cambio_estado_bien_material,
     validar_filtros_inventario,
-    version_bien_material,
+    calcular_version_bien_material,
 )
 from dominio.gestion_recursos.contratos_recursos import IRepositorioBienMaterial
 from dominio.gestion_recursos.mantenimiento import (
@@ -24,7 +24,7 @@ class ServicioAplicacionBienMaterial:
         fila = self.repositorio.consultar_bien_material(validar_entero(identificador))
         if fila is None:
             raise NoEncontrado('Bien inexistente.')
-        return dict(fila, version=version_bien_material(fila))
+        return dict(fila, version=calcular_version_bien_material(fila))
 
     def consultar_bienes_materiales(self, filtros) -> list[dict]:
         return self.repositorio.consultar_bienes_materiales(validar_filtros_inventario(filtros))
@@ -63,7 +63,7 @@ class ServicioAplicacionBienMaterial:
     def registrar_bien_material(self, datos: dict, actor: int) -> int:
         return self._validar_y_guardar_bien_material(datos, actor)
 
-    def actualizar_bien_material(self, identificador: int, datos: dict, actor: int) -> int:
+    def editar_bien_material(self, identificador: int, datos: dict, actor: int) -> int:
         return self._validar_y_guardar_bien_material(datos, actor, validar_entero(identificador))
 
     def _validar_y_guardar_bien_material(
@@ -80,13 +80,13 @@ class ServicioAplicacionBienMaterial:
             if identificador is not None and actual is None:
                 raise NoEncontrado('Bien inexistente.')
             if actual is not None:
-                exigir_version_vigente(datos.get('version'), version_bien_material(actual))
+                exigir_version_vigente(datos.get('version'), calcular_version_bien_material(actual))
             valores = dict(actual or {})
             valores.update(datos)
             id_recurso = (
                 actual['id_recurso'] if actual else validar_entero(datos.get('id_recurso'), 'Recurso')
             )
-            bien = BienMaterial.desde_datos(
+            bien = BienMaterial.desde_diccionario(
                 valores,
                 id_recurso=id_recurso,
                 id_bien=identificador,

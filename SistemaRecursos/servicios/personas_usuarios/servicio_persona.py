@@ -42,8 +42,8 @@ class ServicioAplicacionPersona:
         fila = self.repositorio.consultar_persona(validar_dni(documento))
         if fila is None:
             raise NoEncontrado('Persona inexistente.')
-        persona = Persona.desde_datos(fila)
-        return persona, calcular_version_de_registro(persona.como_diccionario())
+        persona = Persona.desde_diccionario(fila)
+        return persona, calcular_version_de_registro(persona.a_diccionario())
 
     def registrar_persona(self, datos: dict, actor: int) -> str:
         return self._validar_y_guardar_persona(datos, actor)
@@ -51,7 +51,7 @@ class ServicioAplicacionPersona:
     def consultar_cambios_tipo_persona(self, documento: str) -> list[dict]:
         return self.repositorio.consultar_cambios_tipo_persona(validar_dni(documento))
 
-    def actualizar_persona(self, documento: str, datos: dict, actor: int) -> str:
+    def editar_persona(self, documento: str, datos: dict, actor: int) -> str:
         return self._validar_y_guardar_persona(datos, actor, validar_dni(documento))
 
     def _validar_y_guardar_persona(
@@ -61,7 +61,7 @@ class ServicioAplicacionPersona:
         valores = dict(datos)
         if documento_anterior is None:
             valores['estado'] = 'ACTIVA'
-        persona = Persona.desde_datos(valores)
+        persona = Persona.desde_diccionario(valores)
         bloquear_cuentas = False
         if documento_anterior is not None:
             # Decide los bloqueos; la versión se vuelve a comprobar dentro de la transacción.
@@ -71,7 +71,7 @@ class ServicioAplicacionPersona:
                 persona.estado != persona_anterior.estado or persona.dni != documento_anterior
             )
         with self.repositorio.transaccion() as operacion:
-            cuentas = operacion.consultar_cuentas_para_actualizar() if bloquear_cuentas else []
+            cuentas = operacion.consultar_cuentas_con_bloqueo() if bloquear_cuentas else []
             actor_cuenta = exigir_permiso(operacion.consultar_cuenta_actor(actor), 'PERSONAS_GESTIONAR')
             if documento_anterior is not None:
                 # Estado y DNI conservan el orden cuentas -> persona; los demás cambios
@@ -80,7 +80,7 @@ class ServicioAplicacionPersona:
                 if anterior is None:
                     raise NoEncontrado('Persona inexistente.')
                 exigir_version_vigente(
-                    datos.get('version'), calcular_version_de_registro(Persona.desde_datos(anterior).como_diccionario())
+                    datos.get('version'), calcular_version_de_registro(Persona.desde_diccionario(anterior).a_diccionario())
                 )
                 if persona.tipo != anterior['tipo']:
                     if actor_cuenta['rol'] != 'ADMINISTRADOR':
@@ -102,8 +102,8 @@ class ServicioAplicacionPersona:
 
     def desactivar_persona(self, documento: str, actor: int) -> str:
         persona, version_actual = self.consultar_persona(documento)
-        datos = dict(persona.como_diccionario(), estado='INACTIVA', version=version_actual)
-        return self.actualizar_persona(documento, datos, actor)
+        datos = dict(persona.a_diccionario(), estado='INACTIVA', version=version_actual)
+        return self.editar_persona(documento, datos, actor)
 
     def buscar_personas(self, termino: str) -> list[dict]:
         termino = validar_texto(termino, 'Búsqueda', 120)

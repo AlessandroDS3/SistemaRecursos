@@ -60,7 +60,7 @@ class AmpliacionPrestamo:
             raise ValueError('La ampliación produce una fecha fuera de rango.') from None
         if politica.unidad_plazo is UnidadPlazo.HORAS and (horario is None or nueva > horario.obtener_cierre_si_hay_atencion(actual)):
             raise ValueError('La ampliación debe respetar el cierre de atención.')
-        return horario.siguiente_dia_de_atencion(nueva) if horario is not None else nueva
+        return horario.calcular_proximo_dia_de_atencion(nueva) if horario is not None else nueva
 
 
 @dataclass(frozen=True, kw_only=True)

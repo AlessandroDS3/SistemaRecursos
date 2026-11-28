@@ -52,7 +52,7 @@ class LimitadorIntentosTest(unittest.TestCase):
         limitador.registrar_intento_de_acceso_fallido('ana')
         self.assertGreater(limitador.calcular_minutos_de_bloqueo_restantes('ana'), 0)
         self.assertEqual(limitador.calcular_minutos_de_bloqueo_restantes('luis'), 0)
-        limitador.borrar_intentos_y_bloqueo('ana')
+        limitador.restablecer_intentos_y_bloqueo('ana')
         self.assertEqual(limitador.calcular_minutos_de_bloqueo_restantes('ana'), 0)
 
     def test_fallos_fuera_de_la_ventana_no_se_acumulan(self):

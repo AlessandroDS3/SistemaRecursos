@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from dominio.compartido.validacion import Conflicto, NoEncontrado, exigir_version_vigente
 from werkzeug.security import check_password_hash, generate_password_hash
 from dominio.compartido.validacion import validar_dni, validar_entero, validar_texto
@@ -19,14 +21,24 @@ from dominio.gestion_personas_usuarios.acceso import exigir_permiso
 from dominio.gestion_personas_usuarios.persona import Persona
 
 
+DOMINIOS_POR_DEFECTO = ('unsa.edu.pe',)
+
+
+def normalizar_dominios_institucionales(dominios: str | Iterable[str] | None) -> tuple[str, ...]:
+    if dominios is None:
+        return DOMINIOS_POR_DEFECTO
+    if isinstance(dominios, str):
+        dominios = dominios.split(',')
+    sin_espacios = (dominio.strip() for dominio in dominios)
+    return tuple(dominio.lower().lstrip('@') for dominio in sin_espacios if dominio)
+
+
 class ServicioAplicacionCuenta:
-    def __init__(self, repositorio: IRepositorioCuenta, dominios_institucionales=('unsa.edu.pe',)):
+    def __init__(
+        self, repositorio: IRepositorioCuenta, dominios_institucionales: str | Iterable[str] | None = None,
+    ):
         self.repositorio = repositorio
-        self.dominios_institucionales = tuple(
-            dominio.strip().lower().lstrip('@')
-            for dominio in dominios_institucionales
-            if dominio.strip()
-        )
+        self.dominios_institucionales = normalizar_dominios_institucionales(dominios_institucionales)
 
     def cambiar_clave_propia(self, actor: int, actual: str, nueva: str, confirmacion: str) -> None:
         actor = validar_entero(actor)
@@ -47,7 +59,7 @@ class ServicioAplicacionCuenta:
                 raise ValueError('La contraseña actual es incorrecta.')
             if check_password_hash(cuenta['contrasena_hash'], nueva):
                 raise ValueError('La nueva contraseña debe ser diferente de la actual.')
-            operacion.actualizar_cuenta(
+            operacion.guardar_cambios_cuenta(
                 actor,
                 {
                     'contrasena_hash': generate_password_hash(nueva, method='scrypt'),
@@ -69,7 +81,7 @@ class ServicioAplicacionCuenta:
             if (cuenta is None or cuenta['estado_cuenta'] != 'ACTIVA' or cuenta['estado_persona'] != 'ACTIVA'
                     or not codigo_de_activacion_valido(cuenta['contrasena_hash'], codigo, op.consultar_fecha_actual())):
                 raise ValueError('El usuario o el código es incorrecto, venció o ya fue utilizado.')
-            op.actualizar_cuenta(identificador, dict(contrasena_hash=generate_password_hash(nueva, method='scrypt'),
+            op.guardar_cambios_cuenta(identificador, dict(contrasena_hash=generate_password_hash(nueva, method='scrypt'),
                                                    debe_cambiar_clave=False))
             op.cerrar_sesiones_de_cuenta(identificador)
             op.registrar_historial_estado('CUENTA', identificador, 'PENDIENTE', 'ACTIVADA',
@@ -79,7 +91,7 @@ class ServicioAplicacionCuenta:
         documento, actor = validar_dni(documento), validar_entero(actor)
         motivo = validar_texto(motivo, 'Motivo del restablecimiento', 255, True)
         with self.repositorio.transaccion() as op:
-            cuentas = op.consultar_cuentas_para_actualizar()
+            cuentas = op.consultar_cuentas_con_bloqueo()
             administrador = exigir_permiso(op.consultar_cuenta_actor(actor), 'USUARIOS_GESTIONAR')
             cuenta = next((fila for fila in cuentas if fila['dni_persona'] == documento), None)
             if cuenta is None:
@@ -91,7 +103,7 @@ class ServicioAplicacionCuenta:
             exigir_version_vigente(version_recibida, version_cuenta(cuenta))
             identificador = cuenta['id_usuario']
             codigo, huella = generar_codigo_de_activacion(op.consultar_fecha_actual())
-            op.actualizar_cuenta(identificador, dict(contrasena_hash=huella, debe_cambiar_clave=True))
+            op.guardar_cambios_cuenta(identificador, dict(contrasena_hash=huella, debe_cambiar_clave=True))
             op.cerrar_sesiones_de_cuenta(identificador)
             op.registrar_historial_estado('CUENTA', identificador, None, 'RESTABLECIDA',
                                          administrador['dni_persona'], motivo)
@@ -118,7 +130,7 @@ class ServicioAplicacionCuenta:
 
     def _proponer_nombre_usuario_disponible(self, repositorio, persona):
         base = obtener_base_del_nombre_usuario(persona, self.dominios_institucionales)
-        ocupados = repositorio.consultar_nombres_usuario(base[:45])
+        ocupados = repositorio.buscar_nombres_de_usuario(base[:45])
         return elegir_nombre_de_usuario_disponible(base, ocupados)
 
     @staticmethod
@@ -155,14 +167,21 @@ class ServicioAplicacionCuenta:
             )
             return CuentaCreada(identificador, nombre, codigo)
 
-    def registrar_primer_administrador(self, datos: dict, nombre: str) -> CuentaCreada:
+    def registrar_cuenta_administradora_inicial(
+        self, documento: str, nombre: str, *, datos_persona: dict | None = None,
+    ) -> CuentaCreada:
         """Inicialización local de una base que aún no tiene cuentas."""
-        persona = Persona.desde_datos(dict(datos, tipo='ADMINISTRATIVO', estado='ACTIVA'))
+        documento = validar_dni(documento)
         nombre = validar_nombre_usuario(nombre)
+        persona_nueva = None
+        if datos_persona is not None:
+            persona_nueva = Persona.desde_diccionario(
+                dict(datos_persona, dni=documento, estado='ACTIVA'),
+            )
         with self.repositorio.transaccion() as operacion:
             codigo, huella = generar_codigo_de_activacion(operacion.consultar_fecha_actual())
-            identificador = operacion.registrar_primera_cuenta_administradora(
-                persona, nombre, huella,
+            identificador = operacion.registrar_cuenta_administradora_inicial(
+                documento, nombre, huella, persona_nueva=persona_nueva,
             )
         return CuentaCreada(identificador, nombre, codigo)
 
@@ -182,11 +201,11 @@ class ServicioAplicacionCuenta:
             cambios['rol'] = Rol(datos['rol'])
         return cambios
 
-    def actualizar_cuenta(self, documento: str, datos: dict, actor: int) -> None:
+    def editar_cuenta(self, documento: str, datos: dict, actor: int) -> None:
         documento, actor = validar_dni(documento), validar_entero(actor)
         cambios = self._validar_datos_de_edicion_de_cuenta(datos)
         with self.repositorio.transaccion() as operacion:
-            cuentas = operacion.consultar_cuentas_para_actualizar()
+            cuentas = operacion.consultar_cuentas_con_bloqueo()
             cuenta = exigir_permiso(operacion.consultar_cuenta_actor(actor), 'USUARIOS_GESTIONAR')
             if 'rol' in cambios:
                 exigir_permiso(cuenta, 'ROLES_GESTIONAR')
@@ -218,6 +237,6 @@ class ServicioAplicacionCuenta:
             if cambios.get('estado_cuenta') == 'ACTIVA' and actual['estado_persona'] != 'ACTIVA':
                 raise ValueError('La persona debe estar activa para habilitar la cuenta.')
             proteger_administradores(cuentas, actual, nueva, actor)
-            operacion.actualizar_cuenta(actual['id_usuario'], cambios)
+            operacion.guardar_cambios_cuenta(actual['id_usuario'], cambios)
             if any(actual[campo] != nueva[campo] for campo in ('rol', 'estado_cuenta')):
                 operacion.cerrar_sesiones_de_cuenta(actual['id_usuario'])

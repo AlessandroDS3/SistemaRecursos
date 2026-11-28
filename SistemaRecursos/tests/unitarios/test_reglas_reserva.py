@@ -29,7 +29,7 @@ class CierreReservaTest(unittest.TestCase):
             dni_persona='10000002', estado_cuenta='ACTIVA', estado_persona='ACTIVA',
             permisos={'PRESTAMOS_GESTIONAR'},
         )
-        self.repo.actualizar_reserva.side_effect = lambda reserva: self.reserva.update(
+        self.repo.guardar_cambios_reserva.side_effect = lambda reserva: self.reserva.update(
             estado=reserva.estado, id_bien=reserva.id_bien,
         )
         self.servicio = ServicioAplicacionReserva(self.repo)

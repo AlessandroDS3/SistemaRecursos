@@ -29,7 +29,7 @@ class RepositorioPoliticaPrestamoSQL(RepositorioSQL):
     def consultar_limites_articulos(self):
         return self.consultar_sql('SELECT * FROM limite_articulos_prestamo ORDER BY tipo_persona')
 
-    def insertar_politica_prestamo(self, politica):
+    def registrar_politica_prestamo(self, politica):
         datos = asdict(politica)
         datos.pop('id_politica')
         return self.insertar_fila_sql('politica_prestamo', datos)

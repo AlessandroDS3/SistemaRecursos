@@ -71,7 +71,7 @@ class RepositorioPersonaSQL(RepositorioSQL):
         }
 
     def guardar_persona(self, persona, documento_anterior: str | None = None) -> None:
-        datos = persona.como_diccionario()
+        datos = persona.a_diccionario()
         comunes = {
             k: datos[k] for k in ('dni', 'nombres', 'apellidos', 'telefono', 'correo', 'estado')
         }
@@ -95,7 +95,7 @@ class RepositorioPersonaSQL(RepositorioSQL):
                 (*especificos.values(), persona.dni),
             )
 
-    def consultar_cuentas_para_actualizar(self) -> list[dict]:
+    def consultar_cuentas_con_bloqueo(self) -> list[dict]:
         return consultar_y_bloquear_cuentas_para_edicion(self)
 
     def cerrar_sesiones_de_cuenta(self, identificador):

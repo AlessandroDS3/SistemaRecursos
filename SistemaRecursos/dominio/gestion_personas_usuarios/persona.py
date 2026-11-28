@@ -74,7 +74,7 @@ class Persona:
                 )
 
     @classmethod
-    def desde_datos(cls, datos: dict) -> 'Persona':
+    def desde_diccionario(cls, datos: dict) -> 'Persona':
         permitidos = {campo.name for campo in fields(cls)}
         valores = {k: v for k, v in datos.items() if k in permitidos and v is not None}
         for campo in ('dni', 'nombres', 'apellidos', 'correo', 'tipo'):
@@ -85,7 +85,7 @@ class Persona:
     def nombre_completo(self) -> str:
         return f'{self.nombres} {self.apellidos}'
 
-    def como_diccionario(self) -> dict:
+    def a_diccionario(self) -> dict:
         return asdict(self)
 
 

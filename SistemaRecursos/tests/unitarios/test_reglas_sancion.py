@@ -6,8 +6,8 @@ import unittest
 from dominio.compartido.validacion import Conflicto
 from dominio.gestion_control.incidencia import TipoIncidencia
 from dominio.gestion_control.sancion import (
-    ConfiguracionSanciones, FaltaAutomatica, calcular_alertas_de_sancion, evaluar_danio_nuevo, determinar_falta_por_retraso,
-    puede_marcarse_sancion_cumplida, determinar_regularizacion_por_devolucion, validar_levantamiento_de_sancion,
+    ConfiguracionSanciones, FaltaAutomatica, calcular_alertas_de_sancion, evaluar_danio_nuevo, calcular_falta_por_retraso,
+    puede_marcarse_sancion_cumplida, calcular_regularizacion_por_devolucion, validar_levantamiento_de_sancion,
 )
 
 
@@ -28,11 +28,11 @@ class ReglasSancionTest(unittest.TestCase):
 
     def test_retraso_aplica_leve_desde_el_vencimiento(self):
         detalle = dict(fecha_limite_devolucion=self.ahora, fecha_devolucion=None)
-        self.assertIsNone(determinar_falta_por_retraso(detalle, self.ahora))
+        self.assertIsNone(calcular_falta_por_retraso(detalle, self.ahora))
         despues = self.ahora + timedelta(seconds=1)
-        falta = determinar_falta_por_retraso(detalle, despues)
+        falta = calcular_falta_por_retraso(detalle, despues)
         self.assertEqual(falta, FaltaAutomatica(TipoIncidencia.RETRASO, 'LEVE', 'Devolución fuera de plazo', self.ahora))
-        self.assertIsNone(determinar_falta_por_retraso(dict(detalle, fecha_regularizacion=despues), despues))
+        self.assertIsNone(calcular_falta_por_retraso(dict(detalle, fecha_regularizacion=despues), despues))
 
     def test_danio_nuevo_conserva_nivel_grave_y_respeta_anulacion(self):
         for gravedad in ('GRAVE', 'MUY_GRAVE'):
@@ -46,11 +46,11 @@ class ReglasSancionTest(unittest.TestCase):
 
     def test_regularizacion_automatica_depende_de_causa_condicion_y_estado(self):
         perdida = dict(self.sancion, tipo='PERDIDA')
-        self.assertEqual(determinar_regularizacion_por_devolucion(perdida, 'BUENO'), 'RECUPERACION')
-        self.assertEqual(determinar_regularizacion_por_devolucion(dict(perdida, tipo='RETRASO'), 'BUENO'), 'DEVOLUCION')
-        self.assertIsNone(determinar_regularizacion_por_devolucion(perdida, 'DANADO'))
-        self.assertIsNone(determinar_regularizacion_por_devolucion(dict(perdida, estado='ANULADA'), 'BUENO'))
-        self.assertIsNone(determinar_regularizacion_por_devolucion(dict(perdida, fecha_regularizacion=self.ahora), 'BUENO'))
+        self.assertEqual(calcular_regularizacion_por_devolucion(perdida, 'BUENO'), 'RECUPERACION')
+        self.assertEqual(calcular_regularizacion_por_devolucion(dict(perdida, tipo='RETRASO'), 'BUENO'), 'DEVOLUCION')
+        self.assertIsNone(calcular_regularizacion_por_devolucion(perdida, 'DANADO'))
+        self.assertIsNone(calcular_regularizacion_por_devolucion(dict(perdida, estado='ANULADA'), 'BUENO'))
+        self.assertIsNone(calcular_regularizacion_por_devolucion(dict(perdida, fecha_regularizacion=self.ahora), 'BUENO'))
 
     def test_cumplir_exige_tiempo_y_regularizacion(self):
         self.assertFalse(puede_marcarse_sancion_cumplida(self.sancion, self.ahora + timedelta(days=40)))

@@ -1,6 +1,6 @@
 """Persistencia de cuentas; los permisos y estados se deciden en servicios/dominio."""
 
-from dominio.compartido.validacion import Conflicto
+from dominio.compartido.validacion import Conflicto, NoEncontrado
 from repositorio.base_datos.base_sql import RepositorioSQL
 
 
@@ -22,7 +22,7 @@ class RepositorioCuentaSQL(RepositorioSQL):
             una=True,
         )
 
-    def consultar_nombres_usuario(self, prefijo: str) -> list[str]:
+    def buscar_nombres_de_usuario(self, prefijo: str) -> list[str]:
         prefijo = prefijo.replace('!', '!!').replace('%', '!%').replace('_', '!_')
         filas = self.consultar_sql(
             "SELECT nombre_usuario FROM usuario_sistema WHERE nombre_usuario LIKE %s ESCAPE '!'",
@@ -56,7 +56,7 @@ class RepositorioCuentaSQL(RepositorioSQL):
             una=True,
         )
 
-    def consultar_cuentas_para_actualizar(self) -> list[dict]:
+    def consultar_cuentas_con_bloqueo(self) -> list[dict]:
         return consultar_y_bloquear_cuentas_para_edicion(self)
 
     def cerrar_sesiones_de_cuenta(self, identificador):
@@ -65,9 +65,9 @@ class RepositorioCuentaSQL(RepositorioSQL):
     def registrar_cuenta(self, documento: str, nombre: str, hash_clave: str) -> int:
         return self._insertar_cuenta(documento, nombre, hash_clave, 'USUARIO')
 
-    def registrar_primera_cuenta_administradora(self, persona, nombre: str, hash_clave: str) -> int:
-        from repositorio.personas_usuarios.repositorio_persona_sql import RepositorioPersonaSQL
-
+    def registrar_cuenta_administradora_inicial(
+        self, documento: str, nombre: str, hash_clave: str, *, persona_nueva=None,
+    ) -> int:
         # La sesión conserva el bloqueo hasta después del commit y lo libera al cerrarse.
         bloqueo = self.consultar_sql(
             "SELECT GET_LOCK(SHA2(CONCAT(DATABASE(), ':primer_administrador'), 256), 5) AS obtenido",
@@ -75,10 +75,21 @@ class RepositorioCuentaSQL(RepositorioSQL):
         )
         if bloqueo['obtenido'] != 1:
             raise Conflicto('Hay otra inicialización en curso. Inténtalo de nuevo.')
-        if self.consultar_sql('SELECT id_usuario FROM usuario_sistema LIMIT 1', una=True):
+        if self.consultar_sql('SELECT id_usuario FROM usuario_sistema LIMIT 1 FOR UPDATE', una=True):
             raise Conflicto('La base ya tiene cuentas. Gestiona los roles desde la aplicación.')
-        RepositorioPersonaSQL(self.conexion, self._cursor).guardar_persona(persona)
-        return self._insertar_cuenta(persona.dni, nombre, hash_clave, 'ADMINISTRADOR')
+
+        persona = self.consultar_persona_para_cuenta(documento, bloquear=True)
+        if persona is None:
+            if persona_nueva is None:
+                raise NoEncontrado('El DNI no está registrado. Indica los datos de la persona nueva.')
+            from repositorio.personas_usuarios.repositorio_persona_sql import RepositorioPersonaSQL
+
+            RepositorioPersonaSQL(self.conexion, self._cursor).guardar_persona(persona_nueva)
+        elif persona_nueva is not None:
+            raise Conflicto('El DNI ya está registrado. Usa solo --dni y --usuario.')
+        elif persona['estado'] != 'ACTIVA':
+            raise ValueError('La persona debe estar activa para crear su cuenta.')
+        return self._insertar_cuenta(documento, nombre, hash_clave, 'ADMINISTRADOR')
 
     def _insertar_cuenta(self, documento: str, nombre: str, hash_clave: str, rol: str) -> int:
         return self.insertar_fila_sql(
@@ -93,7 +104,7 @@ class RepositorioCuentaSQL(RepositorioSQL):
             ),
         )
 
-    def actualizar_cuenta(self, identificador: int, datos: dict) -> None:
+    def guardar_cambios_cuenta(self, identificador: int, datos: dict) -> None:
         permitidos = {
             'nombre_usuario',
             'contrasena_hash',

@@ -8,7 +8,7 @@ from mysql.connector import IntegrityError
 from dominio.compartido.codigos import Codigo
 from dominio.compartido.contratos import FilaHistorialEstado
 from dominio.compartido.validacion import Conflicto
-from dominio.gestion_personas_usuarios.rol import permisos_del_rol
+from dominio.gestion_personas_usuarios.rol import obtener_permisos_del_rol
 
 from repositorio.base_datos.conexion_mysql import MySQLConnection
 
@@ -90,7 +90,7 @@ class RepositorioSQL:
             una=True,
         )
         if cuenta_actor:
-            cuenta_actor['permisos'] = permisos_del_rol(cuenta_actor['rol'])
+            cuenta_actor['permisos'] = obtener_permisos_del_rol(cuenta_actor['rol'])
         return cuenta_actor
 
     def registrar_historial_estado(

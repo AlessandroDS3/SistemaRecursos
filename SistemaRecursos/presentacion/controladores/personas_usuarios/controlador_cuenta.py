@@ -30,8 +30,8 @@ class ControladorCuenta:
         )
         self.blueprint.add_url_rule(
             '/<documento>/editar',
-            'actualizar_cuenta',
-            self.actualizar_cuenta,
+            'editar_cuenta',
+            self.editar_cuenta,
             methods=['GET', 'POST'],
         )
 
@@ -67,9 +67,9 @@ class ControladorCuenta:
 
     @requiere_permiso('USUARIOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, documento: self._mostrar_formulario_de_cuenta(documento))
-    def actualizar_cuenta(self, documento):
+    def editar_cuenta(self, documento):
         if request.method == 'POST':
-            self.servicio.actualizar_cuenta(documento, request.form.to_dict(), g.usuario.id_usuario)
+            self.servicio.editar_cuenta(documento, request.form.to_dict(), g.usuario.id_usuario)
             flash('Cuenta actualizada.')
             return redirect(url_for('personas.consultar_persona', documento=documento))
         return self._mostrar_formulario_de_cuenta(documento)

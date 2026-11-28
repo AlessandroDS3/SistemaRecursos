@@ -36,21 +36,21 @@ class ServicioAplicacionSancion:
         self.repositorio = repositorio
 
     def consultar_configuracion_sanciones(self):
-        datos = ConfiguracionSanciones.desde_datos(self.repositorio.consultar_configuracion_sanciones() or {}).como_diccionario()
+        datos = ConfiguracionSanciones.desde_diccionario(self.repositorio.consultar_configuracion_sanciones() or {}).a_diccionario()
         return datos, calcular_version_de_registro(datos)
 
     def guardar_configuracion_sanciones(self, datos, version_recibida, actor):
         campos = ConfiguracionSanciones.__dataclass_fields__
         if any(k not in datos for k in campos):
             raise ValueError('Completa los tres plazos de sanciones.')
-        nuevos = ConfiguracionSanciones.desde_datos(datos).como_diccionario()
+        nuevos = ConfiguracionSanciones.desde_diccionario(datos).a_diccionario()
         with self.repositorio.transaccion() as op:
             cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             exigir_administrador(cuenta)
             actual = op.consultar_configuracion_sanciones(bloquear=True)
             if actual is None:
                 raise Conflicto('Configura primero el horario general en Políticas.')
-            exigir_version_vigente(version_recibida, calcular_version_de_registro(ConfiguracionSanciones.desde_datos(actual).como_diccionario()))
+            exigir_version_vigente(version_recibida, calcular_version_de_registro(ConfiguracionSanciones.desde_diccionario(actual).a_diccionario()))
             op.guardar_configuracion_sanciones(nuevos)
             op.registrar_historial_estado(
                 'CONFIGURACION_SANCIONES', 1, None, 'ACTUALIZADA', cuenta['dni_persona'],
@@ -62,7 +62,7 @@ class ServicioAplicacionSancion:
         creadas = 0
         for fila in self.repositorio.consultar_detalles_de_prestamo_vencidos():
             with self.repositorio.transaccion() as op:
-                prestamo = op.prestamos.consultar_prestamo_para_actualizar(fila['id_prestamo'])
+                prestamo = op.prestamos.consultar_prestamo_operativo_con_bloqueo(fila['id_prestamo'])
                 if prestamo is None:
                     continue
                 detalle = next(
@@ -99,7 +99,7 @@ class ServicioAplicacionSancion:
         inicial = op.consultar_sancion(identificador)
         if inicial is None:
             raise NoEncontrado('Sanción inexistente.')
-        prestamo = op.prestamos.consultar_prestamo_para_actualizar(inicial['id_prestamo'])
+        prestamo = op.prestamos.consultar_prestamo_operativo_con_bloqueo(inicial['id_prestamo'])
         return op.consultar_sancion(identificador, bloquear=True), prestamo
 
     def levantar_sancion(self, identificador, justificacion, actor):
@@ -138,7 +138,7 @@ class ServicioAplicacionSancion:
             dni_actor = cuenta['dni_persona']
             op.bienes.abrir_mantenimiento(bien, apertura, 'PERDIDO', dni_actor)
             op.bienes.cambiar_estado_bien_material(bien, 'PERDIDO', 'MANTENIMIENTO', apertura.motivo, dni_actor)
-            op.actualizar_sancion(sancion['id_sancion'], dict(fecha_recuperacion_original=op.consultar_fecha_actual()))
+            op.guardar_cambios_sancion(sancion['id_sancion'], dict(fecha_recuperacion_original=op.consultar_fecha_actual()))
             op.registrar_historial_estado('SANCION', sancion['id_sancion'], sancion['estado'], sancion['estado'],
                                          dni_actor, f'Original recuperado. {apertura.motivo}'[:255])
 
@@ -170,7 +170,7 @@ class ServicioAplicacionSancion:
     def aplicar_sancion_a_bien_prestado(self, prestamo_id, detalle_id, datos, actor):
         with self.repositorio.transaccion() as op:
             cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
-            prestamo = op.prestamos.consultar_prestamo_para_actualizar(validar_entero(prestamo_id))
+            prestamo = op.prestamos.consultar_prestamo_operativo_con_bloqueo(validar_entero(prestamo_id))
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
             detalle_id = validar_entero(detalle_id)
@@ -192,7 +192,7 @@ class ServicioAplicacionSancion:
             detalle = next(d for d in prestamo['detalles'] if d['id_detalle'] == sancion['id_detalle'])
             ahora = op.consultar_fecha_actual()
             autorizacion = (
-                ServicioAplicacionPrestamo.validar_autorizacion_si_es_recepcion_propia(
+                ServicioAplicacionPrestamo.validar_autorizacion_de_recepcion_propia(
                     op.prestamos, prestamo, documento, datos.get('autorizacion'),
                 ) if es_recepcion else None
             )
@@ -207,7 +207,7 @@ class ServicioAplicacionSancion:
                 validar_devolucion_para_verificacion(detalle)
             registrar_regularizacion_sancion(op, sancion, tipo, nota, documento, ahora, reposicion)
             estado = calcular_estado_prestamo(prestamo['detalles'], ahora)
-            op.prestamos.actualizar_estado_prestamo(
+            op.prestamos.guardar_estado_prestamo(
                 prestamo, estado, documento,
                 f'Regularización {tipo} del detalle #{detalle["id_detalle"]}.',
             )
@@ -222,7 +222,7 @@ class ServicioAplicacionSancion:
     ) -> int:
         if datos.get('acepta_equivalencia') != '1':
             raise ValueError('Confirma que verificaste la equivalencia y el buen estado de la reposición.')
-        bien = BienMaterial.desde_datos(datos, id_recurso=sancion['id_recurso'])
+        bien = BienMaterial.desde_diccionario(datos, id_recurso=sancion['id_recurso'])
         nuevo = op.bienes.guardar_bien_material(bien)
         op.registrar_historial_estado(
             'BIEN_MATERIAL', nuevo, None, 'DISPONIBLE', documento,
@@ -245,7 +245,7 @@ class ServicioAplicacionSancion:
         devolucion = Devolucion(id_detalle=detalle['id_detalle'], condicion=CondicionBien.BUENO, observacion=nota)
         devolucion.validar_bien_pendiente_de_devolucion(detalle)
         devolucion.validar_codigo_recibido(detalle, codigo)
-        prestamos.registrar_devolucion(detalle, devolucion, ahora, documento)
+        prestamos.guardar_devolucion(detalle, devolucion, ahora, documento)
         detalle['fecha_devolucion'] = ahora
 
     @staticmethod

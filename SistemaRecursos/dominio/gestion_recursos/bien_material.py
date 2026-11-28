@@ -49,7 +49,7 @@ class BienMaterial:
     id_bien: int | None = None
 
     @classmethod
-    def desde_datos(
+    def desde_diccionario(
         cls, datos: dict, *, id_recurso: int, id_bien: int | None = None
     ) -> 'BienMaterial':
         valores = {
@@ -81,7 +81,7 @@ class BienMaterial:
             raise ValueError('La fecha de adquisición no puede ser futura.')
 
 
-def version_bien_material(datos: dict) -> str:
+def calcular_version_bien_material(datos: dict) -> str:
     """La edición descriptiva no depende del estado ni de los nombres de otras tablas."""
     return calcular_version_de_registro({campo.name: datos[campo.name] for campo in fields(BienMaterial)})
 

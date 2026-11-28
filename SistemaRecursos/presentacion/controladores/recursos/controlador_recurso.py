@@ -31,7 +31,7 @@ class ControladorRecurso:
             ),
             ('/<int:identificador>/eliminar', 'eliminar_recurso', self.eliminar_recurso, ['POST']),
             ('/categorias', 'consultar_categorias', self.consultar_categorias, ['GET']),
-            ('/categorias', 'guardar_categoria', self.guardar_categoria, ['POST']),
+            ('/categorias', 'registrar_o_editar_categoria', self.registrar_o_editar_categoria, ['POST']),
             (
                 '/categorias/<int:identificador>/eliminar',
                 'eliminar_categoria',
@@ -99,7 +99,7 @@ class ControladorRecurso:
     )
     def editar_recurso(self, identificador):
         if request.method == 'POST':
-            id_recurso_guardado = self.servicio.actualizar_recurso(
+            id_recurso_guardado = self.servicio.editar_recurso(
                 identificador, request.form.to_dict(), g.usuario.id_usuario
             )
             return self._redirigir_recurso_guardado(id_recurso_guardado)
@@ -141,12 +141,12 @@ class ControladorRecurso:
 
     @requiere_permiso('RECURSOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self: self._mostrar_listado_de_categorias())
-    def guardar_categoria(self):
+    def registrar_o_editar_categoria(self):
         datos = request.form.to_dict()
         identificador = datos.get('id_categoria')
         actor = g.usuario.id_usuario
         if identificador:
-            self.servicio.actualizar_categoria(identificador, datos, actor)
+            self.servicio.editar_categoria(identificador, datos, actor)
         else:
             self.servicio.registrar_categoria(datos, actor)
         flash('Categoría guardada.')

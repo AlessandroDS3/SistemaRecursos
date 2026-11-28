@@ -108,7 +108,7 @@
       <details class="panel">
         <summary>Vencimientos</summary>
         <form method="post"
-              action="{{ url_for('prestamos.actualizar_estados_prestamos_vencidos') }}">
+              action="{{ url_for('prestamos.registrar_vencimientos_de_prestamos') }}">
           {{ campo_oculto_csrf() }}
           <input type="hidden" name="volver" value="{{ volver }}">
           <button class="secundario">Registrar vencimientos</button>

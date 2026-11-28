@@ -182,6 +182,6 @@ del bien. Un bien solo vuelve a estar disponible cerrando su mantenimiento.
 
 ### Revisión automática
 
-Si la revisión automática de vencimientos deja de ejecutarse más de 5 minutos, **Inicio** muestra
-un aviso con la última ejecución correcta y el último error. Si operas el procesador por
-separado, puedes reiniciarlo con `run.ps1 -SoloProcesador`. Consulta la [guía de instalación](GUIA_INSTALACION.md).
+La revisión de vencimientos se ejecuta cada 30 segundos. Si falla, el error aparece
+en la terminal donde se inició el sistema y la revisión se reintenta en el siguiente ciclo.
+Consulta la [guía de instalación](GUIA_INSTALACION.md).

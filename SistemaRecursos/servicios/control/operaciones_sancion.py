@@ -5,17 +5,19 @@ from dominio.gestion_control.incidencia import TipoIncidencia
 from dominio.gestion_control.sancion import (
     ConfiguracionSanciones, EstadoSancion, FaltaAutomatica,
     calcular_cambios_de_sancion,
+    calcular_falta_por_retraso,
+    calcular_regularizacion_por_devolucion,
     evaluar_danio_nuevo,
-    determinar_falta_por_retraso,
     puede_marcarse_sancion_cumplida,
-    determinar_regularizacion_por_devolucion,
     validar_falta_en_bien_prestado,
     validar_gravedad_y_motivo_de_sancion,
 )
 
 
-def _crear_sancion_vinculada_a_incidencia(op: IOperacionesSancion, detalle, tipo, gravedad, motivo, inicio, documento=None):
-    config = ConfiguracionSanciones.desde_datos(op.consultar_configuracion_sanciones() or {})
+def _registrar_sancion_vinculada_a_incidencia(
+    op: IOperacionesSancion, detalle, tipo, gravedad, motivo, inicio, documento=None,
+):
+    config = ConfiguracionSanciones.desde_diccionario(op.consultar_configuracion_sanciones() or {})
     anterior = op.consultar_incidencia_sin_sancion(detalle['id_detalle'], tipo)
     incidencia = anterior['id_incidencia'] if anterior else op.registrar_incidencia(
         detalle['id_detalle'], tipo, motivo, inicio,
@@ -23,7 +25,7 @@ def _crear_sancion_vinculada_a_incidencia(op: IOperacionesSancion, detalle, tipo
     datos = dict(
         id_incidencia_ref=incidencia, motivo=motivo, descripcion=motivo, fecha=inicio,
         estado=EstadoSancion.ACTIVA, fecha_revision=config.calcular_fecha_revision_por_perdida(inicio),
-        **config.como_diccionario(), **config.calcular_periodo_por_gravedad(gravedad, inicio),
+        **config.a_diccionario(), **config.calcular_periodo_por_gravedad(gravedad, inicio),
     )
     identificador = op.registrar_sancion(datos)
     op.registrar_historial_estado(
@@ -34,10 +36,10 @@ def _crear_sancion_vinculada_a_incidencia(op: IOperacionesSancion, detalle, tipo
 
 
 def registrar_sancion_por_retraso(op: IOperacionesSancion, detalle, ahora):
-    falta = determinar_falta_por_retraso(detalle, ahora)
+    falta = calcular_falta_por_retraso(detalle, ahora)
     if falta is None or op.consultar_sancion_por_detalle_prestamo(detalle['id_detalle']):
         return False
-    _crear_sancion_vinculada_a_incidencia(
+    _registrar_sancion_vinculada_a_incidencia(
         op, detalle, falta.causa, falta.gravedad, falta.motivo, falta.inicio,
     )
     return True
@@ -51,12 +53,12 @@ def aplicar_o_reevaluar_sancion(op: IOperacionesSancion, detalle, causa, graveda
     validar_falta_en_bien_prestado(detalle, causa, actual, politica)
     documento = cuenta['dni_persona']
     if actual is None:
-        actual = _crear_sancion_vinculada_a_incidencia(op, detalle, causa, gravedad, nota, ahora, documento)
-        op.actualizar_incidencia(actual['id_incidencia_ref'], dict(dni_registrador=documento))
+        actual = _registrar_sancion_vinculada_a_incidencia(op, detalle, causa, gravedad, nota, ahora, documento)
+        op.guardar_cambios_incidencia(actual['id_incidencia_ref'], dict(dni_registrador=documento))
     else:
         cambios = calcular_cambios_de_sancion(actual, gravedad, causa, nota, ahora)
-        op.actualizar_sancion(actual['id_sancion'], cambios)
-        op.actualizar_incidencia(actual['id_incidencia_ref'], dict(
+        op.guardar_cambios_sancion(actual['id_sancion'], cambios)
+        op.guardar_cambios_incidencia(actual['id_incidencia_ref'], dict(
             tipo=causa, descripcion=nota, estado='EN_REVISION', dni_registrador=documento,
         ))
         op.registrar_historial_estado(
@@ -69,11 +71,11 @@ def aplicar_o_reevaluar_sancion(op: IOperacionesSancion, detalle, causa, graveda
 
 
 def registrar_cierre_sancion(op: IOperacionesSancion, sancion, estado: EstadoSancion, nota, documento, ahora):
-    op.actualizar_sancion(sancion['id_sancion'], dict(
+    op.guardar_cambios_sancion(sancion['id_sancion'], dict(
         estado=estado, fecha_levantamiento=ahora, dni_levantamiento=documento,
         justificacion_levantamiento=nota,
     ))
-    op.actualizar_incidencia(sancion['id_incidencia_ref'], dict(estado='RESUELTA'))
+    op.guardar_cambios_incidencia(sancion['id_incidencia_ref'], dict(estado='RESUELTA'))
     op.registrar_historial_estado('SANCION', sancion['id_sancion'], sancion['estado'], estado, documento, nota)
 
 
@@ -87,7 +89,7 @@ def registrar_regularizacion_sancion(op: IOperacionesSancion, sancion, tipo, not
         fecha_regularizacion=ahora, tipo_regularizacion=tipo, observacion_regularizacion=nota,
         dni_regularizacion=documento, id_bien_reposicion=reposicion,
     )
-    op.actualizar_sancion(sancion['id_sancion'], cambios)
+    op.guardar_cambios_sancion(sancion['id_sancion'], cambios)
     op.registrar_historial_estado(
         'SANCION', sancion['id_sancion'], sancion['estado'], sancion['estado'],
         documento, f'Regularización {tipo}: {nota}'[:255],
@@ -100,7 +102,7 @@ def regularizar_sancion_tras_devolucion(op: IOperacionesSancion, detalle, condic
     sancion = op.consultar_sancion_por_detalle_prestamo(detalle['id_detalle'])
     if sancion is None:
         return
-    tipo = determinar_regularizacion_por_devolucion(sancion, condicion)
+    tipo = calcular_regularizacion_por_devolucion(sancion, condicion)
     if tipo is not None:
         registrar_regularizacion_sancion(op, sancion, tipo, 'Recepción física en buen estado.', documento, ahora)
 
@@ -115,10 +117,10 @@ def registrar_sancion_por_danio_en_devolucion(op: IOperacionesSancion, detalle, 
         return
     # La recepción del bien conserva la gravedad y el plazo de la sanción.
     documento = cuenta['dni_persona']
-    op.actualizar_incidencia(actual['id_incidencia_ref'], dict(
+    op.guardar_cambios_incidencia(actual['id_incidencia_ref'], dict(
         tipo=TipoIncidencia.DANIO, estado='EN_REVISION', descripcion=observacion, dni_registrador=documento,
     ))
-    op.actualizar_sancion(actual['id_sancion'], dict(
+    op.guardar_cambios_sancion(actual['id_sancion'], dict(
         motivo=observacion, descripcion=observacion, fecha_regularizacion=None,
         tipo_regularizacion=None, dni_regularizacion=None, observacion_regularizacion=None,
     ))

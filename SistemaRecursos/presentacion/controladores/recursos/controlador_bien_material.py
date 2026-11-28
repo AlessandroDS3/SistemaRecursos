@@ -94,7 +94,7 @@ class ControladorBienMaterial:
     )
     def editar_bien_material(self, identificador):
         if request.method == 'POST':
-            id_bien_guardado = self.servicio.actualizar_bien_material(
+            id_bien_guardado = self.servicio.editar_bien_material(
                 identificador, request.form.to_dict(), g.usuario.id_usuario
             )
             flash('Bien actualizado.')

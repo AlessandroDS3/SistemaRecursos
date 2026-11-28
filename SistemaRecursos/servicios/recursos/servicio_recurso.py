@@ -57,7 +57,7 @@ class ServicioAplicacionRecurso:
     def registrar_recurso(self, datos: dict, actor: int) -> int:
         return self._validar_y_guardar_recurso(datos, actor)
 
-    def actualizar_recurso(self, identificador: int, datos: dict, actor: int) -> int:
+    def editar_recurso(self, identificador: int, datos: dict, actor: int) -> int:
         return self._validar_y_guardar_recurso(datos, actor, validar_entero(identificador))
 
     def _validar_y_guardar_recurso(self, datos: dict, actor: int, identificador: int | None = None) -> int:
@@ -84,7 +84,7 @@ class ServicioAplicacionRecurso:
             if identificador is None and validar_texto(
                 datos.get('codigo_inventario'), 'Código de inventario', 40
             ):
-                bien = BienMaterial.desde_datos(datos, id_recurso=id_recurso_guardado)
+                bien = BienMaterial.desde_diccionario(datos, id_recurso=id_recurso_guardado)
                 operacion.guardar_bien_material(bien)
         return id_recurso_guardado
 
@@ -118,7 +118,7 @@ class ServicioAplicacionRecurso:
     def registrar_categoria(self, datos: dict, actor: int) -> int:
         return self._validar_y_guardar_categoria(datos, actor)
 
-    def actualizar_categoria(self, identificador: int, datos: dict, actor: int) -> int:
+    def editar_categoria(self, identificador: int, datos: dict, actor: int) -> int:
         return self._validar_y_guardar_categoria(datos, actor, validar_entero(identificador))
 
     def _validar_y_guardar_categoria(self, datos: dict, actor: int, identificador: int | None = None) -> int:

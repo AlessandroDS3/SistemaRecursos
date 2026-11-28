@@ -74,7 +74,7 @@ class LimitadorIntentos:
             if len(self._fallos) > 10000:
                 self._eliminar_intentos_y_bloqueos_expirados(ahora)
 
-    def borrar_intentos_y_bloqueo(self, clave) -> None:
+    def restablecer_intentos_y_bloqueo(self, clave) -> None:
         with self._cerrojo:
             self._fallos.pop(clave, None)
             self._bloqueos.pop(clave, None)

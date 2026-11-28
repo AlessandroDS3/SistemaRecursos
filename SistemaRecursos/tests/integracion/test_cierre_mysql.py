@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 from werkzeug.security import generate_password_hash
 
-from app import create_app, crear_servicios
+from app import create_app, ensamblar_servicios
 from dominio.compartido.validacion import LIMA, Conflicto
 from repositorio.control.repositorio_procesador_sql import RepositorioProcesadorSQL
 from servicios.control.servicio_procesador import ServicioAplicacionProcesador
@@ -61,7 +61,7 @@ class CierreMySQLTest(BaseMySQLTest):
             cur.execute("INSERT INTO limite_articulos_prestamo VALUES('ESTUDIANTE',3)")
             cur.execute("""INSERT INTO configuracion_general(id_configuracion,hora_apertura,hora_cierre,
                 dias_atencion,plazo_espera,plazo_retiro) VALUES(1,'00:00','23:59',127,2,24)""")
-        self.servicios = crear_servicios(self.conexion)
+        self.servicios = ensamblar_servicios(self.conexion)
 
     # Utilidades
 
@@ -152,13 +152,13 @@ class CierreMySQLTest(BaseMySQLTest):
 
     def test_sesion_vence_por_inactividad_o_duracion_maxima(self):
         acceso = self.servicios['acceso']
-        token = acceso.crear_sesion_de_cuenta(3)
+        token = acceso.registrar_sesion(3)
         self.assertTrue(acceso.validar_sesion(token, 3))
         self.assertFalse(acceso.validar_sesion(token, 4), 'el token pertenece a otra cuenta')
         self.ejecutar_sql_de_prueba('UPDATE sesion_usuario SET ultima_actividad=UTC_TIMESTAMP()-INTERVAL 31 MINUTE')
         self.assertFalse(acceso.validar_sesion(token, 3))
         self.assertIsNotNone(self.ejecutar_sql_de_prueba('SELECT fecha_cierre FROM sesion_usuario')[0]['fecha_cierre'])
-        otra = acceso.crear_sesion_de_cuenta(3)
+        otra = acceso.registrar_sesion(3)
         self.ejecutar_sql_de_prueba('''UPDATE sesion_usuario SET fecha_inicio=UTC_TIMESTAMP()-INTERVAL 9 HOUR
             WHERE fecha_cierre IS NULL''')
         self.assertFalse(acceso.validar_sesion(otra, 3))
@@ -213,7 +213,7 @@ class CierreMySQLTest(BaseMySQLTest):
             documento, actor = par
             datos = dict(version=cuentas.consultar_cuenta(documento)['version'], estado_cuenta='INACTIVA')
             barrera.wait(timeout=10)
-            return capturar_resultado_o_excepcion(cuentas.actualizar_cuenta, documento, datos, actor)
+            return capturar_resultado_o_excepcion(cuentas.editar_cuenta, documento, datos, actor)
 
         with ThreadPoolExecutor(max_workers=2) as hilos:
             resultados = list(hilos.map(desactivar_cuenta_en_simultaneo, [('10000001', 2), ('10000002', 1)]))
@@ -244,14 +244,14 @@ class CierreMySQLTest(BaseMySQLTest):
         cuentas = self.servicios['cuentas']
         for rol in ('ENCARGADO_PRESTAMOS', 'USUARIO'):
             version = cuentas.consultar_cuenta('20000001')['version']
-            cuentas.actualizar_cuenta('20000001', dict(version=version, rol=rol), 1)
+            cuentas.editar_cuenta('20000001', dict(version=version, rol=rol), 1)
         self.assertEqual(cliente.get('/').location, '/login')
 
     def test_perder_habilitacion_conserva_prestamo_y_permite_devolver(self):
         prestamo = self.registrar_prestamo_de_prueba()
         personas = self.servicios['personas']
         persona, version = personas.consultar_persona('20000001')
-        personas.actualizar_persona(persona.dni, dict(persona.como_diccionario(), version=version, estado_matricula='NO_VIGENTE'), 2)
+        personas.editar_persona(persona.dni, dict(persona.a_diccionario(), version=version, estado_matricula='NO_VIGENTE'), 2)
         with self.assertRaisesRegex(ValueError, 'matrícula'):
             self.registrar_prestamo_de_prueba([2])
         personas.desactivar_persona(persona.dni, 2)
@@ -314,7 +314,7 @@ class CierreMySQLTest(BaseMySQLTest):
         bienes = self.servicios['bienes']
         nuevo = bienes.registrar_bien_material(dict(id_recurso='1', codigo_inventario='EDITAR-1'), 1)
         antes = bienes.consultar_bien_material(nuevo)
-        bienes.actualizar_bien_material(nuevo, dict(version=antes['version'], ubicacion='Lab 2'), 1)
+        bienes.editar_bien_material(nuevo, dict(version=antes['version'], ubicacion='Lab 2'), 1)
         despues = bienes.consultar_bien_material(nuevo)
         self.assertEqual(despues['identificador_sistema'], antes['identificador_sistema'])
         self.assertEqual(despues['fecha_registro'], antes['fecha_registro'])
@@ -738,10 +738,10 @@ class CierreMySQLTest(BaseMySQLTest):
         prestamo = self.registrar_prestamo_de_prueba()
         servicio = self.servicios['personas']
         persona, version = servicio.consultar_persona('20000001')
-        datos = dict(persona.como_diccionario(), version=version, tipo='DOCENTE', correo='lucia@unsa.edu.pe',
+        datos = dict(persona.a_diccionario(), version=version, tipo='DOCENTE', correo='lucia@unsa.edu.pe',
                      codigo_docente='DOC-001', departamento_academico='Informática',
                      facultad='Ingeniería', escuela_profesional='Computación', motivo_cambio_tipo='Nombramiento')
-        servicio.actualizar_persona(persona.dni, datos, 1)
+        servicio.editar_persona(persona.dni, datos, 1)
         nueva, _ = servicio.consultar_persona(persona.dni)
         self.assertEqual(nueva.tipo, 'DOCENTE')
         self.assertEqual(servicio.consultar_cambios_tipo_persona(persona.dni)[0]['motivo'], 'Nombramiento')
@@ -774,46 +774,43 @@ class CierreMySQLTest(BaseMySQLTest):
 
     # OPE-01
 
-    def test_revision_excluye_segundo_procesador_y_registra_el_resultado(self):
+    def test_revision_excluye_segundo_procesador_hasta_liberar_el_bloqueo(self):
         repositorio = RepositorioProcesadorSQL(self.conexion)
-        with repositorio.bloqueo_exclusivo() as primero:
-            with RepositorioProcesadorSQL(self.conexion).bloqueo_exclusivo() as segundo:
-                self.assertTrue(primero)
-                self.assertFalse(segundo)
-        procesador = ServicioAplicacionProcesador(repositorio)
-        self.assertTrue(procesador.consultar_estado_procesador()['alerta'], 'nunca se ejecutó')
-        self.assertEqual(procesador.ejecutar_revision_de_vencimientos([lambda: None]), 'ok')
-        self.assertFalse(procesador.consultar_estado_procesador()['alerta'])
+        segundo = ServicioAplicacionProcesador(RepositorioProcesadorSQL(self.conexion))
+        revisiones = []
+        operaciones = [lambda: revisiones.append('revisado')]
 
-        def simular_revision_con_base_caida():
-            raise RuntimeError('base caída')
-
-        self.assertEqual(procesador.ejecutar_revision_de_vencimientos([simular_revision_con_base_caida]), 'error')
-        estado = procesador.consultar_estado_procesador()
-        self.assertIn('base caída', estado['ultimo_error'])
-        self.assertEqual(estado['fallos_consecutivos'], 1)
-        self.ejecutar_sql_de_prueba('''UPDATE estado_procesador
-            SET ultima_ejecucion_correcta=UTC_TIMESTAMP()-INTERVAL 6 MINUTE''')
-        self.assertTrue(procesador.consultar_estado_procesador()['alerta'])
+        with repositorio.bloqueo_exclusivo() as obtenido:
+            self.assertTrue(obtenido)
+            self.assertEqual(segundo.procesar_revision_de_vencimientos(operaciones), 'omitida')
+        self.assertEqual(revisiones, [])
+        self.assertEqual(segundo.procesar_revision_de_vencimientos(operaciones), 'ok')
+        self.assertEqual(revisiones, ['revisado'])
 
     def test_procesador_ejecuta_revision_de_sanciones_y_reservas(self):
         procesador = ServicioAplicacionProcesador(RepositorioProcesadorSQL(self.conexion))
-        resultado = procesador.ejecutar_revision_de_vencimientos([
+        resultado = procesador.procesar_revision_de_vencimientos([
             self.servicios['sanciones'].procesar_sanciones_por_vencimiento,
             self.servicios['reservas'].expirar_reservas_vencidas,
         ])
         self.assertEqual(resultado, 'ok')
 
-    def test_reinicio_y_segundo_procesador_respetan_intervalo_de_revision(self):
-        primero = ServicioAplicacionProcesador(RepositorioProcesadorSQL(self.conexion))
-        segundo = ServicioAplicacionProcesador(RepositorioProcesadorSQL(self.conexion))
+    def test_procesador_continua_y_registra_el_error_si_una_operacion_falla(self):
+        procesador = ServicioAplicacionProcesador(RepositorioProcesadorSQL(self.conexion))
         revisiones = []
-        operaciones = [lambda: revisiones.append('revisado')]
-        periodo = timedelta(seconds=30)
-        self.assertEqual(primero.ejecutar_revision_de_vencimientos(operaciones, intervalo_minimo=periodo), 'ok')
-        self.assertEqual(segundo.ejecutar_revision_de_vencimientos(operaciones, intervalo_minimo=periodo), 'omitida')
-        self.ejecutar_sql_de_prueba('UPDATE estado_procesador SET ultima_ejecucion_correcta=UTC_TIMESTAMP()-INTERVAL 31 SECOND')
-        self.assertEqual(segundo.ejecutar_revision_de_vencimientos(operaciones, intervalo_minimo=periodo), 'ok')
+
+        def operacion_fallida():
+            raise RuntimeError('fallo de prueba')
+
+        def operacion_correcta():
+            revisiones.append('revisado')
+
+        with self.assertLogs('servicios.control.servicio_procesador', level='ERROR') as salida:
+            resultado = procesador.procesar_revision_de_vencimientos([operacion_fallida, operacion_correcta])
+        self.assertEqual(resultado, 'error')
+        self.assertIn('fallo de prueba', '\n'.join(salida.output))
+        self.assertEqual(revisiones, ['revisado'])
+        self.assertEqual(procesador.procesar_revision_de_vencimientos([operacion_correcta]), 'ok')
         self.assertEqual(revisiones, ['revisado', 'revisado'])
 
 if __name__ == '__main__':

@@ -36,11 +36,11 @@ class ServicioAplicacionPoliticaPrestamo:
     def registrar_politica_prestamo(self, datos, actor):
         return self._guardar_nueva_version_de_politica(datos, actor)
 
-    def actualizar_politica_prestamo(self, identificador, datos, actor):
+    def editar_politica_prestamo(self, identificador, datos, actor):
         return self._guardar_nueva_version_de_politica(datos, actor, validar_entero(identificador))
 
     def _guardar_nueva_version_de_politica(self, datos, actor, identificador=None):
-        politica = PoliticaPrestamo.desde_datos(datos)
+        politica = PoliticaPrestamo.desde_diccionario(datos)
         with self.repositorio.transaccion() as operacion:
             exigir_permiso(operacion.consultar_cuenta_actor(validar_entero(actor)), 'POLITICAS_GESTIONAR')
             if identificador is not None:
@@ -50,7 +50,7 @@ class ServicioAplicacionPoliticaPrestamo:
                 if not anterior['vigente']:
                     raise Conflicto('La política ya no está vigente.')
                 exigir_version_vigente(datos.get('version'), calcular_version_de_registro(anterior))
-                vigente = PoliticaPrestamo.desde_datos(anterior)
+                vigente = PoliticaPrestamo.desde_diccionario(anterior)
                 if all(
                     valor == getattr(vigente, campo)
                     for campo, valor in asdict(politica).items()
@@ -58,7 +58,7 @@ class ServicioAplicacionPoliticaPrestamo:
                 ):
                     return identificador
                 operacion.desactivar_politica_prestamo(anterior['id_politica'])
-            return operacion.insertar_politica_prestamo(politica)
+            return operacion.registrar_politica_prestamo(politica)
 
     def guardar_horario_y_plazos_de_reserva(self, datos, actor):
         requeridos = ('hora_apertura', 'hora_cierre', *ConfiguracionReservas.__dataclass_fields__)

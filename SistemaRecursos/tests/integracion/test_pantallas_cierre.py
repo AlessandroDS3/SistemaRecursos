@@ -147,22 +147,17 @@ class PantallasCierreTest(unittest.TestCase):
         self.assertIn(paneles[2], danado)
         self.assertIn('Gestionar sanción', sancionado)
 
-    def test_inicio_avisa_solicitudes_y_procesador_detenido(self):
+    def test_inicio_muestra_solicitudes_y_reservas_pendientes(self):
         cliente = self.crear_cliente_para_rol('ADMINISTRADOR')
         with patch.object(self.servicios['prestamos'], 'consultar_resumen_prestamos', return_value={}), \
                 patch.object(self.servicios['reservas'], 'contar_reservas_pendientes', return_value=2), \
                 patch.object(self.servicios['recursos'], 'contar_bienes_disponibles', return_value=3), \
                 patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_ampliacion',
-                             return_value=[crear_solicitud_de_ampliacion_de_prueba()]), \
-                patch.object(self.servicios['procesador'], 'consultar_estado_procesador', return_value=dict(
-                    alerta=True, ultima_ejecucion_correcta=None, ultimo_error='sin conexión',
-                    ultimo_error_fecha=AHORA, fallos_consecutivos=3)):
+                             return_value=[crear_solicitud_de_ampliacion_de_prueba()]):
             html = cliente.get('/').get_data(as_text=True)
         self.assertIn('1 solicitud de ampliación', html)
         self.assertIn('Reservas pendientes', html)
         self.assertIn('/reservas?estado=PENDIENTES', html)
-        self.assertIn('no se está ejecutando', html)
-        self.assertIn('sin conexión', html)
 
     def test_reserva_cerrada_muestra_resultado_si_tiene_prestamo(self):
         cliente = self.crear_cliente_para_rol('USUARIO')

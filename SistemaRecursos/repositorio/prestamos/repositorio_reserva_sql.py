@@ -157,7 +157,7 @@ class RepositorioReservaSQL(RepositorioSQL):
             'SELECT * FROM configuracion_general WHERE id_configuracion=1 FOR SHARE', una=True
         )
 
-    def guardar_nueva_reserva(self, reserva: Reserva) -> int:
+    def registrar_reserva(self, reserva: Reserva) -> int:
         return self.insertar_fila_sql('reserva', dict(
             dni_persona=reserva.dni_persona, id_recurso=reserva.id_recurso,
             fecha_solicitud=reserva.fecha_solicitud, fecha_requerida=reserva.fecha_requerida,
@@ -168,7 +168,7 @@ class RepositorioReservaSQL(RepositorioSQL):
             estado=reserva.estado,
         ))
 
-    def actualizar_reserva(self, reserva: Reserva) -> None:
+    def guardar_cambios_reserva(self, reserva: Reserva) -> None:
         self.ejecutar_escritura_sql(
             '''UPDATE reserva SET estado=%s,id_bien=%s,fecha_preparacion=%s,
             fecha_limite_vencimiento=%s,id_prestamo_ref=%s WHERE id_reserva=%s''',

@@ -79,7 +79,7 @@ class ControladorPersona:
     @recuperar_formulario_tras_error(lambda self, documento: self._mostrar_formulario_persona(documento))
     def editar_persona(self, documento):
         if request.method == 'POST':
-            dni_guardado = self.servicio.actualizar_persona(
+            dni_guardado = self.servicio.editar_persona(
                 documento, request.form.to_dict(), g.usuario.id_usuario
             )
             flash('Persona guardada.')
