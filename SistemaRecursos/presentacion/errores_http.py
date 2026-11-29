@@ -38,7 +38,10 @@ def registrar_manejadores_de_errores_http(app):
         mensaje = error.description
         if mensaje == type(error).description:
             mensaje = mensajes.get(error.code, 'No se pudo completar la operación.')
-        return renderizar_pagina_de_error(mensaje, error.code)
+        respuesta = error.get_response()
+        respuesta.set_data(render_template('error.html', mensaje=mensaje, codigo=error.code))
+        respuesta.mimetype = 'text/html'
+        return respuesta
 
     @app.errorhandler(ErrorMySQL)
     def responder_error_de_base_de_datos(error):

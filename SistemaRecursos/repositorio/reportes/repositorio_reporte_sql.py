@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from repositorio.base_datos.base_sql import RepositorioSQL
 from repositorio.prestamos.repositorio_prestamo_sql import ESTADO_SQL, EVALUACION_DANIO_SQL, SITUACION_BIEN_SQL
-from repositorio.personas_usuarios.repositorio_persona_sql import TABLAS_TIPO
+from repositorio.personas_usuarios.repositorio_persona_sql import PERSONAS_INSTITUCIONALES, TABLAS_TIPO, TIPO_INSTITUCIONAL
 from repositorio.reportes.repositorio_historial_sql import RepositorioHistorialSQL
 
 BUSQUEDA_PRESTAMO = """
@@ -39,6 +39,9 @@ class ConsultaReporte:
 class RepositorioReporteSQL(RepositorioSQL):
 
     def consultar_historial(self, filtro, solo_prestamos=False):
+        if self._cursor is None:
+            with self.conexion.abrir_sesion() as cursor:
+                return RepositorioReporteSQL(self.conexion, cursor).consultar_historial(filtro, solo_prestamos)
         resultado = RepositorioHistorialSQL(self.conexion, self._cursor).consultar_historial(
             filtro, solo_prestamos
         )
@@ -152,7 +155,7 @@ class RepositorioReporteSQL(RepositorioSQL):
 
         where_sql = self._armar_clausula_where(condiciones)
         retraso = (
-            'GREATEST(TIMESTAMPDIFF(MINUTE, d.fecha_limite_devolucion, d.fecha_devolucion), 0)'
+            'GREATEST(TIMESTAMPDIFF(SECOND, d.fecha_limite_devolucion, d.fecha_devolucion) / 60, 0)'
         )
         tablas = JOINS_PRESTAMO
 
@@ -199,7 +202,7 @@ class RepositorioReporteSQL(RepositorioSQL):
             JOIN recurso r ON r.id_recurso = b.id_recurso
         """
 
-        retraso = 'TIMESTAMPDIFF(MINUTE, d.fecha_limite_devolucion, UTC_TIMESTAMP())'
+        retraso = 'TIMESTAMPDIFF(SECOND, d.fecha_limite_devolucion, UTC_TIMESTAMP()) / 60'
 
         sql_reporte = f"""
             SELECT
@@ -261,6 +264,11 @@ class RepositorioReporteSQL(RepositorioSQL):
             p.dni_persona LIKE %s
             OR CONCAT(per.nombres, ' ', per.apellidos) LIKE %s
             OR r.nombre LIKE %s
+            OR EXISTS (
+                SELECT 1 FROM persona integrante
+                WHERE JSON_CONTAINS(p.participantes, JSON_QUOTE(integrante.dni))
+                  AND (integrante.dni LIKE %s OR CONCAT(integrante.nombres, ' ', integrante.apellidos) LIKE %s)
+            )
         """
         condiciones, parametros = self._construir_filtros_sql_comunes(
             filtro, busqueda, 'p.fecha_solicitud', 'p.estado'
@@ -373,7 +381,7 @@ class RepositorioReporteSQL(RepositorioSQL):
     def _consulta_personas(self, filtro):
         condiciones, parametros = [], []
         if filtro.tipo_persona:
-            condiciones.append('personas.tipo_persona = %s')
+            condiciones.append('personas.tipo = %s')
             parametros.append(filtro.tipo_persona)
         if filtro.estado:
             condiciones.append('personas.estado = %s')
@@ -385,24 +393,18 @@ class RepositorioReporteSQL(RepositorioSQL):
                 OR personas.apellidos LIKE %s
                 OR CONCAT(personas.nombres, ' ', personas.apellidos) LIKE %s
                 OR personas.correo LIKE %s
+                OR personas.cui LIKE %s
             )""")
-            parametros.extend([f'%{filtro.q}%'] * 5)
+            parametros.extend([f'%{filtro.q}%'] * 6)
         where_sql = self._armar_clausula_where(condiciones)
         sql_reporte = f"""
             SELECT personas.dni, personas.nombres, personas.apellidos,
-                personas.tipo_persona, personas.telefono, personas.correo, personas.estado
+                COALESCE(personas.tipo, 'SIN_TIPO') AS tipo_persona,
+                personas.telefono, personas.correo, personas.estado
             FROM (
-                SELECT per.dni, per.nombres, per.apellidos, per.telefono, per.correo, per.estado,
-                    CASE
-                        WHEN e.dni IS NOT NULL THEN 'ESTUDIANTE'
-                        WHEN doc.dni IS NOT NULL THEN 'DOCENTE'
-                        WHEN a.dni IS NOT NULL THEN 'ADMINISTRATIVO'
-                        ELSE 'SIN_TIPO'
-                    END AS tipo_persona
-                FROM persona per
-                LEFT JOIN estudiante e ON e.dni = per.dni
-                LEFT JOIN docente doc ON doc.dni = per.dni
-                LEFT JOIN administrativo a ON a.dni = per.dni
+                SELECT p.dni, p.nombres, p.apellidos, p.telefono, p.correo, p.estado, e.cui,
+                    {TIPO_INSTITUCIONAL}
+                {PERSONAS_INSTITUCIONALES}
             ) personas
             {where_sql}
             ORDER BY personas.apellidos, personas.nombres, personas.dni

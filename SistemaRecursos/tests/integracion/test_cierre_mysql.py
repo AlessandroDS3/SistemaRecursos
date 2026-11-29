@@ -26,7 +26,7 @@ from herramientas.migrar_prestamos import migrar_prestamos
 from repositorio.personas_usuarios.repositorio_persona_sql import RepositorioPersonaSQL
 from repositorio.prestamos.repositorio_ampliacion_prestamo_sql import RepositorioAmpliacionPrestamoSQL
 from repositorio.prestamos.repositorio_prestamo_sql import RepositorioPrestamoSQL
-from servicios.control.servicio_procesador import ServicioAplicacionProcesador
+from servicios.control.servicio_procesador import procesar_revision_de_vencimientos
 from tests.integracion.test_sanciones_mysql import BaseMySQLTest
 from tests.soporte_roles import crear_cliente_con_sesion_simulada
 
@@ -373,6 +373,7 @@ class CierreMySQLTest(BaseMySQLTest):
         token = acceso.registrar_sesion(3)
         self.assertTrue(acceso.validar_sesion(token, 3))
         self.assertFalse(acceso.validar_sesion(token, 4), 'el token pertenece a otra cuenta')
+        self.assertTrue(acceso.validar_sesion(token, 3), 'la cuenta titular conserva su sesión')
         self.ejecutar_sql_de_prueba('UPDATE sesion_usuario SET ultima_actividad=UTC_TIMESTAMP()-INTERVAL 31 MINUTE')
         self.assertFalse(acceso.validar_sesion(token, 3))
         self.assertIsNotNone(self.ejecutar_sql_de_prueba('SELECT fecha_cierre FROM sesion_usuario')[0]['fecha_cierre'])
@@ -740,7 +741,7 @@ class CierreMySQLTest(BaseMySQLTest):
             AND estado_nuevo IN ('VENCIDO','SOLICITUD_RECHAZADA') ORDER BY id_historial_estado"""
         ), [dict(estado_nuevo='VENCIDO'), dict(estado_nuevo='SOLICITUD_RECHAZADA')])
 
-    def test_consulta_de_solicitudes_rechaza_vencidas_sin_procesador(self):
+    def test_consultar_solicitudes_no_resuelve_vencimientos(self):
         ampliaciones = self.servicios['ampliaciones']
         prestamo = self.registrar_prestamo_de_prueba([2])
         detalle = self.consultar_detalle_por_prestamo_y_bien(prestamo, 2)
@@ -750,6 +751,9 @@ class CierreMySQLTest(BaseMySQLTest):
         self.ejecutar_sql_de_prueba('UPDATE detalle_prestamo SET fecha_limite_devolucion=UTC_TIMESTAMP()')
         resultado = ampliaciones.consultar_solicitudes_de_ampliacion_del_prestamo(prestamo)
         self.assertEqual(len(resultado), 1)
+        self.assertEqual(resultado[0]['estado'], 'PENDIENTE')
+        self.assertEqual(ampliaciones.rechazar_solicitudes_improcedentes(), 1)
+        resultado = ampliaciones.consultar_solicitudes_de_ampliacion_del_prestamo(prestamo)
         self.assertEqual((resultado[0]['estado'], resultado[0]['dni_resolucion']), ('RECHAZADA', None))
 
     def test_inicio_cuenta_mas_solicitudes_pendientes_que_el_listado(self):
@@ -773,23 +777,26 @@ class CierreMySQLTest(BaseMySQLTest):
                 cliente, _ = self.enviar_formulario_de_inicio_de_sesion(aplicacion, usuario)
                 respuesta = cliente.get('/')
                 self.assertEqual(respuesta.status_code, 200)
-                self.assertEqual('237 solicitudes de ampliación' in respuesta.get_data(as_text=True), usuario != 'lucia')
+                self.assertEqual('238 solicitudes de ampliación' in respuesta.get_data(as_text=True), usuario != 'lucia')
         self.assertEqual(len(self.servicios['ampliaciones'].consultar_solicitudes_ampliacion()), 200)
+        self.assertEqual(self.ejecutar_sql_de_prueba("SELECT COUNT(*) total FROM solicitud_ampliacion WHERE estado='RECHAZADA'"),
+                         [dict(total=0)])
+        self.assertEqual(self.servicios['ampliaciones'].rechazar_solicitudes_improcedentes(), 1)
         self.assertEqual(self.ejecutar_sql_de_prueba("SELECT COUNT(*) total FROM solicitud_ampliacion WHERE estado='RECHAZADA'"),
                          [dict(total=1)])
 
-    def test_procesador_respeta_el_bloqueo_de_otra_conexion(self):
-        procesador = Mock(spec=ServicioAplicacionProcesador)
+    @patch('app.procesar_revision_de_vencimientos')
+    def test_procesador_respeta_el_bloqueo_de_otra_conexion(self, revisar):
         detener = Mock()
         detener.is_set.side_effect = [False, True]
         with self.conexion.abrir_sesion() as cur:
             cur.execute("SELECT GET_LOCK(SHA2(CONCAT(DATABASE(), ':vencimientos'), 256), 0) AS obtenido")
             self.assertEqual(cur.fetchone()['obtenido'], 1)
-            procesar_vencimientos(self.servicios, procesador, self.conexion, detener, intervalo=0)
-            procesador.procesar_revision_de_vencimientos.assert_not_called()
+            procesar_vencimientos(self.servicios, self.conexion, detener, intervalo=0)
+            revisar.assert_not_called()
         detener.is_set.side_effect = [False, True]
-        procesar_vencimientos(self.servicios, procesador, self.conexion, detener, intervalo=0)
-        procesador.procesar_revision_de_vencimientos.assert_called_once()
+        procesar_vencimientos(self.servicios, self.conexion, detener, intervalo=0)
+        revisar.assert_called_once()
 
     def test_ampliacion_directa_rechaza_solicitud_pendiente_del_mismo_detalle(self):
         ampliaciones = self.servicios['ampliaciones']
@@ -914,6 +921,11 @@ class CierreMySQLTest(BaseMySQLTest):
         )
         solicitud = ampliaciones.solicitar_ampliacion(prestamo, solicitada['id_detalle'], datos, 3)
         nueva_solicitada = ampliaciones.aprobar_solicitud_ampliacion(solicitud, {}, 2)
+        historial = reportes.consultar_reporte_filtrado(dict(tipo='historial_bien', codigo_inventario='LAP-1'))
+        entrega = next(fila for fila in historial['filas'] if fila['evento'] == 'Entrega del bien')
+        original_lima = (limite_directo - timedelta(hours=5)).strftime('%d/%m/%Y %H:%M')
+        self.assertIn(f'Plazo original: {original_lima}', entrega['observacion'])
+        self.assertEqual(historial['prestamos'][0]['fecha_limite_devolucion'], nueva_fecha)
 
         movimientos = self.ejecutar_sql_de_prueba('''SELECT id_historial_estado,datos FROM historial_estado
             WHERE entidad='PRESTAMO' AND id_entidad=%s AND datos->>'$.evento'='AMPLIACION_PLAZO'
@@ -1181,6 +1193,18 @@ class CierreMySQLTest(BaseMySQLTest):
         )
         self.assertEqual([r['id_reserva'] for r in historial['reservas']], [identificador])
         self.assertTrue(any(h['estado_nuevo'] == 'ATENDIDA' for h in historial['historial_reservas']))
+        aperturas = [h for h in historial['filas'] if h['evento'] == 'Solicitud registrada']
+        self.assertEqual([h['dni_registrador'] for h in aperturas], ['20000001'])
+        filtro = dict(tipo='reservas', q='20000002')
+        filas = self.servicios['reportes'].consultar_reporte_filtrado(filtro)['filas']
+        self.assertEqual([fila['id_reserva'] for fila in filas], [identificador] * 3)
+        self.ejecutar_sql_de_prueba('''DELETE FROM historial_estado
+            WHERE entidad='RESERVA' AND id_entidad=%s AND estado_anterior IS NULL''', (identificador,))
+        historico = self.servicios['reportes'].consultar_reporte_filtrado(
+            dict(tipo='historial_bien', codigo_inventario='PROY-1'),
+        )
+        aperturas = [h for h in historico['filas'] if h['evento'] == 'Solicitud registrada']
+        self.assertEqual([h['registrador'] for h in aperturas], ['No registrado'])
 
     def test_reservas_grupales_simultaneas_comparten_el_cupo_del_integrante(self):
         self.ejecutar_sql_de_prueba("INSERT INTO recurso(id_recurso,id_categoria,nombre) VALUES(2,1,'Tablet')")
@@ -1446,15 +1470,13 @@ class CierreMySQLTest(BaseMySQLTest):
     # OPE-01
 
     def test_procesador_ejecuta_revision_de_sanciones_y_reservas(self):
-        procesador = ServicioAplicacionProcesador()
-        resultado = procesador.procesar_revision_de_vencimientos([
+        resultado = procesar_revision_de_vencimientos([
             self.servicios['sanciones'].procesar_sanciones_por_vencimiento,
             self.servicios['reservas'].procesar_reservas_vencidas,
         ])
         self.assertEqual(resultado, 'ok')
 
     def test_procesador_continua_y_registra_el_error_si_una_operacion_falla(self):
-        procesador = ServicioAplicacionProcesador()
         revisiones = []
 
         def operacion_fallida():
@@ -1464,11 +1486,11 @@ class CierreMySQLTest(BaseMySQLTest):
             revisiones.append('revisado')
 
         with self.assertLogs('servicios.control.servicio_procesador', level='ERROR') as salida:
-            resultado = procesador.procesar_revision_de_vencimientos([operacion_fallida, operacion_correcta])
+            resultado = procesar_revision_de_vencimientos([operacion_fallida, operacion_correcta])
         self.assertEqual(resultado, 'error')
         self.assertIn('fallo de prueba', '\n'.join(salida.output))
         self.assertEqual(revisiones, ['revisado'])
-        self.assertEqual(procesador.procesar_revision_de_vencimientos([operacion_correcta]), 'ok')
+        self.assertEqual(procesar_revision_de_vencimientos([operacion_correcta]), 'ok')
         self.assertEqual(revisiones, ['revisado', 'revisado'])
 
 if __name__ == '__main__':

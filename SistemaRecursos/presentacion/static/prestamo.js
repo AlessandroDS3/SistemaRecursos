@@ -72,7 +72,6 @@ if (formularioPrestamo) {
     const boton = document.createElement("button");
     boton.type = "button";
     boton.className = "resultado-prestamo";
-    boton.setAttribute("role", "option");
     const nombre = document.createElement("strong");
     nombre.textContent = persona.nombre_completo;
     const detalle = document.createElement("small");
@@ -422,7 +421,6 @@ if (formularioPrestamo) {
     const boton = document.createElement("button");
     boton.type = "button";
     boton.className = "resultado-prestamo resultado-bien";
-    boton.setAttribute("role", "option");
     const nombre = document.createElement("strong");
     nombre.textContent = bien.codigo_inventario + " · " + bien.recurso_nombre;
     const detalle = document.createElement("small");

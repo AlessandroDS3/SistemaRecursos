@@ -85,10 +85,10 @@ def _asociar_mensaje_al_campo_del_formulario(mensaje):
     ):
         if not re.fullmatch(r'\d{8}', request.form['cui']):
             return {'cui': mensaje}
-    for nombre in request.form:
-        if nombre.startswith('observacion_') and 'observacion' in texto:
-            if nombre.removeprefix('observacion_') in request.form.getlist('detalles'):
-                return {nombre: mensaje}
+    if 'observacion' in texto:
+        detalles = request.form.getlist('detalles')
+        if len(detalles) == 1 and (nombre := f'observacion_{detalles[0]}') in request.form:
+            return {nombre: mensaje}
     candidatos = [
         (nombre, aliases.get(nombre, nombre.replace('_', ' '))) for nombre in request.form
     ]

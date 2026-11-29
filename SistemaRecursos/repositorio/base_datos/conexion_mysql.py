@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import logging
 import os
 import mysql.connector
 
@@ -18,14 +19,19 @@ class MySQLConnection:
     @contextmanager
     def abrir_sesion(self, guardar_cambios=False):
         conexion_mysql = mysql.connector.connect(**self.configuracion)
-        cursor_mysql = conexion_mysql.cursor(dictionary=True, buffered=True)
         try:
-            yield cursor_mysql
-            if guardar_cambios:
-                conexion_mysql.commit()
-        except Exception:
-            conexion_mysql.rollback()
-            raise
+            cursor_mysql = conexion_mysql.cursor(dictionary=True, buffered=True)
+            try:
+                yield cursor_mysql
+                if guardar_cambios:
+                    conexion_mysql.commit()
+            except Exception:
+                try:
+                    conexion_mysql.rollback()
+                except mysql.connector.Error:
+                    logging.getLogger(__name__).exception('No se pudo revertir la sesión de MySQL.')
+                raise
+            finally:
+                cursor_mysql.close()
         finally:
-            cursor_mysql.close()
             conexion_mysql.close()

@@ -63,12 +63,20 @@ class FiltroReporte:
     def _normalizar_fechas(self):
         for campo in ('desde', 'hasta'):
             valor = getattr(self, campo)
-            try:
-                if isinstance(valor, str):
-                    valor = date.fromisoformat(valor) if valor else None
-                setattr(self, campo, valor)
-            except (ValueError, TypeError):
-                raise ValueError('Las fechas deben usar el formato AAAA-MM-DD.') from None
+            if isinstance(valor, str):
+                try:
+                    dia = date.fromisoformat(valor) if valor else None
+                    if dia is not None and dia.isoformat() != valor:
+                        raise ValueError
+                    valor = dia
+                except ValueError:
+                    raise ValueError('Las fechas deben usar el formato AAAA-MM-DD.') from None
+            if valor is not None:
+                if not isinstance(valor, date) or isinstance(valor, datetime):
+                    raise ValueError('Las fechas deben usar el formato AAAA-MM-DD.')
+                if valor.year < 1000:
+                    raise ValueError('La fecha está fuera del rango admitido.')
+            setattr(self, campo, valor)
 
     def _validar_rango_de_fechas(self):
         if isinstance(self.desde, date) and isinstance(self.hasta, date):

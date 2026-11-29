@@ -22,7 +22,7 @@ from repositorio.recursos.repositorio_recurso_sql import RepositorioRecursoSQL
 from repositorio.reportes.repositorio_reporte_sql import RepositorioReporteSQL
 
 from servicios.control.servicio_politica_prestamo import ServicioAplicacionPoliticaPrestamo
-from servicios.control.servicio_procesador import ServicioAplicacionProcesador
+from servicios.control.servicio_procesador import procesar_revision_de_vencimientos
 from servicios.control.servicio_sancion import ServicioAplicacionSancion
 from servicios.personas_usuarios.servicio_acceso import ServicioAplicacionAcceso
 from servicios.personas_usuarios.servicio_cuenta import ServicioAplicacionCuenta
@@ -108,9 +108,8 @@ def registrar_controladores(app, servicios):
         app.register_blueprint(controlador.blueprint)
 
 def create_app(config=None):
-    app = Flask( __name__, template_folder='presentacion/vistas', static_folder='presentacion/static')
+    app = Flask(__name__, template_folder='presentacion/vistas', static_folder='presentacion/static')
     app.config.update(
-        SECRET_KEY=obtener_clave_de_sesion_flask(),
         SESSION_COOKIE_NAME='recursos_rehecho',
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE='Lax',
@@ -118,6 +117,10 @@ def create_app(config=None):
         MAX_CONTENT_LENGTH=1024 * 1024,
     )
     app.config.update(config or {})
+    if 'SECRET_KEY' not in (config or {}):
+        app.secret_key = obtener_clave_de_sesion_flask()
+    if not isinstance(app.secret_key, (str, bytes)) or not app.secret_key.strip():
+        raise ValueError('Configura una clave de sesión válida.')
 
     conexion = MySQLConnection(app.config.get('MYSQL_CONFIG'))
     servicios = crear_servicios(conexion, obtener_dominios_institucionales(app.config))
@@ -141,13 +144,13 @@ class ManejadorSinVersion(WSGIRequestHandler):
         return 'SistemaRecursos'
 
 
-def iniciar_servidor_web():
-    app = create_app()
+def iniciar_servidor_web(config=None):
+    app = create_app(config)
     app.run(host='127.0.0.1', port=int(os.getenv('PORT', '5001')), use_reloader=False,
             request_handler=ManejadorSinVersion)
 
 
-def procesar_vencimientos(servicios, procesador, conexion, detener, intervalo=30):
+def procesar_vencimientos(servicios, conexion, detener, intervalo=30):
     operaciones = (
         servicios['prestamos'].procesar_prestamos_vencidos,
         servicios['sanciones'].procesar_sanciones_por_vencimiento,
@@ -160,29 +163,30 @@ def procesar_vencimientos(servicios, procesador, conexion, detener, intervalo=30
                 cursor.execute("SELECT GET_LOCK(SHA2(CONCAT(DATABASE(), ':vencimientos'), 256), 0) AS obtenido")
                 if cursor.fetchone()['obtenido'] == 1:
                     # El bloqueo pertenece a esta conexión y se libera al cerrarla.
-                    procesador.procesar_revision_de_vencimientos(operaciones)
+                    procesar_revision_de_vencimientos(operaciones)
         except ErrorMySQL:
             logging.exception('No se pudo iniciar la revisión de vencimientos.')
         detener.wait(intervalo)
 
 
-def ejecutar_procesador(detener):
-    conexion = MySQLConnection()
+def ejecutar_procesador(detener, conexion):
     servicios = crear_servicios_de_vencimientos(conexion)
-    procesador = ServicioAplicacionProcesador()
     logging.info('Procesador de vencimientos iniciado.')
-    procesar_vencimientos(servicios, procesador, conexion, detener)
+    procesar_vencimientos(servicios, conexion, detener)
 
 
-def iniciar_sistema():
+def iniciar_sistema(config=None):
     logging.basicConfig(level=logging.INFO)
+    config = dict(config or {})
+    conexion = MySQLConnection(config.get('MYSQL_CONFIG'))
+    config['MYSQL_CONFIG'] = conexion.configuracion
     detener = Event()
     hilo_vencimientos = Thread(
-        target=ejecutar_procesador, args=(detener,), name='vencimientos',
+        target=ejecutar_procesador, args=(detener, conexion), name='vencimientos',
     )
     hilo_vencimientos.start()
     try:
-        iniciar_servidor_web()
+        iniciar_servidor_web(config)
     finally:
         detener.set()
         hilo_vencimientos.join()

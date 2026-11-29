@@ -152,18 +152,15 @@ class ServicioAplicacionAmpliacionPrestamo:
                 datos=dict(id_solicitud=identificador, id_detalle=solicitud.id_detalle),
             )
 
-    def consultar_solicitudes_ampliacion(self, estado='PENDIENTE'):
-        self.rechazar_solicitudes_improcedentes()
-        return self.repositorio.consultar_solicitudes_ampliacion(estado=estado or None)
+    def consultar_solicitudes_ampliacion(self, estado='PENDIENTE', *, prestamo=None):
+        return self.repositorio.consultar_solicitudes_ampliacion(estado=estado or None, prestamo=prestamo)
 
     def contar_solicitudes_ampliacion_pendientes(self) -> int:
-        self.rechazar_solicitudes_improcedentes()
         return self.repositorio.contar_solicitudes_ampliacion_pendientes()
 
     def consultar_solicitudes_de_ampliacion_del_prestamo(self, prestamo_id):
         prestamo_id = validar_entero(prestamo_id)
-        self.rechazar_solicitudes_improcedentes(prestamo_id)
-        return self.repositorio.consultar_solicitudes_ampliacion(prestamo=prestamo_id)
+        return self.consultar_solicitudes_ampliacion(estado=None, prestamo=prestamo_id)
 
     def rechazar_solicitudes_improcedentes(self, prestamo: int | None = None) -> int:
         rechazadas = 0

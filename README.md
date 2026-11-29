@@ -22,10 +22,10 @@ cd SistemaRecursos
 ```
 
 `run.ps1` crea `.venv` e instala las dependencias al preparar el entorno. Solicita
-la contraseña de MySQL para iniciar el sistema. Si cambia `requirements.txt`,
+la contraseña de MySQL si `DB_PASSWORD` no está definida. Si cambia `requirements.txt`,
 actualiza el entorno con `..\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
-Puedes definir `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME` en el entorno
-o en `config.local.ps1`, que está excluido de Git.
+Puedes definir `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME` en PowerShell
+antes de ejecutar el lanzador.
 
 Abre http://127.0.0.1:5001. Los reportes permiten descargar CSV y PDF respetando los filtros.
 El repositorio de reportes ejecuta las consultas de la aplicación. El archivo

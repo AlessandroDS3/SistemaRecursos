@@ -5,6 +5,7 @@ param()
 $ErrorActionPreference = 'Stop'
 
 Push-Location $PSScriptRoot
+$claveSolicitada = $false
 
 try {
     $rutaEntorno = Join-Path $PSScriptRoot '..\.venv'
@@ -39,19 +40,24 @@ try {
     }
 
     # Configurar MySQL
-    $env:DB_HOST = '127.0.0.1'
-    $env:DB_PORT = '3306'
-    $env:DB_USER = 'root'
-    $env:DB_NAME = 'prestamos_escuela_pruebas'
+    if (-not $env:DB_HOST) { $env:DB_HOST = '127.0.0.1' }
+    if (-not $env:DB_PORT) { $env:DB_PORT = '3306' }
+    if (-not $env:DB_USER) { $env:DB_USER = 'root' }
+    if (-not $env:DB_NAME) { $env:DB_NAME = 'prestamos_escuela_pruebas' }
 
-    $clave = Read-Host 'Contrasena de MySQL' -AsSecureString
-    $env:DB_PASSWORD = [Net.NetworkCredential]::new('', $clave).Password
+    if (-not (Test-Path Env:DB_PASSWORD)) {
+        $clave = Read-Host 'Contrasena de MySQL' -AsSecureString
+        $env:DB_PASSWORD = [Net.NetworkCredential]::new('', $clave).Password
+        $claveSolicitada = $true
+    }
 
     & $python app.py
     $codigoSalida = $LASTEXITCODE
 }
 finally {
-    Remove-Item Env:DB_PASSWORD -ErrorAction SilentlyContinue
+    if ($claveSolicitada) {
+        Remove-Item Env:DB_PASSWORD -ErrorAction SilentlyContinue
+    }
     Pop-Location
 }
 

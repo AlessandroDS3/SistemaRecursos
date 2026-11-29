@@ -49,6 +49,24 @@ def _etiquetar_cierre_de_sancion(movimiento: dict) -> str | None:
     return None
 
 
+def _obtener_plazos_originales(movimientos):
+    plazos = {}
+    for movimiento in movimientos:
+        datos = movimiento.get('datos')
+        if isinstance(datos, str):
+            datos = json.loads(datos)
+        if not isinstance(datos, dict) or datos.get('evento') != EVENTO_AMPLIACION_PLAZO:
+            continue
+        detalle = datos.get('id_detalle')
+        fecha = datos.get('fecha_limite_anterior')
+        if type(detalle) is int and detalle not in plazos and isinstance(fecha, str):
+            try:
+                plazos[detalle] = datetime.fromisoformat(fecha)
+            except ValueError:
+                continue
+    return plazos
+
+
 def construir_cronologia_historial(datos):
     filas = []
     por_prestamo = {}
@@ -69,17 +87,21 @@ def construir_cronologia_historial(datos):
         fila['registrador'] = fila['registrador'] or 'No registrado'
         filas.append(fila)
 
+    plazos_originales = _obtener_plazos_originales(datos['historial_prestamos'])
     for d in datos['prestamos']:
         ref = f'Préstamo #{d["id_prestamo"]} / detalle #{d["id_detalle"]}'
-        plazo = (
-            d['fecha_limite_devolucion'].replace(tzinfo=timezone.utc).astimezone(LIMA)
-        )
+        plazo_original = plazos_originales.get(d['id_detalle'])
+        plazo = plazo_original or d['fecha_limite_devolucion']
+        if plazo.tzinfo is None:
+            plazo = plazo.replace(tzinfo=timezone.utc)
+        plazo = plazo.astimezone(LIMA)
+        etiqueta_plazo = 'Plazo original' if plazo_original else 'Plazo vigente'
         observacion = ' '.join(
             filter(
                 None,
                 (
                     f'Condición de entrega: {d["condicion_entrega"]}.',
-                    f'Plazo vigente: {plazo:%d/%m/%Y %H:%M} (Lima).',
+                    f'{etiqueta_plazo}: {plazo:%d/%m/%Y %H:%M} (Lima).',
                     d.get('observaciones_entrega'),
                     d.get('observaciones_prestamo'),
                 ),
@@ -231,7 +253,13 @@ def construir_cronologia_historial(datos):
     for linea in datos['reservas']:
         reserva = reservas_por_id.setdefault(linea['id_reserva'], dict(linea, bienes=[]))
         reserva['bienes'].append(linea)
+    aperturas_auditadas = {
+        h['id_reserva'] for h in datos['historial_reservas']
+        if h['estado_anterior'] is None and h['estado_nuevo'] == 'EN_ESPERA'
+    }
     for r in reservas_por_id.values():
+        if r['id_reserva'] in aperturas_auditadas:
+            continue
         agregar_evento_a_cronologia(
             r,
             r['fecha_solicitud'],
@@ -242,13 +270,14 @@ def construir_cronologia_historial(datos):
             observacion=f'{r.get("observaciones") or ""} Estado actual: {r["estado"]}.',
         )
     for h in datos['historial_reservas']:
+        apertura = h['estado_anterior'] is None and h['estado_nuevo'] == 'EN_ESPERA'
         lineas = reservas_por_id.get(h['id_reserva'], {}).get('bienes', ())
         codigos = dict.fromkeys(linea['codigo_inventario'] for linea in lineas if linea['codigo_inventario'])
         recursos = dict.fromkeys(linea['recurso'] for linea in lineas)
         agregar_evento_a_cronologia(
             h,
             h['fecha'],
-            'Estado de solicitud',
+            'Solicitud registrada' if apertura else 'Estado de solicitud',
             f'Solicitud #{h["id_reserva"]}',
             dni_registrador=h.get('dni_responsable'),
             codigo_inventario=', '.join(codigos) or None,

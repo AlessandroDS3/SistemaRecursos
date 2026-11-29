@@ -28,6 +28,22 @@ from servicios.reportes.filtro_reporte import FiltroReporte
 TIPOS_GENERALES = [tipo for tipo in REPORTES if not tipo.startswith('historial_')]
 
 
+class FechasDeReporteTest(unittest.TestCase):
+    def test_rechaza_tipos_y_fechas_invalidas(self):
+        for fecha in (42, datetime(2024, 2, 29), '2024-02-30', '20240229', date(999, 12, 31)):
+            with self.subTest(fecha=fecha), self.assertRaises(ValueError):
+                FiltroReporte(desde=fecha)
+        with self.assertRaises(ValueError):
+            FiltroReporte(hasta=date.max)
+        with self.assertRaises(ValueError):
+            FiltroReporte(desde='2024-03-01', hasta='2024-02-29')
+
+    def test_conserva_el_dia_completo_de_lima(self):
+        filtro = FiltroReporte(desde=date(2024, 2, 29), hasta='2024-02-29')
+        self.assertEqual(filtro.inicio_del_rango_utc, datetime(2024, 2, 29, 5))
+        self.assertEqual(filtro.fin_exclusivo_del_rango_utc, datetime(2024, 3, 1, 5))
+
+
 def fila_de_ejemplo(tipo, indice=0):
     """Fila con todas las columnas del reporte y valores del tipo que espera cada formato."""
     fila = {}

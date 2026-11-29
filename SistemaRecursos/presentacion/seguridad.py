@@ -67,12 +67,16 @@ def configurar_seguridad(app, acceso):
         respuesta.headers['Content-Security-Policy'] = POLITICA_CONTENIDO.format(nonce=csp_nonce())
         for nombre, valor in CABECERAS_SEGURIDAD.items():
             respuesta.headers.setdefault(nombre, valor)
+        if g.get('usuario') is not None:
+            respuesta.headers['Cache-Control'] = 'no-store, private'
         return respuesta
 
     @app.before_request
     def recuperar_sesion():
         g.usuario = None
-        acceso_publico = ('auth.iniciar_sesion', 'cuentas.activar_cuenta', 'static')
+        if request.endpoint == 'static':
+            return
+        acceso_publico = ('auth.iniciar_sesion', 'cuentas.activar_cuenta')
         identificador = session.get('id_usuario')
         if identificador is not None:
             cuenta_acceso = acceso.consultar_cuenta_activa(identificador)
@@ -113,7 +117,6 @@ def configurar_seguridad(app, acceso):
                 'auth.cerrar_sesion',
                 'auth.iniciar_sesion',
                 'cuentas.activar_cuenta',
-                'static',
             )
         ):
             return redirect(url_for('cuentas.cambiar_clave_propia'))

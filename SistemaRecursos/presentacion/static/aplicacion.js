@@ -4,7 +4,7 @@ function esFormularioRecuperado(formulario) {
   if (!recuperacionFormulario) return false;
   const destino = new URL(formulario.getAttribute('action') || window.location.pathname, window.location.origin);
   if (destino.pathname !== recuperacionFormulario.destino) return false;
-  const identificador = recuperacionFormulario.valores._formulario?.[0];
+  const identificador = recuperacionFormulario.formulario;
   if (identificador && formulario.querySelector('[name="_formulario"]')?.value !== identificador) return false;
   const documento = formulario.querySelector('input[type="hidden"][name="dni"]');
   return !documento || !recuperacionFormulario.valores.dni || recuperacionFormulario.valores.dni.includes(documento.value);
@@ -171,6 +171,10 @@ const mostrarClave = document.querySelector('[data-mostrar-clave]');
 document.querySelectorAll('[data-guardar-modificada]').forEach(formulario => {
   const guardar = formulario.querySelector('[data-guardar-cambios]');
   if (!guardar) return;
+  if (esFormularioRecuperado(formulario)) {
+    guardar.hidden = false;
+    return;
+  }
   const inicial = new URLSearchParams(new FormData(formulario)).toString();
   function habilitarGuardadoSiHayCambios() {
     guardar.hidden = new URLSearchParams(new FormData(formulario)).toString() === inicial;
@@ -200,7 +204,7 @@ document.querySelectorAll('[data-desplegar-bienes]').forEach(boton => {
 });
 const selectorReporte = document.querySelector('[data-seleccionar-reporte]');
 selectorReporte?.addEventListener('change', () => selectorReporte.form.requestSubmit());
-document.querySelectorAll('[data-filtrarFilasPorBusqueda-al-cambiar]').forEach(selector => {
+document.querySelectorAll('[data-filtrar-al-cambiar]').forEach(selector => {
   selector.addEventListener('change', () => selector.form.requestSubmit());
 });
 mostrarClave?.addEventListener('change', () => {
@@ -274,7 +278,7 @@ document.querySelectorAll('[data-abrir-detalle]').forEach(enlace => {
 function normalizarBusqueda(texto) {
   return texto.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
-document.querySelectorAll('[data-filtrarFilasPorBusqueda-filas]').forEach(campo => {
+document.querySelectorAll('[data-filtrar-filas]').forEach(campo => {
   function filtrarFilasPorBusqueda() {
     const consulta = normalizarBusqueda(campo.value);
     document.querySelectorAll(`#${campo.dataset.filtrarFilas} [data-busqueda]`).forEach(fila => {
@@ -284,9 +288,6 @@ document.querySelectorAll('[data-filtrarFilasPorBusqueda-filas]').forEach(campo 
   campo.addEventListener('input', filtrarFilasPorBusqueda);
   const limpiar = document.querySelector(`[data-limpiar-busqueda="${campo.dataset.filtrarFilas}"]`);
   limpiar?.addEventListener('click', () => { campo.value = ''; filtrarFilasPorBusqueda(); campo.focus(); });
-});
-document.querySelectorAll('[data-volver]').forEach(boton => {
-  boton.addEventListener('click', () => window.history.back());
 });
 document.querySelectorAll('form[data-confirmar]').forEach(formulario => {
   formulario.addEventListener('submit', evento => {

@@ -4,11 +4,17 @@ from typing import Protocol, TypedDict
 
 
 class FilaHistorialEstado(TypedDict):
+    id_historial_estado: int
+    entidad: str
+    id_entidad: int | None
     fecha: datetime
     estado_anterior: str | None
     estado_nuevo: str
     responsable: str | None
     observacion: str | None
+    dni_responsable: str | None
+    dni_objetivo: str | None
+    datos: str | None
 
 
 class IRepositorioTransaccional(Protocol):
@@ -20,12 +26,13 @@ class IRepositorioTransaccional(Protocol):
     def registrar_historial_estado(
         self,
         entidad: str,
-        identificador: int,
+        identificador: int | None,
         anterior: str | None,
         nuevo: str,
         dni_responsable: str | None,
         observacion: str,
         *,
+        dni_objetivo: str | None = None,
         datos: dict[str, object] | None = None,
-    ): ...
+    ) -> int: ...
     def consultar_historial_estado(self, entidad: str, identificador: int) -> list[FilaHistorialEstado]: ...

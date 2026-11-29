@@ -123,11 +123,11 @@ REPORTES = {
     ),
     'reservas': DefinicionReporte(
         titulo='Solicitudes y reservas',
-        descripcion='Cada bien solicitado ocupa una fila. Los bienes de una reserva comparten el mismo número.',
+        descripcion='Cada unidad solicitada ocupa una fila. El tipo de solicitante corresponde al titular de la reserva.',
         fecha='solicitud',
         filtros=('desde', 'hasta', 'estado', 'tipo_persona', 'id_categoria', 'q'),
         estados=ESTADOS_RESERVA,
-        busqueda='DNI, nombre del solicitante o recurso',
+        busqueda='DNI o nombre de titular o integrante, o recurso',
         columnas=(
             CampoReporte('id_reserva', 'Solicitud'),
             CampoReporte('dni_persona', 'DNI'),

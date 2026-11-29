@@ -10,7 +10,7 @@ CONFIGURACION = {
     'devoluciones': ('cumplimiento', 'Cumplimiento de devoluciones', 'devoluciones'),
     'atrasados': ('retraso_minutos', 'Tiempo de atraso', 'bienes atrasados'),
     'inventario': ('estado', 'Estado del inventario', 'bienes'),
-    'reservas': ('estado', 'Bienes por estado de la reserva', 'bienes'),
+    'reservas': ('estado', 'Recursos solicitados por estado', 'unidades solicitadas'),
     'sanciones': ('estado', 'Estado de las sanciones', 'sanciones'),
     'danos_perdidas': ('tipo_evento', 'Daños y pérdidas', 'eventos'),
     'personas': ('estado', 'Estado de las personas', 'personas'),
@@ -32,20 +32,14 @@ def _calcular_serie_de_frecuencias(pares):
     pares = list(pares)
     total = sum(cantidad for _, cantidad in pares)
     maximo = max((cantidad for _, cantidad in pares), default=0)
-    acumulado = 0
-    elementos, sectores = [], []
+    elementos = []
     for indice, (etiqueta, cantidad) in enumerate(pares):
         color = COLORES[indice % len(COLORES)]
-        inicio = 360 * acumulado / total if total else 0
-        acumulado += cantidad
-        fin = 360 * acumulado / total if total else 0
-        sectores.append(f'{color} {inicio:.6f}deg {fin:.6f}deg')
         elementos.append(dict(
             etiqueta=etiqueta, cantidad=cantidad, color=color, indice_color=indice % len(COLORES),
             porcentaje=round(100 * cantidad / total, 1) if total else 0,
-            ancho=round(100 * cantidad / maximo, 2) if maximo else 0,
         ))
-    return dict(total=total, maximo=maximo, elementos=elementos, gradiente=', '.join(sectores))
+    return dict(total=total, maximo=maximo, elementos=elementos)
 
 
 def preparar_graficos(tipo, filas):

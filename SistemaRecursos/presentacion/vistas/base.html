@@ -131,7 +131,7 @@
             <a href="{{ g.url_recargar_formulario }}">Cargar datos actuales</a>
           {% endif %}
         </div>
-        <script type="application/json" id="datos-formulario">{{ dict(destino=request.path, valores=g.valores_formulario, errores=g.errores_campos, requiere_recarga=(g.url_recargar_formulario is defined))|tojson }}</script>
+        <script type="application/json" id="datos-formulario">{{ dict(destino=request.path, formulario=g.formulario_id, valores=g.valores_formulario, errores=g.errores_campos, requiere_recarga=(g.url_recargar_formulario is defined))|tojson }}</script>
       {% endif %}
       {% block contenido %}{% endblock %}
     </main>

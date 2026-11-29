@@ -36,9 +36,22 @@ class CabecerasSeguridadTest(unittest.TestCase):
         self.assertNotEqual(primera.headers['Content-Security-Policy'], segunda.headers['Content-Security-Policy'])
 
     def test_archivos_estaticos_tambien_llevan_cabeceras(self):
-        respuesta = self.app.test_client().get('/static/estilos.css')
+        cliente = crear_cliente_con_sesion_simulada(self, self.app, crear_cuenta_de_prueba('ADMINISTRADOR'))
+        acceso = self.app.extensions['servicios']['acceso']
+        respuesta = cliente.get('/static/estilos.css')
         self.assertEqual(respuesta.headers['X-Content-Type-Options'], 'nosniff')
+        self.assertNotIn('no-store', respuesta.headers['Cache-Control'])
+        acceso.consultar_cuenta_activa.assert_not_called()
+        acceso.validar_sesion.assert_not_called()
         respuesta.close()
+
+    def test_405_conserva_allow_y_evitar_cache_en_respuesta_privada(self):
+        cliente = crear_cliente_con_sesion_simulada(self, self.app, crear_cuenta_de_prueba('ADMINISTRADOR'))
+        respuesta = cliente.get('/logout')
+        self.assertEqual(respuesta.status_code, 405)
+        self.assertIn('POST', respuesta.headers['Allow'])
+        self.assertEqual(respuesta.headers['Cache-Control'], 'no-store, private')
+        self.assertEqual(respuesta.mimetype, 'text/html')
 
     def test_reporte_muestra_graficos_como_imagen_sin_html_del_usuario(self):
         cliente = crear_cliente_con_sesion_simulada(self, self.app, crear_cuenta_de_prueba('ADMINISTRADOR'))
@@ -68,9 +81,14 @@ class ArranqueServidorTest(unittest.TestCase):
         self.assertEqual(ManejadorSinVersion.version_string(None), 'SistemaRecursos')
 
     def test_inicia_web_y_procesador_con_el_manejador_sin_version(self):
-        modulo_app.iniciar_sistema()
+        mysql = {'database': 'base_configurada', 'port': 3307}
+        modulo_app.iniciar_sistema({'MYSQL_CONFIG': mysql})
+        modulo_app.create_app.assert_called_once_with({'MYSQL_CONFIG': mysql})
+        detener, conexion = self.crear_hilo.call_args.kwargs['args']
+        self.assertIs(detener, self.detener)
+        self.assertEqual(conexion.configuracion, mysql)
         self.crear_hilo.assert_called_once_with(
-            target=modulo_app.ejecutar_procesador, args=(self.detener,), name='vencimientos',
+            target=modulo_app.ejecutar_procesador, args=(self.detener, conexion), name='vencimientos',
         )
         self.hilo.start.assert_called_once()
         self.aplicacion.run.assert_called_once()
@@ -89,6 +107,15 @@ class ArranqueServidorTest(unittest.TestCase):
 
         self.detener.set.assert_called_once()
         self.hilo.join.assert_called_once_with()
+
+
+class ConfiguracionDeSesionTest(unittest.TestCase):
+    @patch('app.obtener_clave_de_sesion_flask')
+    def test_clave_explicita_evita_leer_el_archivo_local(self, obtener_clave):
+        self.assertEqual(create_app({'SECRET_KEY': 'clave-de-prueba'}).secret_key, 'clave-de-prueba')
+        with self.assertRaisesRegex(ValueError, 'clave de sesión válida'):
+            create_app({'SECRET_KEY': ''})
+        obtener_clave.assert_not_called()
 
 
 if __name__ == '__main__':

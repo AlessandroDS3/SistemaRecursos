@@ -39,9 +39,8 @@ Cuentas de la base de demostración:
 
 ### 2.2 Configurar la conexión
 
-`run.ps1` usa MySQL local y pide la contraseña cuando hace falta. Puedes configurar la conexión
-en PowerShell o guardar estos valores en `SistemaRecursos/config.local.ps1`, un archivo local
-ignorado por Git.
+`run.ps1` usa MySQL local de forma predeterminada. Configura las variables en PowerShell antes
+de ejecutarlo. Si dejas `DB_PASSWORD` sin definir, el lanzador pedirá la contraseña.
 
 ```powershell
 $env:DB_PASSWORD = 'tu_contraseña_de_mysql'
@@ -166,7 +165,7 @@ $env:TEST_MYSQL_PASSWORD = 'contraseña_del_servidor_de_pruebas'
 |---|---|---|
 | `la ejecución de scripts está deshabilitada en este sistema` | Política de ejecución de PowerShell | Usa `powershell -ExecutionPolicy Bypass -File .\run.ps1` (solo afecta a esa ejecución) |
 | `Unknown database` o falta una tabla o columna | La conexión apunta a una base sin el esquema vigente | Importa el SQL completo en una base nueva y comprueba `DB_NAME` |
-| `Access denied for user 'root'` | Contraseña o usuario de MySQL incorrectos | Revisa `config.local.ps1` |
+| `Access denied for user 'root'` | Contraseña o usuario de MySQL incorrectos | Revisa `DB_USER` y la contraseña de MySQL en PowerShell |
 | `Can't connect to MySQL server` | El servicio de MySQL está detenido | Inicia el servicio `MySQL84` en *Servicios* de Windows |
 | El navegador muestra el diseño antiguo | Caché del navegador | Recarga con Ctrl + F5 |
 | «Demasiados intentos fallidos» al iniciar sesión | 5 intentos fallidos seguidos de esa cuenta (o 20 del mismo equipo) | Espera 15 minutos; reiniciar la aplicación también borra el contador |

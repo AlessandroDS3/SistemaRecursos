@@ -89,10 +89,11 @@ class ServicioAplicacionAcceso:
             return False
         huella = calcular_huella_del_token_de_sesion(token)
         sesion = self.repositorio.consultar_sesion(huella)
+        if sesion is None or sesion.id_usuario != id_usuario or sesion.fecha_cierre is not None:
+            return False
         ahora = self.repositorio.consultar_fecha_actual()
-        if sesion is None or not sesion.esta_vigente(id_usuario, ahora):
-            if sesion is not None and sesion.fecha_cierre is None:
-                self.repositorio.cerrar_sesion(huella)
+        if not sesion.esta_vigente(id_usuario, ahora):
+            self.repositorio.cerrar_sesion(huella)
             return False
         if ahora - sesion.ultima_actividad >= INTERVALO_ACTIVIDAD:
             self.repositorio.registrar_actividad_sesion(huella)
