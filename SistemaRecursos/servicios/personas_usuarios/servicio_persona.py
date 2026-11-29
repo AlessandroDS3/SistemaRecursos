@@ -91,28 +91,36 @@ class ServicioAplicacionPersona:
         with self.repositorio.transaccion() as operacion:
             cuentas = operacion.consultar_cuentas_con_bloqueo() if bloquear_cuentas else []
             actor_cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'PERSONAS_GESTIONAR')
-            if documento_anterior is not None:
-                # Estado y DNI conservan el orden cuentas -> persona; los demás cambios
-                # bloquean únicamente la ficha y sus datos institucionales.
-                anterior = operacion.consultar_persona(documento_anterior, bloquear=True)
-                if anterior is None:
-                    raise NoEncontrado('Persona inexistente.')
-                ficha_anterior = Persona.desde_diccionario(anterior, exigir_correo=False)
-                validar_version_vigente(datos.get('version'), calcular_version_de_registro(ficha_anterior.a_diccionario()))
-                if persona.tipo != anterior['tipo']:
-                    if actor_cuenta['rol'] != 'ADMINISTRADOR':
-                        raise PermissionError('Solo el administrador puede cambiar el tipo de persona.')
-                    if persona.dni != documento_anterior:
-                        raise ValueError('Conserva el DNI al cambiar el tipo de persona.')
-                    motivo = validar_texto(datos.get('motivo_cambio_tipo'), 'Motivo del cambio de tipo', 255, True)
-                    operacion.cambiar_tipo_persona(anterior, persona, motivo, actor_cuenta['dni_persona'])
-                cuenta = next((c for c in cuentas if c['dni_persona'] == documento_anterior), None)
-                if cuenta:
-                    proteger_administradores(
-                        cuentas, cuenta, dict(cuenta, estado_persona=persona.estado), actor
-                    )
-                    if cuenta['id_usuario'] == actor and persona.estado != EstadoPersona.ACTIVA:
-                        raise ValueError('No puedes desactivar tu propia persona.')
-                    operacion.cerrar_sesiones_de_cuenta(cuenta['id_usuario'])
-            operacion.guardar_persona(persona, documento_anterior)
+            if documento_anterior is None:
+                operacion.guardar_persona(persona)
+                return persona.dni
+
+            # Estado y DNI conservan el orden cuentas -> persona; los demás cambios
+            # bloquean únicamente la ficha y sus datos institucionales.
+            anterior = operacion.consultar_persona(documento_anterior, bloquear=True)
+            if anterior is None:
+                raise NoEncontrado('Persona inexistente.')
+            ficha_anterior = Persona.desde_diccionario(anterior, exigir_correo=False)
+            validar_version_vigente(datos.get('version'), calcular_version_de_registro(ficha_anterior.a_diccionario()))
+            motivo_cambio_tipo = None
+            if persona.tipo != anterior['tipo']:
+                if actor_cuenta['rol'] != 'ADMINISTRADOR':
+                    raise PermissionError('Solo el administrador puede cambiar el tipo de persona.')
+                if persona.dni != documento_anterior:
+                    raise ValueError('Conserva el DNI al cambiar el tipo de persona.')
+                motivo_cambio_tipo = validar_texto(
+                    datos.get('motivo_cambio_tipo'), 'Motivo del cambio de tipo', 255, True
+                )
+            cuenta = next((c for c in cuentas if c['dni_persona'] == documento_anterior), None)
+            if cuenta:
+                proteger_administradores(
+                    cuentas, cuenta, dict(cuenta, estado_persona=persona.estado), actor
+                )
+                if cuenta['id_usuario'] == actor and persona.estado != EstadoPersona.ACTIVA:
+                    raise ValueError('No puedes desactivar tu propia persona.')
+                operacion.cerrar_sesiones_de_cuenta(cuenta['id_usuario'])
+            if motivo_cambio_tipo is None:
+                operacion.guardar_persona(persona, documento_anterior)
+            else:
+                operacion.cambiar_tipo_persona(anterior, persona, motivo_cambio_tipo, actor_cuenta['dni_persona'])
         return persona.dni

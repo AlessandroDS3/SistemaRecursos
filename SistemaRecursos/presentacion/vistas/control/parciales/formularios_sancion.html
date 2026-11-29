@@ -1,13 +1,13 @@
 {% from 'parciales/formularios.html' import campo_oculto_csrf %}
-{% macro formulario_de_evaluacion_de_sancion(accion) %}
+{% macro formulario_de_evaluacion_de_sancion(accion, causas=none) %}
   <form method="post" action="{{ accion }}" class="formulario">
     {{ campo_oculto_csrf() }}
     <label>Causa de la sanción
       <select name="causa" required>
-        <option value="PERDIDA">Pérdida confirmada</option>
-        <option value="DANIO">Daño atribuible al usuario</option>
-        <option value="SALIDA_NO_AUTORIZADA">Salida sin autorización</option>
-        <option value="CUSTODIA">Incumplimiento de custodia</option>
+        {% for causa, etiqueta in (('PERDIDA', 'Pérdida confirmada'), ('DANIO', 'Daño atribuible al usuario'),
+                                  ('SALIDA_NO_AUTORIZADA', 'Salida sin autorización'), ('CUSTODIA', 'Incumplimiento de custodia')) %}
+          {% if causas is none or causa in causas %}<option value="{{ causa }}">{{ etiqueta }}</option>{% endif %}
+        {% endfor %}
       </select>
     </label>
     <label>Gravedad

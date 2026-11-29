@@ -168,7 +168,7 @@ ORDER BY pp.id_prestamo, pp.id_participante;
 
 -- 10. Cuenta de la sesion
 SET @id_usuario = 1;
-SELECT u.id_usuario, p.dni, u.nombre_usuario, u.contrasena_hash,
+SELECT u.id_usuario, p.dni, u.nombre_usuario,
        u.rol, u.estado_cuenta, u.debe_cambiar_clave, p.estado AS estado_persona, p.nombres, p.apellidos
 FROM usuario_sistema u
 JOIN persona p ON p.dni = u.dni_persona

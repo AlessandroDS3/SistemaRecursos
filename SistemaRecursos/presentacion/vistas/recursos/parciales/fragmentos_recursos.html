@@ -23,6 +23,7 @@
 {% macro formulario_recurso(datos, categorias, accion, primer_bien=false, volver='', en_dialogo=false) %}
   <form method="post" action="{{ accion }}" class="formulario">
     {{ campo_oculto_csrf() }}
+    {% if en_dialogo %}<input type="hidden" name="_formulario" value="registro-recurso">{% endif %}
     {% if datos.get("id_recurso") %}
       <input type="hidden" name="version" value="{{ valor_formulario('version', datos.version) }}">
     {% endif %}
@@ -51,7 +52,7 @@
     {% if primer_bien %}
       <fieldset>
         <legend>Primer bien material (opcional)</legend>
-        <p class="suave">Deja el código vacío si agregarás los bienes después.</p>
+        <p class="suave">Si vas a registrar el primer bien, indica su código de inventario. Para agregarlo después, deja estos campos vacíos.</p>
         <div class="rejilla cuatro-columnas">
           {{ campo_de_formulario('codigo_inventario','Código de inventario',maximo=40) }}
           {{ campo_de_formulario('numero_serie','Serie del fabricante (opcional)',maximo=60) }}

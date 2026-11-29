@@ -44,10 +44,12 @@ class RepositorioBienMaterialSQL(RepositorioSQL):
     def guardar_bien_material(self, bien) -> int:
         datos = {campo: getattr(bien, campo) for campo in CAMPOS_DESCRIPTIVOS_BIEN}
         identificador = bien.id_bien
-        if bien.numero_serie:
+        if identificador is None or bien.numero_serie:
             recurso = self.consultar_sql('SELECT marca,modelo FROM recurso WHERE id_recurso=%s FOR SHARE',
                                          (bien.id_recurso,), una=True)
-            if recurso and recurso['marca'] and recurso['modelo']:
+            if recurso is None:
+                raise Conflicto('El recurso seleccionado ya no existe. Elige otro recurso.')
+            if bien.numero_serie and recurso['marca'] and recurso['modelo']:
                 self.validar_numero_serie_por_modelo(bien.numero_serie, recurso['marca'], recurso['modelo'], identificador)
         if identificador is None:
             bien.id_bien = self._insertar_bien_con_identificador_de_sistema(dict(datos, id_recurso=bien.id_recurso))
@@ -128,6 +130,15 @@ class RepositorioBienMaterialSQL(RepositorioSQL):
             + (' FOR UPDATE OF s' if bloquear else ''),
             (identificador,),
             una=True,
+        )
+
+    def consultar_recuperacion_pendiente_del_original(self, identificador: int, bloquear=False) -> dict | None:
+        return self.consultar_sql(
+            """SELECT s.id_sancion FROM detalle_prestamo d JOIN sancion s ON s.id_detalle=d.id_detalle
+            WHERE d.id_bien=%s AND s.causa='PERDIDA' AND s.id_bien_reposicion IS NOT NULL
+                AND s.fecha_recuperacion_original IS NULL
+            ORDER BY s.id_sancion DESC LIMIT 1""" + (' FOR SHARE OF s' if bloquear else ''),
+            (identificador,), una=True,
         )
 
     def eliminar_bien_material(self, identificador: int) -> None:

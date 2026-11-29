@@ -18,6 +18,8 @@ from repositorio.base_datos.base_sql import RepositorioSQL
 from repositorio.personas_usuarios.repositorio_persona_sql import CONSULTA_PARA_PRESTAMO
 from repositorio.control.repositorio_sancion_sql import RepositorioSancionSQL
 
+_BLOQUEO_COMPARTIDO = ' FOR SHARE'
+
 ESTADO_SQL = '''CASE
     WHEN NOT EXISTS(SELECT 1 FROM detalle_prestamo e WHERE e.id_prestamo=p.id_prestamo
         AND e.fecha_devolucion IS NULL AND e.fecha_regularizacion IS NULL) THEN CASE WHEN EXISTS(SELECT 1 FROM detalle_prestamo z WHERE z.id_prestamo=p.id_prestamo AND z.fecha_regularizacion IS NOT NULL) THEN 'REGULARIZADO' ELSE 'DEVUELTO' END
@@ -69,14 +71,14 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             TIME_FORMAT(hora_cierre,'%H:%i') AS cierre FROM configuracion_general WHERE id_configuracion=1''',
             una=True,
         )
-        return dict(
-            persona=persona,
-            politicas=politicas,
-            limite=limite['maximo_articulos'] if limite else None,
-            pendientes=len(pendientes),
-            reservas=reservas,
-            horario=horario,
-        )
+        return {
+            'persona': persona,
+            'politicas': politicas,
+            'limite': limite['maximo_articulos'] if limite else None,
+            'pendientes': len(pendientes),
+            'reservas': reservas,
+            'horario': horario,
+        }
 
     @property
     def sanciones(self):
@@ -166,9 +168,10 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         if fila is None:
             return None
         fila['detalles'] = self.consultar_sql(
-            '''SELECT d.*,b.estado AS estado_bien,b.codigo_inventario,
-            r.nombre AS recurso,po.plazo_maximo,po.unidad_plazo,s.id_sancion,s.estado AS estado_sancion,
-            s.gravedad,s.causa AS causa_sancion,s.fecha_fin AS fecha_fin_sancion
+            f'''SELECT d.*,b.estado AS estado_bien,b.codigo_inventario,
+            r.nombre AS recurso,po.plazo_maximo,po.unidad_plazo,po.permite_salida,s.id_sancion,s.estado AS estado_sancion,
+            s.gravedad,s.causa AS causa_sancion,s.fecha_fin AS fecha_fin_sancion,
+            CASE WHEN d.condicion_devolucion='DANADO' THEN {EVALUACION_DANIO_SQL} END AS evaluacion_danio
             FROM detalle_prestamo d JOIN bien_material b ON b.id_bien=d.id_bien
             JOIN recurso r ON r.id_recurso=b.id_recurso JOIN politica_prestamo po ON po.id_politica=d.id_politica
             LEFT JOIN sancion s ON s.id_sancion=(SELECT sx.id_sancion FROM sancion sx
@@ -228,7 +231,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         pendientes = {documento: {} for documento in documentos}
         marcas = ','.join(['%s'] * len(documentos))
         # La lectura con bloqueo ve entregas confirmadas aunque la transacción ya haya leído al encargado.
-        bloqueo = ' FOR SHARE' if bloquear else ''
+        bloqueo = _BLOQUEO_COMPARTIDO if bloquear else ''
         for origen in ('prestamo', 'participante_prestamo'):
             filas = self.consultar_sql(
                 f'''SELECT p.dni_persona,d.id_detalle,d.fecha_limite_devolucion<UTC_TIMESTAMP() AS vencido
@@ -278,7 +281,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             '''SELECT re.id_reserva FROM reserva re JOIN detalle_reserva dr ON dr.id_reserva=re.id_reserva
             WHERE dr.id_recurso=%s AND re.estado=%s
             AND (fecha_limite_vencimiento IS NULL OR fecha_limite_vencimiento>UTC_TIMESTAMP())'''
-            + (' AND fecha_requerida<=UTC_TIMESTAMP()' if solo_en_turno else '') + ' FOR SHARE',
+            + (' AND fecha_requerida<=UTC_TIMESTAMP()' if solo_en_turno else '') + _BLOQUEO_COMPARTIDO,
             (recurso, EN_ESPERA),
         )
         return len(disponibles), len(esperas)
@@ -296,7 +299,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             marcas_recursos = ','.join(['%s'] * len(recursos))
             self.consultar_sql(f'SELECT id_recurso FROM recurso WHERE id_recurso IN ({marcas_recursos}) '
                                'ORDER BY id_recurso FOR UPDATE', recursos)
-        documentos = tuple(sorted(set([*solicitud.solicitantes, solicitud.dni_encargado])))
+        documentos = tuple(sorted({*solicitud.solicitantes, solicitud.dni_encargado}))
         marcas = ','.join(['%s'] * len(documentos))
         personas = {
             p['dni']: p
@@ -359,22 +362,25 @@ class RepositorioPrestamoSQL(RepositorioSQL):
     ) -> int:
         identificador = self.insertar_fila_sql(
             'prestamo',
-            dict(
-                dni_persona=solicitud.dni_persona,
-                dni_encargado=solicitud.dni_encargado,
-                tipo_prestamo=solicitud.tipo_prestamo,
-                fecha_solicitud=fecha,
-                fecha_entrega=fecha,
-                estado=EstadoPrestamo.ACTIVO,
-                observaciones=solicitud.observaciones_registro,
-            ),
+            {
+                'dni_persona': solicitud.dni_persona,
+                'dni_encargado': solicitud.dni_encargado,
+                'tipo_prestamo': solicitud.tipo_prestamo,
+                'fecha_solicitud': fecha,
+                'fecha_entrega': fecha,
+                'estado': EstadoPrestamo.ACTIVO,
+                'observaciones': solicitud.observaciones_registro,
+            },
         )
         for detalle in plan:
-            self.insertar_fila_sql('detalle_prestamo', dict(
-                id_prestamo=identificador, id_bien=detalle.id_bien, id_politica=detalle.id_politica,
-                fecha_limite_devolucion=detalle.fecha_limite_devolucion, condicion_entrega=CondicionBien.BUENO,
-                observaciones_entrega=detalle.observaciones_entrega,
-            ))
+            self.insertar_fila_sql('detalle_prestamo', {
+                'id_prestamo': identificador,
+                'id_bien': detalle.id_bien,
+                'id_politica': detalle.id_politica,
+                'fecha_limite_devolucion': detalle.fecha_limite_devolucion,
+                'condicion_entrega': CondicionBien.BUENO,
+                'observaciones_entrega': detalle.observaciones_entrega,
+            })
             self.ejecutar_escritura_sql(
                 "UPDATE bien_material SET estado='PRESTADO' WHERE id_bien=%s AND estado=%s",
                 (detalle.id_bien, detalle.estado_anterior),
@@ -394,10 +400,10 @@ class RepositorioPrestamoSQL(RepositorioSQL):
                 participante = ParticipantePrestamo(dni_persona=documento, id_prestamo=identificador)
                 self.insertar_fila_sql(
                     'participante_prestamo',
-                    dict(
-                        id_prestamo=participante.id_prestamo,
-                        dni_persona=participante.dni_persona,
-                    ),
+                    {
+                        'id_prestamo': participante.id_prestamo,
+                        'dni_persona': participante.dni_persona,
+                    },
                 )
         self.registrar_historial_estado(
             'PRESTAMO',
@@ -436,10 +442,11 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         datos = None
         if evaluacion_danio is not None:
             nota = f'{nota} {EVALUACIONES_DANIO[evaluacion_danio]}. {detalle.observaciones_devolucion}'
-            datos = dict(
-                id_detalle=detalle.id_detalle, evaluacion_danio=evaluacion_danio,
-                fecha_devolucion=detalle.fecha_devolucion.isoformat(),
-            )
+            datos = {
+                'id_detalle': detalle.id_detalle,
+                'evaluacion_danio': evaluacion_danio,
+                'fecha_devolucion': detalle.fecha_devolucion.isoformat(),
+            }
         self.registrar_historial_estado(
             'BIEN_MATERIAL',
             detalle.id_bien,
@@ -453,7 +460,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
 
     def consultar_evaluacion_danio(self, detalle: dict) -> str | None:
         fila = self.consultar_sql(
-            _CONSULTA_EVALUACION_DANIO.format(bien='%s', detalle='%s', devolucion='%s') + ' FOR SHARE',
+            _CONSULTA_EVALUACION_DANIO.format(bien='%s', detalle='%s', devolucion='%s') + _BLOQUEO_COMPARTIDO,
             (detalle['id_bien'], str(detalle['id_detalle']), detalle['fecha_devolucion'].isoformat()),
             una=True,
         )
@@ -521,3 +528,4 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             actor,
             'Pérdida reportada; la devolución continúa pendiente.',
         )
+        self._rechazar_ampliacion_pendiente(detalle['id_detalle'], actor)

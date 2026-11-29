@@ -78,7 +78,8 @@ class ControladorBienMaterial:
 
     @requiere_permiso('RECURSOS_GESTIONAR')
     @recuperar_formulario_tras_error(
-        lambda self, identificador: self._mostrar_formulario_bien_material(identificador)
+        lambda self, identificador: self._mostrar_formulario_bien_material(identificador),
+        recargar=lambda self, identificador: url_for('bienes.editar_bien_material', identificador=identificador),
     )
     def editar_bien_material(self, identificador):
         if request.method == 'POST':

@@ -425,7 +425,7 @@
             </td>
             <td>
               {% if d.estado_sancion %}{{ insignia_de_estado(d.gravedad) }} {{ insignia_de_estado(d.estado_sancion) }}{% if gestionar %}
-                <a href="{{ url_for('sanciones.consultar_sancion', identificador=d.id_sancion, volver=volver) }}">Gestionar sanción</a>
+                <a href="{{ url_for('sanciones.consultar_sancion', identificador=d.id_sancion, volver=volver, origen='prestamo') }}">Gestionar sanción</a>
               {% endif %}{% else %}Sin sanción{% endif %}
             </td>
             <td>
@@ -594,7 +594,7 @@
       {% endfor %}
     </details>
   {% endif %}
-  {% if gestionar and bienes_prestados_pendientes %}
+  {% if gestionar and not recepcion_propia and bienes_prestados_pendientes %}
     <details class="panel">
       <summary>Reportar pérdida</summary>
       {% for d in bienes_prestados_pendientes %}
@@ -619,19 +619,14 @@
       {% endfor %}
     </details>
   {% endif %}
-  {% set bienes_para_evaluar = namespace(detalles=[]) %}
-  {% for d in prestamo.detalles if not d.fecha_regularizacion %}
-    {% if not d.id_sancion or (d.condicion_devolucion == 'DANADO' and d.estado_sancion != 'ACTIVA' and d.causa_sancion != 'DANIO') %}
-      {% set bienes_para_evaluar.detalles = bienes_para_evaluar.detalles + [d] %}
-    {% endif %}
-  {% endfor %}
-  {% if gestionar and bienes_para_evaluar.detalles %}
+  {% set bienes_para_evaluar = prestamo.detalles|selectattr('causas_evaluables')|list %}
+  {% if gestionar and bienes_para_evaluar %}
     <details class="panel">
       <summary>Evaluar falta</summary>
-      {% for d in bienes_para_evaluar.detalles %}
+      {% for d in bienes_para_evaluar %}
         <details class="operacion-bien">
           <summary>{{ d.codigo_inventario }} · {{ d.recurso }}</summary>
-          {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.aplicar_sancion_a_bien_prestado', prestamo_id=prestamo.id_prestamo, detalle_id=d.id_detalle)) }}
+          {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.aplicar_sancion_a_bien_prestado', prestamo_id=prestamo.id_prestamo, detalle_id=d.id_detalle), d.causas_evaluables) }}
         </details>
       {% endfor %}
     </details>

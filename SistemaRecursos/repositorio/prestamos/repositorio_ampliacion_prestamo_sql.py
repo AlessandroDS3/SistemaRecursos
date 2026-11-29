@@ -135,9 +135,10 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
 
     def consultar_detalles_con_solicitudes_improcedentes(self, prestamo: int | None = None) -> list[int]:
         sql = '''SELECT s.id_detalle FROM solicitud_ampliacion s
-            JOIN detalle_prestamo d ON d.id_detalle=s.id_detalle WHERE s.estado='PENDIENTE' AND (
+            JOIN detalle_prestamo d ON d.id_detalle=s.id_detalle
+            JOIN bien_material b ON b.id_bien=d.id_bien WHERE s.estado='PENDIENTE' AND (
             d.fecha_limite_devolucion<=UTC_TIMESTAMP() OR d.ampliado OR d.fecha_devolucion IS NOT NULL
-            OR d.fecha_regularizacion IS NOT NULL)'''
+            OR d.fecha_regularizacion IS NOT NULL OR b.estado='PERDIDO')'''
         parametros = ()
         if prestamo is not None:
             sql += ' AND s.id_prestamo=%s'
@@ -146,8 +147,11 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
         return [fila['id_detalle'] for fila in filas]
 
     def rechazar_pendiente_del_detalle(self, identificador: int, actor: str | None = None) -> bool:
-        detalle = self.consultar_sql('SELECT * FROM detalle_prestamo WHERE id_detalle=%s FOR UPDATE',
-                                    (identificador,), una=True)
+        detalle = self.consultar_sql(
+            '''SELECT d.*,b.estado AS estado_bien FROM detalle_prestamo d
+            JOIN bien_material b ON b.id_bien=d.id_bien WHERE d.id_detalle=%s FOR UPDATE''',
+            (identificador,), una=True,
+        )
         if detalle is None:
             return False
         fila = self.consultar_sql('''SELECT * FROM solicitud_ampliacion

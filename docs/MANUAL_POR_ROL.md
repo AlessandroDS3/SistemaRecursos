@@ -115,8 +115,8 @@ o si las reservas pendientes del mismo recurso requieren un ejemplar que no est�
   pendiente de recuperación o reposición.
 - **Evaluar una falta:** daño, salida no autorizada o falta de custodia.
 - **Sanciones:** puedes levantar una **leve** con justificación después de recibir el bien.
-  Las graves exigen cumplir el plazo y regularizar el bien. Las muy graves son exclusivas del
-  administrador.
+  Tras regularizar una **grave**, espera el cumplimiento automático al terminar el plazo
+  o la decisión del administrador. Las **muy graves** requieren una decisión administrativa.
 - **Regularizar:** desde la ficha de la sanción (devolución, recuperación, reparación,
   reposición con un código de inventario nuevo, o verificación).
 
@@ -171,7 +171,9 @@ del bien. Un bien solo vuelve a estar disponible cerrando su mantenimiento.
   Si el plazo de devolución en días cae en un día sin atención, vence el siguiente día de atención.
 - **Sanciones → Configurar plazos:** días de la leve, de la grave y espera para revisar pérdidas.
   Cambiarlos no modifica sanciones ya aplicadas.
-- Solo el administrador aplica y levanta sanciones **muy graves**.
+- En **Sanciones → Activas → Gestionar**, puedes levantar una sanción **grave** o **muy grave**
+  regularizada con justificación. En las graves puedes hacerlo antes del vencimiento.
+  La aplicación de sanciones **muy graves** corresponde al administrador.
 - **Sanciones → Anular por error:** registra el motivo de la anulación. Si el original de un bien
   perdido aparece después de la reposición, regístralo desde la ficha de la sanción. El original
   pasa a revisión y el reemplazo se conserva.

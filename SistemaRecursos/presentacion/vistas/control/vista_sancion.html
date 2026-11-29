@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from 'parciales/formularios.html' import campo_oculto_csrf, tabla_de_historial %}
+{% from 'parciales/formularios.html' import campo_oculto_csrf, campo_de_formulario, tabla_de_historial %}
 {% from 'parciales/componentes.html' import insignia_de_estado, texto_estado %}
 {% from 'control/parciales/formularios_sancion.html' import formulario_de_evaluacion_de_sancion with context %}
 {% block titulo %}{{ 'Sanción #' ~ sancion.id_sancion if modo == 'detalle' else 'Sanciones' }} · UNSA{% endblock %}
@@ -15,7 +15,7 @@
       <div><small>Regularización</small><strong>{{ texto_estado(sancion.tipo_regularizacion) if sancion.tipo_regularizacion else 'Pendiente' }}</strong></div>
     </section>
     <section class="panel">
-      <h2>Incidencia</h2>
+      <h2>Datos de la sanción</h2>
       <p><strong>Responsable:</strong> {{ sancion.responsable }} · DNI: {{ sancion.dni_persona }}</p>
       {% if sancion.participantes %}
         <p>Integrantes afectados</p>
@@ -42,10 +42,14 @@
     </section>
     {% if sancion.estado == 'ACTIVA' %}
       {% if caso_propio %}<p class="aviso">Otro responsable autorizado debe revisar esta sanción.</p>{% endif %}
-      {% if not sancion.fecha_regularizacion and sancion.causa != 'RETRASO' and (not caso_propio or sancion.causa in ('PERDIDA', 'DANIO')) %}
+      {% if not sancion.fecha_regularizacion and sancion.causa == 'RETRASO' %}
+        <section class="panel">
+          <a href="{{ prestamo_url }}">Registrar devolución en el préstamo</a>
+        </section>
+      {% elif not sancion.fecha_regularizacion and (not caso_propio or sancion.causa in ('PERDIDA', 'DANIO')) %}
         <section class="panel">
           <h2>Aceptar regularización</h2>
-          <form method="post" class="formulario" action="{{ url_for('sanciones.regularizar_sancion', identificador=sancion.id_sancion) }}">
+          <form method="post" class="formulario" data-regularizacion action="{{ url_for('sanciones.regularizar_sancion', identificador=sancion.id_sancion) }}">
             {{ campo_oculto_csrf() }}
             <label>Tipo de regularización
               <select name="tipo_regularizacion" required>
@@ -57,42 +61,52 @@
             </label>
             <label>Observación<textarea name="observacion" required maxlength="255"></textarea></label>
             {% if sancion.causa == 'PERDIDA' %}
-              <label>Código de inventario leído en el original (para recuperación)<input name="codigo_recibido" maxlength="40"></label>
+              <label data-tipo-regularizacion="RECUPERACION">Código de inventario leído en el original
+                <input name="codigo_recibido" maxlength="40" data-requerido>
+              </label>
+              <p class="suave" data-tipo-regularizacion="RECUPERACION">Si el original está dañado, registra
+                <a href="{{ prestamo_url }}">la devolución en el préstamo</a>.
+              </p>
             {% endif %}
             {% if caso_propio %}
-              <label>N.º de autorización para recibir un bien propio o su reposición<input name="autorizacion" type="number" min="1"></label>
+              <label>N.º de autorización para recibir un bien propio o su reposición<input name="autorizacion" type="number" min="1" required></label>
             {% endif %}
             {% if sancion.causa in ('DANIO', 'PERDIDA') %}
-              <details>
-                <summary>Datos del bien de reposición</summary>
+              <fieldset data-tipo-regularizacion="REPOSICION">
+                <legend>Datos del bien de reposición</legend>
                 <p>Usa un bien equivalente con otro código de inventario.</p>
-                <label>Nuevo código de inventario<input name="codigo_inventario" maxlength="40"></label>
+                <label>Nuevo código de inventario<input name="codigo_inventario" maxlength="40" data-requerido></label>
                 <label>Serie del fabricante (opcional)<input name="numero_serie" maxlength="60"></label>
-                <label>Ubicación<input name="ubicacion" maxlength="120"></label>
-                <label><input type="checkbox" name="acepta_equivalencia" value="1">Verifiqué la equivalencia y el buen estado del bien de reposición.</label>
-              </details>
+                <label>Ubicación (opcional)<input name="ubicacion" maxlength="120"></label>
+                <label><input type="checkbox" name="acepta_equivalencia" value="1" data-requerido>Verifiqué la equivalencia y el buen estado del bien de reposición.</label>
+              </fieldset>
             {% endif %}
             <button>Aceptar regularización</button>
           </form>
-          <p class="suave">La regularización no reduce el periodo de sanción.</p>
+          <p class="suave">La regularización no finaliza por sí sola la sanción antes del plazo. Si corresponde, un operador autorizado puede levantarla.</p>
         </section>
       {% endif %}
-      {% if not caso_propio %}<section class="panel">
-        <h2>Levantar sanción</h2>
-        {% if not sancion.fecha_regularizacion %}
-          <p>Regulariza el bien antes de levantar la sanción.</p>
-          {% if sancion.causa == 'PERDIDA' %}<p>Si recuperas el bien dañado, registra la devolución en el préstamo.</p>{% endif %}
-        {% elif sancion.gravedad == 'MUY_GRAVE' and g.usuario.rol != 'ADMINISTRADOR' %}
-          <p>Solo el administrador puede levantar esta sanción.</p>
-        {% else %}
-          {% if sancion.gravedad == 'GRAVE' %}<p>La sanción grave debe completar su periodo.</p>{% endif %}
-          <form method="post" class="formulario" action="{{ url_for('sanciones.levantar_sancion', identificador=sancion.id_sancion) }}">
+      {% if sancion.pendiente_de_cumplimiento %}
+        <p class="aviso" role="status">El plazo y la regularización están completos. La próxima revisión marcará la sanción como cumplida.
+          <a href="{{ url_for('sanciones.consultar_sancion', identificador=sancion.id_sancion, origen=origen, volver=volver if origen == 'prestamo' else none, **filtros_sanciones) }}">Actualizar estado</a>
+        </p>
+      {% endif %}
+      {% if sancion.fecha_regularizacion and not caso_propio %}<section class="panel">
+        {% if sancion.gravedad == 'LEVE' or g.usuario.rol == 'ADMINISTRADOR' %}
+          <h2>Levantar sanción</h2>
+          <form method="post" class="formulario" action="{{ url_for('sanciones.levantar_sancion', identificador=sancion.id_sancion, **filtros_sanciones) }}">
             {{ campo_oculto_csrf() }}
-            <input type="hidden" name="origen" value="prestamo">
-            <input type="hidden" name="volver" value="{{ volver }}">
-            <label>Justificación<input name="justificacion" required maxlength="255"></label>
+            {% if origen == 'prestamo' %}
+              <input type="hidden" name="origen" value="prestamo">
+              <input type="hidden" name="volver" value="{{ volver }}">
+            {% endif %}
+            {{ campo_de_formulario('justificacion', 'Justificación', requerido=true, maximo=255) }}
             <button>Levantar sanción</button>
           </form>
+        {% elif sancion.gravedad == 'GRAVE' %}
+          <p>La sanción puede cumplirse al terminar el plazo. Solo un administrador puede levantarla.</p>
+        {% else %}
+          <p>La sanción está pendiente de una decisión del administrador.</p>
         {% endif %}
       </section>
       {% endif %}
@@ -132,7 +146,7 @@
       </details>
     {% endif %}
     <details class="panel"><summary>Historial de la sanción</summary>{{ tabla_de_historial(sancion.historial) }}</details>
-    <div class="acciones"><a href="{{ prestamo_url }}">Volver al préstamo</a><a href="{{ url_for('sanciones.consultar_sanciones') }}">Ver sanciones</a></div>
+    <div class="acciones"><a href="{{ prestamo_url }}">Volver al préstamo</a><a href="{{ url_for('sanciones.consultar_sanciones', **filtros_sanciones) }}">Ver sanciones</a></div>
   {% else %}
     <div class="sanciones-administracion">
       <h1>Sanciones</h1>
@@ -158,7 +172,7 @@
       </nav>
       <form method="get" class="busqueda-sanciones">
         <input type="hidden" name="estado" value="{{ estado_actual }}">
-        <label>Buscar sanción<input name="q" type="search" value="{{ consulta }}" maxlength="120" placeholder="Responsable, DNI o n.º de préstamo"></label>
+        <label>Buscar sanción<input name="q" type="search" value="{{ consulta }}" maxlength="120" placeholder="Nombre, DNI o n.º de préstamo"></label>
         <button class="secundario">Buscar</button>
       </form>
       <div class="tabla tabla-sanciones">
@@ -176,7 +190,7 @@
                   {% if s.revision_administrador %}<strong>Revisión del administrador</strong>{% endif %}
                 </td>
                 <td>{{ insignia_de_estado(s.estado) }}</td>
-                <td><a href="{{ url_for('sanciones.consultar_sancion', identificador=s.id_sancion) }}">{{ 'Gestionar' if s.estado == 'ACTIVA' else 'Ver historial' }}</a></td>
+                <td><a href="{{ url_for('sanciones.consultar_sancion', identificador=s.id_sancion, estado=estado_actual, q=consulta) }}">{{ 'Gestionar' if s.estado == 'ACTIVA' else 'Ver historial' }}</a></td>
               </tr>
             {% else %}<tr><td colspan="6">No se encontraron sanciones para esta búsqueda.</td></tr>{% endfor %}
           </tbody>

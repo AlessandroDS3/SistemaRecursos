@@ -3,7 +3,6 @@ from dominio.compartido.validacion import (
     NoEncontrado,
     validar_version_vigente,
     validar_entero,
-    validar_texto,
 )
 from dominio.gestion_personas_usuarios.acceso import validar_permiso
 from dominio.gestion_recursos.contratos_recursos import IRepositorioRecurso
@@ -82,12 +81,11 @@ class ServicioAplicacionRecurso:
             ):
                 raise Conflicto('El recurso conserva su categoría mientras tenga bienes pendientes de devolución o regularización.')
             id_recurso_guardado = operacion.guardar_recurso(recurso)
-            if identificador is None and validar_texto(
-                datos.get('codigo_inventario'), 'Código de inventario', 40
-            ):
+            if identificador is None:
                 descriptivos = {campo: datos[campo] for campo in CAMPOS_DESCRIPTIVOS_BIEN if campo in datos}
-                bien = BienMaterial.desde_diccionario(descriptivos, id_recurso=id_recurso_guardado)
-                operacion.guardar_bien_material(bien)
+                if any(str(valor).strip() for valor in descriptivos.values() if valor is not None):
+                    bien = BienMaterial.desde_diccionario(descriptivos, id_recurso=id_recurso_guardado)
+                    operacion.guardar_bien_material(bien)
         return id_recurso_guardado
 
     def eliminar_recurso(self, identificador: int, actor: int) -> None:

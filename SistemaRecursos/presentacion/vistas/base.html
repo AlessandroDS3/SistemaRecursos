@@ -125,8 +125,13 @@
         <p class="aviso" role="status">{{ mensaje }}</p>
       {% endfor %}
       {% if g.error_formulario %}
-        <div class="aviso error-formulario" role="alert" tabindex="-1">{{ g.error_formulario }}</div>
-        <script type="application/json" id="datos-formulario">{{ dict(destino=request.path, valores=g.valores_formulario, errores=g.errores_campos)|tojson }}</script>
+        <div class="aviso error-formulario" role="alert" tabindex="-1">
+          {{ g.error_formulario }}
+          {% if g.url_recargar_formulario %}
+            <a href="{{ g.url_recargar_formulario }}">Cargar datos actuales</a>
+          {% endif %}
+        </div>
+        <script type="application/json" id="datos-formulario">{{ dict(destino=request.path, valores=g.valores_formulario, errores=g.errores_campos, requiere_recarga=(g.url_recargar_formulario is defined))|tojson }}</script>
       {% endif %}
       {% block contenido %}{% endblock %}
     </main>

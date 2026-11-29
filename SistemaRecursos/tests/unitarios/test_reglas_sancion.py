@@ -66,15 +66,17 @@ class ReglasSancionTest(unittest.TestCase):
         self.sancion.update(gravedad='MUY_GRAVE', fecha_fin=None)
         self.assertFalse(self.crear_sancion().puede_cumplirse(self.ahora + timedelta(days=999)))
 
-    def test_encargado_puede_perdonar_leve_regularizada_sin_limite_de_minutos(self):
+    def test_levantamiento_exige_regularizacion_y_conserva_el_plazo(self):
         estado = EstadoSancion.LEVANTADA
         with self.assertRaises(Conflicto):
             self.crear_sancion().cerrar(estado, 'Recepción demorada por el encargado', '10000002', self.ahora)
         self.sancion['fecha_regularizacion'] = self.ahora
         self.assertEqual(self.crear_sancion().cerrar(estado, 'Demora de recepción', '10000002', self.ahora).estado, estado)
-        self.sancion['gravedad'] = 'GRAVE'
-        with self.assertRaises(Conflicto):
-            self.crear_sancion().cerrar(estado, 'Reparación aceptada', '10000002', self.ahora)
+        grave = self.crear_sancion(gravedad='GRAVE', causa='DANIO')
+        levantada = grave.cerrar(estado, 'Reparación aceptada', '10000001', self.ahora)
+        self.assertEqual(levantada.estado, estado)
+        self.assertEqual(levantada.fecha_fin, grave.fecha_fin)
+        self.assertEqual(levantada.fecha_regularizacion, grave.fecha_regularizacion)
 
     def test_alerta_perdida_no_modifica_estado_y_cuenta_plazos_de_la_sancion(self):
         resultado = calcular_alertas_de_sancion(self.sancion, self.ahora + timedelta(days=20))

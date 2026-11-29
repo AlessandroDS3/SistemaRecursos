@@ -26,11 +26,11 @@
     {% if vista_categorias %}
       {{ panel_de_categorias(categorias, volver='administracion') }}
     {% else %}
-      <form class="filtros filtros-administracion" method="get">
+      <form class="filtros filtros-administracion" method="get" action="{{ url_for('recursos.consultar_administracion_recursos') }}">
         <label>
           Buscar recurso
           <input name="q" type="search" value="{{ filtros.q }}" maxlength="120"
-                 placeholder="Nombre, marca, modelo o código de inventario">
+                 placeholder="Nombre, marca, modelo, código, serie o identificador">
         </label>
         <label>
           Categoría
@@ -78,7 +78,7 @@
                   <div class="acciones-fila">
                     <a class="boton-icono" href="{{ url_for('recursos.editar_recurso', identificador=r.id_recurso, volver='administracion') }}"
                        aria-label="Editar {{ r.nombre }}" title="Editar recurso">{{ mostrar_icono_del_recurso('editar') }}</a>
-                    <form method="post" action="{{ url_for('recursos.eliminar_recurso', identificador=r.id_recurso) }}"
+                    <form method="post" action="{{ url_for('recursos.eliminar_recurso', identificador=r.id_recurso, **filtros) }}"
                           data-confirmar="¿Deseas eliminar el recurso {{ r.nombre }}?">
                       {{ campo_oculto_csrf() }}
                       <input type="hidden" name="volver" value="administracion">
@@ -126,7 +126,11 @@
       <button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar formulario">{{ mostrar_icono_del_recurso('cerrar') }}</button>
     </div>
     {% if categorias %}
-      {{ formulario_recurso({}, categorias, url_for('recursos.registrar_recurso'), primer_bien=true, volver='administracion', en_dialogo=true) }}
+      {% if g.error_formulario and g.formulario_id == 'registro-recurso' %}
+        <p class="aviso" role="alert">{{ g.error_formulario }}</p>
+      {% endif %}
+      {% set accion = url_for('recursos.registrar_recurso', vista='categorias' if vista_categorias else none, **filtros) %}
+      {{ formulario_recurso({}, categorias, accion, primer_bien=true, volver='administracion', en_dialogo=true) }}
     {% else %}
       <p>Primero registra una categoría para organizar tus recursos.</p>
       <a class="boton" href="{{ url_for('recursos.consultar_administracion_recursos', vista='categorias') }}">Ir a categorías</a>

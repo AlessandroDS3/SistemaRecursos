@@ -6,7 +6,7 @@ import unicodedata
 
 from flask import g, request
 
-from dominio.compartido.validacion import Conflicto
+from dominio.compartido.validacion import Conflicto, VersionDesactualizada
 
 
 def _normalizar_mensaje_de_error(texto):
@@ -15,7 +15,7 @@ def _normalizar_mensaje_de_error(texto):
     )
 
 
-def recuperar_formulario_tras_error(mostrar):
+def recuperar_formulario_tras_error(mostrar, *, recargar=None):
     def decorar_recuperacion_del_formulario(operacion):
         @wraps(operacion)
         def ejecutar_con_recuperacion_del_formulario(*args, **kwargs):
@@ -44,6 +44,8 @@ def recuperar_formulario_tras_error(mostrar):
                     )
                 }
                 g.errores_campos = _asociar_mensaje_al_campo_del_formulario(str(error))
+                if recargar is not None and isinstance(error, VersionDesactualizada):
+                    g.url_recargar_formulario = recargar(*args, **kwargs)
                 return mostrar(*args, **kwargs), 409 if isinstance(error, Conflicto) else 400
 
         return ejecutar_con_recuperacion_del_formulario

@@ -76,7 +76,10 @@ class ControladorPersona:
         return self._mostrar_formulario_persona()
 
     @requiere_permiso('PERSONAS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self, documento: self._mostrar_formulario_persona(documento))
+    @recuperar_formulario_tras_error(
+        lambda self, documento: self._mostrar_formulario_persona(documento),
+        recargar=lambda self, documento: url_for('personas.editar_persona', documento=documento),
+    )
     def editar_persona(self, documento):
         if request.method == 'POST':
             dni_guardado = self.servicio.editar_persona(
@@ -103,6 +106,7 @@ class ControladorPersona:
         )
 
     @requiere_permiso('PERSONAS_GESTIONAR')
+    @recuperar_formulario_tras_error(lambda self, documento: self.consultar_persona(documento))
     def desactivar_persona(self, documento):
         self.servicio.desactivar_persona(documento, g.usuario.id_usuario)
         flash('Persona desactivada.')

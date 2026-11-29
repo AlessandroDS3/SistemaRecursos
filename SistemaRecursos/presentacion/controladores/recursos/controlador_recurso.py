@@ -83,7 +83,11 @@ class ControladorRecurso:
         )
 
     @requiere_permiso('RECURSOS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self: self._mostrar_formulario_recurso())
+    @recuperar_formulario_tras_error(
+        lambda self: self.consultar_administracion_recursos()
+        if request.form.get('_formulario') == 'registro-recurso'
+        else self._mostrar_formulario_recurso()
+    )
     def registrar_recurso(self):
         if request.method == 'POST':
             id_recurso_guardado = self.servicio.registrar_recurso(
@@ -95,7 +99,10 @@ class ControladorRecurso:
 
     @requiere_permiso('RECURSOS_GESTIONAR')
     @recuperar_formulario_tras_error(
-        lambda self, identificador: self._mostrar_formulario_recurso(identificador)
+        lambda self, identificador: self._mostrar_formulario_recurso(identificador),
+        recargar=lambda self, identificador: url_for(
+            'recursos.editar_recurso', identificador=identificador, volver=request.form.get('volver'),
+        ),
     )
     def editar_recurso(self, identificador):
         if request.method == 'POST':
@@ -128,6 +135,11 @@ class ControladorRecurso:
         )
 
     @requiere_permiso('RECURSOS_GESTIONAR')
+    @recuperar_formulario_tras_error(
+        lambda self, identificador: self.consultar_administracion_recursos()
+        if request.form.get('volver') == 'administracion'
+        else self.consultar_recurso(identificador)
+    )
     def eliminar_recurso(self, identificador):
         self.servicio.eliminar_recurso(identificador, g.usuario.id_usuario)
         flash('Recurso eliminado.')
@@ -140,7 +152,10 @@ class ControladorRecurso:
         return self._mostrar_listado_de_categorias()
 
     @requiere_permiso('RECURSOS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self: self._mostrar_listado_de_categorias())
+    @recuperar_formulario_tras_error(
+        lambda self: self._mostrar_listado_de_categorias(),
+        recargar=lambda self: self._url_de_categorias(),
+    )
     def registrar_o_editar_categoria(self):
         datos = request.form.to_dict()
         identificador = datos.get('id_categoria')
@@ -150,15 +165,7 @@ class ControladorRecurso:
         else:
             self.servicio.registrar_categoria(datos, actor)
         flash('Categoría guardada.')
-        if request.form.get('volver') == 'administracion':
-            return redirect(
-                url_for(
-                    'recursos.consultar_administracion_recursos',
-                    vista='categorias',
-                    _anchor='categorias',
-                )
-            )
-        return redirect(url_for('recursos.consultar_categorias'))
+        return redirect(self._url_de_categorias())
 
     def _mostrar_listado_de_categorias(self):
         if request.form.get('volver') == 'administracion':
@@ -173,14 +180,15 @@ class ControladorRecurso:
         )
 
     @requiere_permiso('RECURSOS_GESTIONAR')
+    @recuperar_formulario_tras_error(lambda self, identificador: self._mostrar_listado_de_categorias())
     def eliminar_categoria(self, identificador):
         self.servicio.eliminar_categoria(identificador, g.usuario.id_usuario)
+        return redirect(self._url_de_categorias())
+
+    @staticmethod
+    def _url_de_categorias():
         if request.form.get('volver') == 'administracion':
-            return redirect(
-                url_for(
-                    'recursos.consultar_administracion_recursos',
-                    vista='categorias',
-                    _anchor='categorias',
-                )
+            return url_for(
+                'recursos.consultar_administracion_recursos', vista='categorias', _anchor='categorias',
             )
-        return redirect(url_for('recursos.consultar_categorias'))
+        return url_for('recursos.consultar_categorias')

@@ -23,6 +23,8 @@ from dominio.gestion_prestamos.prestamo import Prestamo
 from dominio.gestion_prestamos.solicitud_ampliacion import SolicitudAmpliacion
 from herramientas.migrar_mantenimiento import migrar_mantenimiento
 from herramientas.migrar_prestamos import migrar_prestamos
+from repositorio.personas_usuarios.repositorio_persona_sql import RepositorioPersonaSQL
+from repositorio.prestamos.repositorio_ampliacion_prestamo_sql import RepositorioAmpliacionPrestamoSQL
 from repositorio.prestamos.repositorio_prestamo_sql import RepositorioPrestamoSQL
 from servicios.control.servicio_procesador import ServicioAplicacionProcesador
 from tests.integracion.test_sanciones_mysql import BaseMySQLTest
@@ -115,6 +117,217 @@ class CierreMySQLTest(BaseMySQLTest):
         self.assertIn('Proyectores y pantallas', cliente.get(categorias).get_data(as_text=True))
         self.assertEqual(self.ejecutar_sql_de_prueba('SELECT nombre FROM categoria_recurso WHERE id_categoria=%s', (identificador,)),
                          [dict(nombre='Proyectores y pantallas')])
+
+    def test_error_de_restablecimiento_conserva_la_accion_de_editar_cuenta(self):
+        cliente, _ = self.enviar_formulario_de_inicio_de_sesion(self.crear_aplicacion_de_prueba(), 'admin')
+        with cliente.session_transaction() as sesion:
+            csrf = sesion['csrf']
+        cuenta = self.servicios['cuentas'].consultar_cuenta('20000001')
+        restablecer = '/cuentas/20000001/restablecer'
+        editar = '/cuentas/20000001/editar'
+        respuesta = cliente.post(restablecer, data=dict(csrf_token=csrf, motivo=' ', version=cuenta['version']))
+        self.assertEqual(respuesta.status_code, 400)
+        html = respuesta.get_data(as_text=True)
+        self.assertIn(f'action="{editar}"', html)
+        self.assertIn(f'action="{restablecer}"', html)
+
+        guardada = cliente.post(editar, data=dict(csrf_token=csrf, version=cuenta['version'], nombre_usuario='lucia-nuevo'))
+        self.assertEqual((guardada.status_code, guardada.location), (302, '/personas/20000001'))
+        self.assertEqual(self.servicios['cuentas'].consultar_cuenta('20000001')['nombre_usuario'], 'lucia-nuevo')
+        respuesta = cliente.post(restablecer, data=dict(csrf_token=csrf, motivo='Motivo válido', version=cuenta['version']))
+        self.assertEqual(respuesta.status_code, 409)
+        self.assertIn(f'href="{editar}">Cargar datos actuales', respuesta.get_data(as_text=True))
+
+    def test_conflicto_de_edicion_ofrece_recargar_datos_actuales(self):
+        cliente, _ = self.enviar_formulario_de_inicio_de_sesion(self.crear_aplicacion_de_prueba(), 'admin')
+        with cliente.session_transaction() as sesion:
+            csrf = sesion['csrf']
+        personas = self.servicios['personas']
+        persona, anterior = personas.consultar_persona('20000001')
+        datos = dict(persona.a_diccionario(), version=anterior, csrf_token=csrf)
+        personas.editar_persona('20000001', dict(datos, nombres='Nombre actualizado'), 1)
+        editar = '/personas/20000001/editar'
+        respuesta = cliente.post(editar, data=dict(datos, telefono='999123456'))
+        self.assertEqual(respuesta.status_code, 409)
+        html = respuesta.get_data(as_text=True)
+        self.assertIn(f'href="{editar}">Cargar datos actuales', html)
+        self.assertIn(f'name="version" value="{anterior}"', html)
+        self.assertIn('"requiere_recarga": true', html)
+        recarga = cliente.get(editar).get_data(as_text=True)
+        self.assertIn('Nombre actualizado', recarga)
+        self.assertNotIn(anterior, recarga)
+
+        recursos = self.servicios['recursos']
+        anterior = recursos.consultar_categoria(1)['version']
+        recursos.editar_categoria(1, dict(nombre='Nueva categoría registrada', version=anterior), 1)
+        respuesta = cliente.post('/recursos/categorias', data=dict(
+            csrf_token=csrf, id_categoria='1', nombre='Nombre de prueba', version=anterior,
+            volver='administracion', _formulario='categoria-1',
+        ))
+        recargar_categorias = '/recursos/administracion?vista=categorias#categorias'
+        self.assertEqual(respuesta.status_code, 409)
+        self.assertIn(f'href="{recargar_categorias}">Cargar datos actuales', respuesta.get_data(as_text=True))
+        self.assertIn('Nueva categoría registrada', cliente.get(recargar_categorias).get_data(as_text=True))
+
+    def test_rechazos_de_desactivacion_y_eliminacion_mantienen_su_pantalla(self):
+        cliente, _ = self.enviar_formulario_de_inicio_de_sesion(self.crear_aplicacion_de_prueba(), 'admin')
+        with cliente.session_transaction() as sesion:
+            csrf = sesion['csrf']
+        self.ejecutar_sql_de_prueba("INSERT INTO administrativo(dni,codigo_empleado,area) VALUES ('10000001','EMP-1','Administración')")
+        desactivar = '/personas/10000001/desactivar'
+        ficha = cliente.get('/personas/10000001').get_data(as_text=True)
+        self.assertNotIn(f'action="{desactivar}"', ficha)
+        respuesta = cliente.post(desactivar, data=dict(csrf_token=csrf))
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('<h1>Admin Prueba</h1>', respuesta.get_data(as_text=True))
+
+        for destino, vista, texto in (
+            ('/recursos/1/eliminar?q=Laptop', 'administracion', 'tiene bienes registrados'),
+            ('/recursos/1/eliminar', '', 'tiene bienes registrados'),
+            ('/recursos/categorias/1/eliminar', 'administracion', 'tiene recursos registrados'),
+            ('/recursos/categorias/1/eliminar', '', 'tiene recursos registrados'),
+        ):
+            with self.subTest(destino=destino, vista=vista):
+                respuesta = cliente.post(destino, data=dict(csrf_token=csrf, volver=vista))
+                self.assertEqual(respuesta.status_code, 409)
+                html = respuesta.get_data(as_text=True)
+                self.assertIn(texto, html)
+                self.assertIn('error-formulario', html)
+                self.assertNotIn('<h1>Operación no completada</h1>', html)
+                if destino.endswith('?q=Laptop'):
+                    self.assertIn('method="get" action="/recursos/administracion"', html)
+                    self.assertIn('value="Laptop"', html)
+
+    def test_alta_de_recurso_recupera_el_dialogo_o_el_formulario_independiente(self):
+        cliente, _ = self.enviar_formulario_de_inicio_de_sesion(self.crear_aplicacion_de_prueba(), 'admin')
+        with cliente.session_transaction() as sesion:
+            csrf = sesion['csrf']
+        datos = dict(csrf_token=csrf, volver='administracion', nombre=' ', id_categoria='1', marca='Marca de prueba')
+        respuesta = cliente.post('/recursos/nuevo?vista=categorias', data=dict(datos, _formulario='registro-recurso'))
+        self.assertEqual(respuesta.status_code, 400)
+        html = respuesta.get_data(as_text=True)
+        self.assertIn('<dialog id="registro-recurso"', html)
+        self.assertIn('name="_formulario" value="registro-recurso"', html)
+        self.assertIn('"marca": ["Marca de prueba"]', html)
+        self.assertIn('aria-current="page">Categorías', html)
+
+        respuesta = cliente.post('/recursos/nuevo', data=datos)
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertNotIn('<dialog id="registro-recurso"', respuesta.get_data(as_text=True))
+
+    def test_guardar_politica_tras_eliminacion_rechazada_edita_la_politica(self):
+        prestamo = self.registrar_prestamo_de_prueba()
+        cliente, _ = self.enviar_formulario_de_inicio_de_sesion(self.crear_aplicacion_de_prueba(), 'admin')
+        with cliente.session_transaction() as sesion:
+            csrf = sesion['csrf']
+        respuesta = cliente.post('/politicas/1/eliminar', data=dict(csrf_token=csrf, _formulario='eliminar-politica'))
+        self.assertEqual(respuesta.status_code, 409)
+        html = respuesta.get_data(as_text=True)
+        accion = re.search(r'id="editar-politica"\s+action="([^"]+)"', html)[1]
+        self.assertEqual(accion, '/politicas/1/editar')
+        self.assertIn('form="editar-politica"', html)
+        self.assertIn('action="/politicas/nueva"', cliente.get('/politicas/nueva').get_data(as_text=True))
+        _, version = self.servicios['politicas'].consultar_politica_prestamo(1)
+        guardada = cliente.post(accion, data=dict(
+            csrf_token=csrf, version=version, _formulario='editar-politica', id_categoria='1',
+            tipo_persona='ESTUDIANTE', plazo_maximo='4', unidad_plazo='DIAS',
+        ))
+        self.assertEqual((guardada.status_code, guardada.location), (302, '/politicas'))
+        activas = self.servicios['politicas'].consultar_politicas_prestamo()
+        self.assertEqual([politica['plazo_maximo'] for politica in activas], [4])
+        self.assertEqual(self.consultar_detalle_por_prestamo_y_bien(prestamo, 1)['id_politica'], 1)
+
+    def test_alta_de_recurso_y_primer_bien_es_atomica(self):
+        cliente, _ = self.enviar_formulario_de_inicio_de_sesion(self.crear_aplicacion_de_prueba(), 'admin')
+        with cliente.session_transaction() as sesion:
+            csrf = sesion['csrf']
+        base = dict(csrf_token=csrf, id_categoria='1', volver='administracion', _formulario='registro-recurso')
+        recurso_solo = cliente.post('/recursos/nuevo', data=dict(
+            base, nombre='Recurso sin ejemplar', numero_serie=' ', descripcion_bien='  ',
+        ))
+        self.assertEqual(recurso_solo.status_code, 302)
+        sin_codigo = cliente.post('/recursos/nuevo', data=dict(
+            base, nombre='Recurso con ejemplar incompleto', ubicacion='Laboratorio', codigo_inventario=' ',
+        ))
+        self.assertEqual(sin_codigo.status_code, 400)
+        html = sin_codigo.get_data(as_text=True)
+        self.assertIn('Código de inventario', html)
+        self.assertIn('"ubicacion": ["Laboratorio"]', html)
+        duplicado = cliente.post('/recursos/nuevo', data=dict(
+            base, nombre='Recurso con ejemplar duplicado', codigo_inventario='LAP-1',
+        ))
+        self.assertEqual(duplicado.status_code, 409)
+        completo = cliente.post('/recursos/nuevo', data=dict(
+            base, nombre='Recurso con ejemplar válido', codigo_inventario='PRO-1', ubicacion='Laboratorio',
+        ))
+        self.assertEqual(completo.status_code, 302)
+        filas = self.ejecutar_sql_de_prueba('''SELECT r.nombre,b.codigo_inventario,b.ubicacion FROM recurso r
+            LEFT JOIN bien_material b ON b.id_recurso=r.id_recurso WHERE r.nombre LIKE 'Recurso %' ORDER BY r.id_recurso''')
+        self.assertEqual(filas, [
+            dict(nombre='Recurso sin ejemplar', codigo_inventario=None, ubicacion=None),
+            dict(nombre='Recurso con ejemplar válido', codigo_inventario='PRO-1', ubicacion='Laboratorio'),
+        ])
+
+    def test_listado_de_personas_distingue_activacion_pendiente_de_acceso(self):
+        self.ejecutar_sql_de_prueba('''INSERT INTO persona (dni,nombres,apellidos,estado,correo)
+            VALUES ('20000004','Persona','Pendiente','ACTIVA','pendiente@example.org')''')
+        self.ejecutar_sql_de_prueba("INSERT INTO estudiante (dni,cui) VALUES ('20000004','20000004')")
+        cuentas = self.servicios['cuentas']
+        cuenta = cuentas.registrar_cuenta('20000004', 'pendiente', 1)
+        cliente, _ = self.enviar_formulario_de_inicio_de_sesion(self.crear_aplicacion_de_prueba(), 'admin')
+        ruta = '/personas?q=20000004'
+        pendiente = cliente.get(ruta).get_data(as_text=True)
+        self.assertIn('Pendiente de activación', pendiente)
+        self.assertNotIn('Con acceso', pendiente)
+        fila = self.servicios['personas'].consultar_personas({'q': '20000004'})['personas'][0]
+        self.assertTrue(fila['activacion_pendiente'])
+        self.assertNotIn('contrasena_hash', fila)
+        self.assertNotIn(cuenta.codigo_activacion, pendiente)
+        cuentas.activar_cuenta(cuenta.nombre_usuario, cuenta.codigo_activacion, CLAVE, CLAVE)
+        activa = cliente.get(ruta).get_data(as_text=True)
+        self.assertIn('Con acceso', activa)
+        self.assertNotIn('Pendiente de activación', activa)
+
+    def test_listado_de_personas_busca_nombre_completo_y_conserva_filtros(self):
+        self.ejecutar_sql_de_prueba("UPDATE estudiante SET cui='20331155' WHERE dni='20000001'")
+        personas = self.servicios['personas']
+        for consulta in ('Lucia Prueba', '20000001', '20331155'):
+            with self.subTest(consulta=consulta):
+                resultado = personas.consultar_personas(dict(q=consulta, tipo='ESTUDIANTE', cuenta='CON_CUENTA'))
+                self.assertEqual(resultado['total'], 1)
+                self.assertEqual([p['dni'] for p in resultado['personas']], ['20000001'])
+        resultado = personas.consultar_personas(dict(q='Lucia Prueba', estado='INACTIVA'))
+        self.assertEqual((resultado['total'], resultado['personas']), (0, []))
+
+    def test_catalogo_y_administracion_encuentran_serie_e_identificador_segun_estado(self):
+        self.ejecutar_sql_de_prueba('''UPDATE bien_material SET numero_serie='PRUEBA-SERIE-01',
+            identificador_sistema='SR-2026-X9B4KQ',estado='DANADO' WHERE id_bien=1''')
+        recursos, bienes = self.servicios['recursos'], self.servicios['bienes']
+        for consulta in ('LAP-1', 'PRUEBA-SERIE-01', 'SR-2026-X9B4KQ'):
+            with self.subTest(consulta=consulta):
+                filtros = dict(q=consulta, estado='DANADO', id_categoria='1', id_recurso='1')
+                self.assertEqual([b['id_bien'] for b in bienes.consultar_bienes_materiales(filtros)], [1])
+                self.assertEqual([r['id_recurso'] for r in recursos.consultar_recursos(filtros)], [1])
+                grupos = recursos.consultar_administracion_recursos(filtros)['grupos']
+                self.assertEqual([b['id_bien'] for b in grupos[0]['bienes']], [1])
+                self.assertEqual(recursos.consultar_recursos(dict(filtros, estado='DISPONIBLE')), [])
+
+    def test_alta_de_bien_con_recurso_inexistente_permite_corregir_el_formulario(self):
+        cliente, _ = self.enviar_formulario_de_inicio_de_sesion(self.crear_aplicacion_de_prueba(), 'admin')
+        with cliente.session_transaction() as sesion:
+            csrf = sesion['csrf']
+        datos = dict(csrf_token=csrf, id_recurso='9999', codigo_inventario='PRO-PRUEBA')
+        for serie in ('', 'SERIE-DE-PRUEBA'):
+            with self.subTest(serie=serie):
+                respuesta = cliente.post('/bienes/nuevo', data=dict(datos, numero_serie=serie))
+                self.assertEqual(respuesta.status_code, 409)
+                html = respuesta.get_data(as_text=True)
+                self.assertIn('El recurso seleccionado ya no existe', html)
+                self.assertIn('PRO-PRUEBA', html)
+        self.assertFalse(self.ejecutar_sql_de_prueba("SELECT id_bien FROM bien_material WHERE codigo_inventario='PRO-PRUEBA'"))
+        respuesta = cliente.post('/bienes/nuevo', data=dict(datos, id_recurso='1'))
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(self.ejecutar_sql_de_prueba("SELECT id_bien FROM bien_material WHERE codigo_inventario='PRO-PRUEBA'"))
 
     # SEG-01
 
@@ -395,6 +608,34 @@ class CierreMySQLTest(BaseMySQLTest):
             self.servicios['bienes'].cambiar_estado_bien_material(1, dict(
                 estado='MANTENIMIENTO', estado_esperado='DISPONIBLE', motivo='Por atajo'), 1)
 
+    def test_error_de_cambio_manual_no_altera_el_formulario_de_mantenimiento(self):
+        cliente, _ = self.enviar_formulario_de_inicio_de_sesion(self.crear_aplicacion_de_prueba(), 'admin')
+        with cliente.session_transaction() as sesion:
+            csrf = sesion['csrf']
+        accion = '/bienes/1/estado'
+        respuesta = cliente.post(accion, data=dict(
+            csrf_token=csrf, _formulario='cambiar-estado', estado_esperado='DANADO',
+            estado='DANADO', motivo='Observación del cambio manual',
+        ))
+        self.assertEqual(respuesta.status_code, 409)
+        html = respuesta.get_data(as_text=True)
+        manual = re.search(r'<form\b[^>]*id="cambiar-estado"[^>]*>.*?</form>', html, re.S)[0]
+        envio = re.search(r'<form\b[^>]*id="enviar-mantenimiento"[^>]*>.*?</form>', html, re.S)[0]
+        self.assertIn('form="cambiar-estado"', manual)
+        self.assertIn('Observación del cambio manual', manual)
+        self.assertNotIn('Observación del cambio manual', envio)
+        self.assertIn('name="estado" value="MANTENIMIENTO"', envio)
+        self.assertIn('form="enviar-mantenimiento"', envio)
+        enviado = cliente.post(accion, data=dict(
+            csrf_token=csrf, _formulario='enviar-mantenimiento', estado_esperado='DISPONIBLE',
+            estado='MANTENIMIENTO', motivo='Revisión programada', entregado_a='Taller',
+        ))
+        self.assertEqual(enviado.status_code, 302)
+        recibido = cliente.get('/bienes/1').get_data(as_text=True)
+        formulario = re.search(r'<form\b[^>]*id="recibir-mantenimiento"[^>]*>.*?</form>', recibido, re.S)[0]
+        self.assertIn('name="_formulario" value="recibir-mantenimiento"', formulario)
+        self.assertIn('form="recibir-mantenimiento"', formulario)
+
     # AMP-01
 
     def test_solicitud_de_ampliacion_se_aprueba_una_sola_vez(self):
@@ -436,6 +677,39 @@ class CierreMySQLTest(BaseMySQLTest):
         fila = self.ejecutar_sql_de_prueba('SELECT estado,observacion_resolucion FROM solicitud_ampliacion')[0]
         self.assertEqual(fila['estado'], 'RECHAZADA')
         self.assertIn('devuelto', fila['observacion_resolucion'])
+
+    def test_perdida_rechaza_solo_la_ampliacion_de_su_detalle_en_la_misma_transaccion(self):
+        prestamos, ampliaciones = self.servicios['prestamos'], self.servicios['ampliaciones']
+        prestamo = self.registrar_prestamo_de_prueba([1, 2])
+        afectados = [self.consultar_detalle_por_prestamo_y_bien(prestamo, bien)['id_detalle'] for bien in (1, 2)]
+        datos = dict(cantidad='1', unidad='DIAS', motivo='Práctica')
+        solicitudes = [ampliaciones.solicitar_ampliacion(prestamo, detalle, datos, 3) for detalle in afectados]
+
+        with patch.object(RepositorioAmpliacionPrestamoSQL, 'resolver_solicitud_ampliacion',
+                          side_effect=Conflicto('Conflicto de prueba al guardar el rechazo')):
+            with self.assertRaises(Conflicto):
+                prestamos.registrar_perdida_bien_material(prestamo, afectados[0], 'Pérdida comprobada', 2)
+        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT estado FROM bien_material WHERE id_bien=1')[0]['estado'], 'PRESTADO')
+        self.assertFalse(self.ejecutar_sql_de_prueba('SELECT estado FROM sancion'))
+
+        prestamos.registrar_perdida_bien_material(prestamo, afectados[0], 'Pérdida comprobada', 2)
+        filas = self.ejecutar_sql_de_prueba('SELECT * FROM solicitud_ampliacion ORDER BY id_solicitud')
+        self.assertEqual([(fila['id_solicitud'], fila['estado']) for fila in filas], [
+            (solicitudes[0], 'RECHAZADA'), (solicitudes[1], 'PENDIENTE'),
+        ])
+        self.assertIn('pérdida', filas[0]['observacion_resolucion'])
+        self.assertEqual(filas[0]['dni_resolucion'], '10000002')
+        self.assertEqual(self.ejecutar_sql_de_prueba('''SELECT datos->>'$.id_detalle' AS detalle FROM historial_estado
+            WHERE estado_nuevo='SOLICITUD_RECHAZADA' '''), [dict(detalle=str(afectados[0]))])
+        with self.assertRaises(Conflicto):
+            ampliaciones.aprobar_solicitud_ampliacion(solicitudes[0], {}, 2)
+
+        self.ejecutar_sql_de_prueba("UPDATE bien_material SET estado='PERDIDO' WHERE id_bien=2")
+        self.assertEqual(ampliaciones.rechazar_solicitudes_improcedentes(), 1)
+        self.assertEqual(ampliaciones.rechazar_solicitudes_improcedentes(), 0)
+        fila = self.ejecutar_sql_de_prueba('SELECT * FROM solicitud_ampliacion WHERE id_solicitud=%s', (solicitudes[1],))[0]
+        self.assertEqual((fila['estado'], fila['dni_resolucion']), ('RECHAZADA', None))
+        self.assertIn('pérdida', fila['observacion_resolucion'])
 
     def test_vencimiento_del_prestamo_y_rechazo_de_solicitud_son_idempotentes(self):
         prestamos = self.servicios['prestamos']
@@ -1017,17 +1291,66 @@ class CierreMySQLTest(BaseMySQLTest):
         servicio = self.servicios['personas']
         persona, version = servicio.consultar_persona('20000001')
         datos = dict(persona.a_diccionario(), version=version, tipo='DOCENTE', correo='lucia@unsa.edu.pe',
+                     nombres='Lucía Elena',
                      codigo_docente='DOC-001', departamento_academico='Informática',
                      facultad='Ingeniería', escuela_profesional='Computación', motivo_cambio_tipo='Nombramiento')
         servicio.editar_persona(persona.dni, datos, 1)
         nueva, _ = servicio.consultar_persona(persona.dni)
         self.assertEqual(nueva.tipo, 'DOCENTE')
+        self.assertEqual(nueva.nombres, 'Lucía Elena')
+        self.assertEqual(nueva.codigo_docente, 'DOC-001')
+        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT dni FROM estudiante WHERE dni=%s', (persona.dni,)), [])
         self.assertEqual(servicio.consultar_cambios_tipo_persona(persona.dni)[0]['motivo'], 'Nombramiento')
         historial = self.ejecutar_sql_de_prueba('''SELECT datos->>'$.datos_institucionales.cui' AS cui
             FROM historial_estado WHERE entidad='TIPO_PERSONA' AND dni_objetivo=%s''', (persona.dni,))[0]
         self.assertEqual(historial['cui'], '20000001')
         self.assertEqual(self.ejecutar_sql_de_prueba('SELECT dni_persona FROM usuario_sistema WHERE id_usuario=3')[0]['dni_persona'], persona.dni)
         self.assertEqual(self.consultar_detalle_por_prestamo_y_bien(prestamo, 1)['id_politica'], 1)
+
+    def test_cambiar_dni_preserva_reservas_grupales_cupo_y_referencias_historicas(self):
+        personas, reservas = self.servicios['personas'], self.servicios['reservas']
+        anterior, nuevo = '20000002', '20009002'
+        self.ejecutar_sql_de_prueba('''INSERT INTO persona (dni,nombres,apellidos,estado,correo)
+            VALUES ('20000003','Tercer','Integrante','ACTIVA','integrante@example.org')''')
+        self.ejecutar_sql_de_prueba("INSERT INTO estudiante(dni,cui) VALUES ('20000003','20000003')")
+        manana = (datetime.now(LIMA).date() + timedelta(days=1)).isoformat()
+        datos = dict(acepta_condiciones='1', id_recurso='1', fecha_requerida=f'{manana}T10:00',
+                     tipo_prestamo='GRUPAL', participantes=['20000003', anterior])
+        cancelada = reservas.registrar_reserva(datos, 3)
+        reservas.cancelar_reserva(cancelada, {}, 3)
+        atendida = reservas.registrar_reserva(datos, 3)
+        reservas.preparar_reserva(atendida, {}, 2)
+        prestamo = reservas.entregar_reserva(atendida, dict(acepta_condiciones='1'), 2)
+        vigente = reservas.registrar_reserva(datos, 3)
+        persona, version = personas.consultar_persona(anterior)
+        cambio = dict(persona.a_diccionario(), dni=nuevo, version=version)
+        cupo_anterior = self.servicios['prestamos'].consultar_condiciones_prestamo(anterior)
+        ejecutar_sql = RepositorioPersonaSQL.ejecutar_escritura_sql
+
+        def fallar_tras_guardar_reservas(repositorio, sql, parametros=()):
+            resultado = ejecutar_sql(repositorio, sql, parametros)
+            if sql.startswith('UPDATE reserva'):
+                raise Conflicto('Fallo de prueba al cambiar el DNI.')
+            return resultado
+
+        with patch.object(RepositorioPersonaSQL, 'ejecutar_escritura_sql', fallar_tras_guardar_reservas):
+            with self.assertRaisesRegex(Conflicto, 'Fallo de prueba'):
+                personas.editar_persona(anterior, cambio, 1)
+        self.assertEqual(personas.consultar_persona(anterior)[0].dni, anterior)
+        self.assertEqual(reservas.consultar_reserva(vigente, anterior)['participantes'], ['20000003', anterior])
+        self.assertEqual(reservas.consultar_reservas(nuevo), [])
+
+        personas.editar_persona(anterior, cambio, 1)
+        self.assertEqual(reservas.consultar_reservas(anterior), [])
+        self.assertEqual({r['id_reserva'] for r in reservas.consultar_reservas(nuevo)}, {cancelada, atendida, vigente})
+        self.assertEqual([reservas.consultar_reserva(r, nuevo)['estado'] for r in (cancelada, atendida, vigente)],
+                         ['CANCELADA', 'ATENDIDA', 'EN_ESPERA'])
+        self.assertEqual(reservas.consultar_reserva(vigente, nuevo)['participantes'], ['20000003', nuevo])
+        self.assertEqual(self.ejecutar_sql_de_prueba('''SELECT dni_persona FROM participante_prestamo
+            WHERE id_prestamo=%s ORDER BY dni_persona''', (prestamo,)), [dict(dni_persona='20000003'), dict(dni_persona=nuevo)])
+        cupo_actual = self.servicios['prestamos'].consultar_condiciones_prestamo(nuevo)
+        self.assertEqual((cupo_actual['pendientes'], cupo_actual['reservas']),
+                         (cupo_anterior['pendientes'], cupo_anterior['reservas']))
 
     def test_recepcion_propia_deja_el_danio_a_un_operador_independiente(self):
         self.ejecutar_sql_de_prueba("INSERT INTO estudiante(dni,cui) VALUES('10000002','10000002')")

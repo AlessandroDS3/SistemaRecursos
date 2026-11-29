@@ -209,8 +209,6 @@ class Sancion:
                 raise Conflicto('La sanción ya no está activa.')
             if not self.esta_regularizada():
                 raise Conflicto('Primero debe aceptarse la devolución, reparación o reposición.')
-            if self.gravedad == GravedadSancion.GRAVE and not self.puede_cumplirse(ahora):
-                raise Conflicto('La sanción grave debe cumplir su duración.')
         if estado == EstadoSancion.ANULADA and self.estado == EstadoSancion.ANULADA:
             raise Conflicto('La sanción ya fue anulada.')
         return replace(self, estado=EstadoSancion(estado), fecha_cierre=ahora,

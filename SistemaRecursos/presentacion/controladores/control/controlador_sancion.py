@@ -52,22 +52,20 @@ class ControladorSancion:
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     def consultar_sancion(self, identificador):
         sancion = self.servicio.consultar_sancion(identificador)
+        origen = request.values.get('origen')
+        filtros_sanciones = {campo: request.args[campo] for campo in ('estado', 'q') if campo in request.args}
         return render_template(
             'control/vista_sancion.html',
             modo='detalle',
             sancion=sancion,
+            origen=origen,
+            filtros_sanciones=filtros_sanciones,
             volver=obtener_url_de_regreso_a_prestamos(),
             prestamo_url=obtener_url_del_detalle_de_prestamo(sancion['id_prestamo']) + '#devolucion',
         )
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
-    @recuperar_formulario_tras_error(
-        lambda self, identificador: (
-            self.consultar_sancion(identificador)
-            if request.form.get('origen') == 'prestamo'
-            else self.consultar_sanciones()
-        )
-    )
+    @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_sancion(identificador))
     def levantar_sancion(self, identificador):
         sancion = (
             self.servicio.consultar_sancion(identificador)
@@ -80,7 +78,8 @@ class ControladorSancion:
         flash('Sanción levantada.')
         if sancion is not None:
             return redirect(obtener_url_del_detalle_de_prestamo(sancion['id_prestamo']) + '#devolucion')
-        return redirect(url_for('sanciones.consultar_sanciones', q=request.form.get('q', '')))
+        filtros = {campo: request.args[campo] for campo in ('estado', 'q') if campo in request.args}
+        return redirect(url_for('sanciones.consultar_sancion', identificador=identificador, **filtros))
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self: self.consultar_sanciones())

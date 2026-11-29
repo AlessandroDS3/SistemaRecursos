@@ -63,7 +63,9 @@ sanción conserva una copia de estos valores. Cambiarlos no modifica sanciones a
 - **Leve:** se genera por retraso, sin tolerancia automática. Después de recibir
   el bien, el encargado puede levantarla anticipadamente con justificación.
 - **Grave:** el encargado confirma pérdida, daño, salida no autorizada o falta
-  de custodia. Deben cumplirse tanto su duración como la regularización del bien.
+  de custodia. El sistema la marca como cumplida cuando termina el plazo y el bien
+  está regularizado. Un administrador puede levantarla antes, con justificación,
+  después de la regularización.
 - **Muy grave:** solo el administrador puede aplicarla y rehabilitarla, después
   de regularizar el incidente. No vence automáticamente.
 

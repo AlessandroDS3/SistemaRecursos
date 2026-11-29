@@ -1,3 +1,4 @@
+from dominio.gestion_personas_usuarios.cuenta import PREFIJO_ACTIVACION
 from dominio.gestion_personas_usuarios.persona import CAMPOS_TIPO
 from repositorio.base_datos.base_sql import RepositorioSQL
 from repositorio.personas_usuarios.repositorio_cuenta_sql import (
@@ -30,9 +31,10 @@ class RepositorioPersonaSQL(RepositorioSQL):
         condiciones, parametros = [], []
         if filtros.get('q'):
             condiciones.append(
-                "(listado.dni LIKE %s OR listado.nombres LIKE %s OR listado.apellidos LIKE %s OR listado.cui LIKE %s)"
+                "(listado.dni LIKE %s OR listado.nombres LIKE %s OR listado.apellidos LIKE %s "
+                "OR listado.cui LIKE %s OR CONCAT(listado.nombres,' ',listado.apellidos) LIKE %s)"
             )
-            parametros.extend([f"%{filtros['q']}%"] * 4)
+            parametros.extend([f"%{filtros['q']}%"] * 5)
         if filtros.get('estado'):
             condiciones.append('listado.estado=%s')
             parametros.append(filtros['estado'])
@@ -44,11 +46,13 @@ class RepositorioPersonaSQL(RepositorioSQL):
                 'u.id_usuario IS ' + ('NOT NULL' if filtros['cuenta'] == 'CON_CUENTA' else 'NULL')
             )
         sql = (
-            'SELECT listado.*,u.id_usuario,u.estado_cuenta FROM ('
+            'SELECT listado.*,u.id_usuario,u.estado_cuenta,'
+            '(CAST(u.contrasena_hash AS BINARY) LIKE %s) AS activacion_pendiente FROM ('
             + CONSULTA
             + ') listado LEFT JOIN usuario_sistema u ON u.dni_persona=listado.dni'
             + (' WHERE ' + ' AND '.join(condiciones) if condiciones else '')
         )
+        parametros = (PREFIJO_ACTIVACION + '%', *parametros)
         resumen = self.consultar_sql(
             "SELECT COUNT(*) AS total,COALESCE(SUM(estado='ACTIVA'),0) AS activas,"
             "COALESCE(SUM(estado='INACTIVA'),0) AS inactivas FROM (" + sql + ') personas',
@@ -70,22 +74,27 @@ class RepositorioPersonaSQL(RepositorioSQL):
             'inactivas': int(resumen['inactivas']),
         }
 
-    def guardar_persona(self, persona, documento_anterior: str | None = None) -> None:
-        datos = persona.a_diccionario()
+    def _guardar_datos_comunes(self, datos: dict, documento_anterior: str | None) -> None:
         comunes = {
             k: datos[k] for k in ('dni', 'nombres', 'apellidos', 'telefono', 'correo', 'estado')
         }
         comunes['correo'] = comunes['correo'] or None
-        especificos = {k: datos[k] for k in CAMPOS_TIPO[persona.tipo]}
-        tabla = TABLAS_TIPO[persona.tipo]
         if documento_anterior is None:
             self.insertar_fila_sql('persona', comunes)
-            self.insertar_fila_sql(tabla, {'dni': persona.dni, **especificos})
         else:
             self.ejecutar_escritura_sql(
                 'UPDATE persona SET ' + ','.join(k + '=%s' for k in comunes) + ' WHERE dni=%s',
                 (*comunes.values(), documento_anterior),
             )
+
+    def guardar_persona(self, persona, documento_anterior: str | None = None) -> None:
+        datos = persona.a_diccionario()
+        self._guardar_datos_comunes(datos, documento_anterior)
+        especificos = {k: datos[k] for k in CAMPOS_TIPO[persona.tipo]}
+        tabla = TABLAS_TIPO[persona.tipo]
+        if documento_anterior is None:
+            self.insertar_fila_sql(tabla, {'dni': persona.dni, **especificos})
+        else:
             self.ejecutar_escritura_sql(
                 'UPDATE '
                 + tabla
@@ -94,6 +103,14 @@ class RepositorioPersonaSQL(RepositorioSQL):
                 + ' WHERE dni=%s',
                 (*especificos.values(), persona.dni),
             )
+            if documento_anterior != persona.dni:
+                self.ejecutar_escritura_sql(
+                    '''UPDATE reserva
+                    SET participantes=JSON_REPLACE(
+                        participantes,JSON_UNQUOTE(JSON_SEARCH(participantes,'one',%s)),%s
+                    ) WHERE JSON_CONTAINS(participantes,JSON_QUOTE(%s))''',
+                    (documento_anterior, persona.dni, documento_anterior),
+                )
 
     def consultar_cuentas_con_bloqueo(self) -> list[dict]:
         return consultar_y_bloquear_cuentas_para_edicion(self)
@@ -103,16 +120,18 @@ class RepositorioPersonaSQL(RepositorioSQL):
 
     def cambiar_tipo_persona(self, anterior, persona, motivo, responsable):
         tipo_anterior = anterior['tipo']
+        datos = persona.a_diccionario()
         if tipo_anterior in TABLAS_TIPO:
             self.ejecutar_escritura_sql(f'DELETE FROM {TABLAS_TIPO[tipo_anterior]} WHERE dni=%s', (persona.dni,))
-        self.insertar_fila_sql(TABLAS_TIPO[persona.tipo], dict(
-            dni=persona.dni, **{campo: getattr(persona, campo) for campo in CAMPOS_TIPO[persona.tipo]}
-        ))
+        self.insertar_fila_sql(TABLAS_TIPO[persona.tipo], {
+            'dni': persona.dni, **{campo: datos[campo] for campo in CAMPOS_TIPO[persona.tipo]}
+        })
         self.registrar_historial_estado(
             'TIPO_PERSONA', None, tipo_anterior, persona.tipo, responsable, motivo,
             dni_objetivo=persona.dni,
             datos={'datos_institucionales': {campo: anterior[campo] for campo in CAMPOS_TIPO.get(tipo_anterior, ())}},
         )
+        self._guardar_datos_comunes(datos, persona.dni)
 
     def consultar_cambios_tipo_persona(self, documento):
         return self.consultar_sql(

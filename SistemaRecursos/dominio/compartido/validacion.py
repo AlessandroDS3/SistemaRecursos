@@ -12,6 +12,10 @@ class Conflicto(ValueError):
     """La operación contradice el estado vigente o una edición concurrente."""
 
 
+class VersionDesactualizada(Conflicto):
+    """El registro cambió después de cargar el formulario."""
+
+
 class NoEncontrado(LookupError):
     """No existe el registro solicitado."""
 
@@ -85,4 +89,4 @@ def calcular_version_de_registro(datos):
 
 def validar_version_vigente(recibida, actual):
     if recibida != actual:
-        raise Conflicto('Los datos cambiaron. Recarga el formulario antes de guardar.')
+        raise VersionDesactualizada('Los datos cambiaron. Recarga el formulario antes de guardar.')

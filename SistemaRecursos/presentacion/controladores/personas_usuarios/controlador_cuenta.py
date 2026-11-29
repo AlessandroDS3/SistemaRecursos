@@ -66,7 +66,10 @@ class ControladorCuenta:
         return self._mostrar_formulario_de_cuenta(documento, nueva=True)
 
     @requiere_permiso('USUARIOS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self, documento: self._mostrar_formulario_de_cuenta(documento))
+    @recuperar_formulario_tras_error(
+        lambda self, documento: self._mostrar_formulario_de_cuenta(documento),
+        recargar=lambda self, documento: url_for('cuentas.editar_cuenta', documento=documento),
+    )
     def editar_cuenta(self, documento):
         if request.method == 'POST':
             self.servicio.editar_cuenta(documento, request.form.to_dict(), g.usuario.id_usuario)
@@ -88,7 +91,10 @@ class ControladorCuenta:
         return render_template('personas_usuarios/vista_activar_cuenta.html')
 
     @requiere_permiso('USUARIOS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self, documento: self._mostrar_formulario_de_cuenta(documento))
+    @recuperar_formulario_tras_error(
+        lambda self, documento: self._mostrar_formulario_de_cuenta(documento),
+        recargar=lambda self, documento: url_for('cuentas.editar_cuenta', documento=documento),
+    )
     def restablecer_clave(self, documento):
         acceso = self.servicio.restablecer_clave(documento, request.form.get('motivo'),
                                                   request.form.get('version'), g.usuario.id_usuario)

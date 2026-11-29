@@ -11,6 +11,7 @@ from dominio.compartido.codigos import Codigo
 from dominio.compartido.validacion import Conflicto, NoEncontrado, validar_entero, validar_texto
 from dominio.gestion_control.politica_prestamo import UnidadPlazo
 from dominio.gestion_prestamos.prestamo import DetallePrestamo
+from dominio.gestion_recursos.bien_material import EstadoBien
 
 class EstadoSolicitudAmpliacion(Codigo):
     PENDIENTE = 'PENDIENTE'
@@ -71,6 +72,8 @@ class SolicitudAmpliacion:
             return 'El bien ya fue devuelto.'
         if detalle.fecha_regularizacion is not None:
             return 'El detalle fue regularizado.'
+        if detalle.estado_bien == EstadoBien.PERDIDO:
+            return 'Se confirmó la pérdida del bien.'
         if detalle.ampliado:
             return 'El detalle ya recibió una ampliación directa.'
         if detalle.fecha_limite_devolucion <= ahora:

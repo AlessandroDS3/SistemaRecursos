@@ -109,12 +109,30 @@ class ServicioAplicacionPrestamo:
         prestamo = self.repositorio.consultar_prestamo(validar_entero(identificador))
         if prestamo is None:
             raise NoEncontrado('Préstamo inexistente.')
-        if not gestionar and not Prestamo.desde_diccionario(prestamo).es_titular_o_integrante(validar_dni(documento)):
+        modelo = Prestamo.desde_diccionario(prestamo)
+        caso_propio = modelo.es_titular_o_integrante(documento if gestionar else validar_dni(documento))
+        if not gestionar and not caso_propio:
             raise PermissionError('Solo puedes consultar los préstamos en los que participas.')
+        if gestionar and not caso_propio:
+            for detalle in prestamo['detalles']:
+                detalle['causas_evaluables'] = self._obtener_causas_evaluables(modelo, detalle)
         prestamo['historial'] = self.repositorio.consultar_historial_estado(
             'PRESTAMO', prestamo['id_prestamo']
         )
         return prestamo
+
+    @staticmethod
+    def _obtener_causas_evaluables(prestamo: Prestamo, detalle: dict) -> list[str]:
+        if detalle['fecha_regularizacion'] or detalle['estado_sancion'] == 'ACTIVA':
+            return []
+        causas = []
+        if (detalle['condicion_devolucion'] == 'DANADO' and detalle['causa_sancion'] != 'DANIO'
+                and (detalle['evaluacion_danio'] != 'NO_ATRIBUIBLE'
+                     or prestamo.es_titular_o_integrante(detalle['dni_encargado_devolucion']))):
+            causas.append('DANIO')
+        if not detalle['id_sancion'] and not detalle['permite_salida']:
+            causas.extend(('SALIDA_NO_AUTORIZADA', 'CUSTODIA'))
+        return causas
 
     def registrar_prestamo(self, datos, actor):
         actor = validar_entero(actor)

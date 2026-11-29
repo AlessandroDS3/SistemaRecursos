@@ -91,7 +91,9 @@ class ServicioAplicacionSancion:
         sancion = self.repositorio.consultar_detalle_sancion(validar_entero(identificador))
         if sancion is None:
             raise NoEncontrado('Sanción inexistente.')
-        sancion.update(calcular_alertas_de_sancion(sancion, self.repositorio.consultar_fecha_actual()))
+        ahora = self.repositorio.consultar_fecha_actual()
+        sancion.update(calcular_alertas_de_sancion(sancion, ahora))
+        sancion['pendiente_de_cumplimiento'] = Sancion.desde_diccionario(sancion).puede_cumplirse(ahora)
         sancion['historial'] = self.repositorio.consultar_historial_estado('SANCION', sancion['id_sancion'])
         return sancion
 
@@ -110,9 +112,9 @@ class ServicioAplicacionSancion:
             ServicioAplicacionPrestamo.validar_operador_no_participante_en_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
             ahora = op.consultar_fecha_actual()
             actual = Sancion.desde_diccionario(sancion)
-            nota = validar_texto(justificacion, 'Justificación', 255, True)
-            if actual.gravedad == GravedadSancion.MUY_GRAVE:
+            if actual.gravedad in (GravedadSancion.GRAVE, GravedadSancion.MUY_GRAVE):
                 validar_administrador(cuenta)
+            nota = validar_texto(justificacion, 'Justificación', 255, True)
             registrar_cierre_sancion(op, actual, EstadoSancion.LEVANTADA,
                                     nota, cuenta['dni_persona'], ahora)
 

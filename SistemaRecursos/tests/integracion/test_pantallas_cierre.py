@@ -129,16 +129,18 @@ class PantallasCierreTest(unittest.TestCase):
     def test_encargado_ve_paneles_solo_con_bienes_aptos(self):
         cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
         prestamo = crear_prestamo_de_prueba()
+        prestamo['dni_persona'] = '20000002'
         bien = prestamo['detalles'][0]
+        bien['causas_evaluables'] = ['CUSTODIA']
         paneles = ('<summary>Ampliar plazo</summary>', '<summary>Reportar pérdida</summary>',
                    '<summary>Evaluar falta</summary>')
         with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=prestamo), \
                 patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_de_ampliacion_del_prestamo',
                              return_value=[]):
             pendiente = cliente.get('/prestamos/4').get_data(as_text=True)
-            bien.update(fecha_devolucion=AHORA, estado_bien='DANADO', condicion_devolucion='DANADO')
+            bien.update(fecha_devolucion=AHORA, estado_bien='DANADO', condicion_devolucion='DANADO', causas_evaluables=['DANIO'])
             danado = cliente.get('/prestamos/4').get_data(as_text=True)
-            bien.update(id_sancion=8, estado_sancion='ACTIVA', gravedad='GRAVE')
+            bien.update(id_sancion=8, estado_sancion='ACTIVA', gravedad='GRAVE', causas_evaluables=[])
             sancionado = cliente.get('/prestamos/4').get_data(as_text=True)
         for panel in paneles:
             self.assertIn(panel, pendiente)
@@ -146,6 +148,9 @@ class PantallasCierreTest(unittest.TestCase):
         self.assertNotIn(paneles[0], danado)
         self.assertNotIn(paneles[1], danado)
         self.assertIn(paneles[2], danado)
+        self.assertNotIn('<option value="PERDIDA">', pendiente)
+        self.assertNotIn('<option value="DANIO">', pendiente)
+        self.assertIn('<option value="DANIO">', danado)
         self.assertIn('Gestionar sanción', sancionado)
 
     def test_inicio_muestra_solicitudes_y_reservas_pendientes(self):
@@ -164,7 +169,9 @@ class PantallasCierreTest(unittest.TestCase):
         cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
         accion = '/sanciones/prestamos/4/detalles/7'
         sanciones = self.servicios['sanciones']
-        with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=crear_prestamo_de_prueba()), \
+        prestamo = crear_prestamo_de_prueba()
+        prestamo['detalles'][0]['causas_evaluables'] = ['DANIO']
+        with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=prestamo), \
                 patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_de_ampliacion_del_prestamo',
                              return_value=[]):
             for error, codigo in ((ValueError('Confirma el daño.'), 400), (Conflicto('Recibe primero el bien.'), 409)):

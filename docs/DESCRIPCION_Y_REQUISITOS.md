@@ -29,7 +29,7 @@ Es responsable de la administración general del sistema y puede:
 - Administrar categorías, recursos y bienes materiales, así como consultar el inventario.
 - Gestionar préstamos, reservas, devoluciones y ampliaciones.
 - Configurar políticas de préstamo, horario de atención, límites de artículos y plazos de reserva y sanción.
-- Gestionar sanciones y regularizaciones. La aplicación y el levantamiento de sanciones muy graves corresponden exclusivamente a este rol.
+- Gestionar sanciones y regularizaciones. El administrador puede levantar sanciones graves y muy graves regularizadas con justificación. La aplicación de sanciones muy graves corresponde a este rol.
 - Consultar historiales y descargar reportes en CSV y PDF.
 
 ## 4.2. Encargado de préstamos
@@ -92,7 +92,7 @@ Persona que pertenece al personal administrativo. Puede reservar y recibir biene
 | **RF19** | Permitir reservar un recurso para una fecha futura, consultar y cancelar reservas propias, y permitir al encargado preparar un bien, confirmar su entrega, rechazar o expirar una reserva. Liberar el bien preparado al cancelar, rechazar o vencer la reserva. |
 | **RF20** | Permitir al personal con permiso de gestión de préstamos calcular y aplicar una ampliación al plazo de un bien prestado, pendiente y aún sin vencer. Aplicar los límites de la política y registrar el cambio en el historial. |
 | **RF21** | Registrar incidencias asociadas al bien prestado por retraso, daño, pérdida, salida no autorizada o falta de custodia. |
-| **RF22** | Registrar, consultar y evaluar sanciones según su gravedad. Aplicar la leve por retraso y permitir su levantamiento anticipado con justificación después de recibir el bien. Exigir el cumplimiento del plazo y la regularización para cerrar una grave. Reservar al administrador la aplicación y el levantamiento de la muy grave, que requiere regularización y justificación para rehabilitar a la persona. En préstamos grupales, aplicar el efecto de las sanciones a todos los participantes. |
+| **RF22** | Registrar, consultar y evaluar sanciones según su gravedad. Aplicar la leve por retraso y permitir su levantamiento con justificación después de recibir el bien. Marcar como cumplidas las sanciones leves y graves cuando venza el plazo y estén regularizadas. Permitir al administrador levantar una grave, incluso antes del vencimiento, o una muy grave, con justificación y regularización previa. Reservar la aplicación de la muy grave al administrador. En préstamos grupales, aplicar el efecto de las sanciones a todos los participantes. |
 | **RF23** | Administrar políticas por tipo de persona y categoría del recurso, con plazo en horas o días y permiso de salida. Configurar el horario, el máximo total de bienes pendientes por tipo de persona, los plazos de espera y retiro de reservas y los plazos de sanción. |
 | **RF24** | Registrar y permitir la consulta del historial de cambios de estado de préstamos, bienes, reservas y sanciones. Registrar también los cambios en la configuración de plazos de sanción. |
 | **RF25** | Revisar periódicamente los vencimientos mientras esté activo el proceso automático. Actualizar préstamos y reservas, generar sanciones leves por retraso y mostrar alertas de posibles pérdidas o problemas de custodia para evaluación. La confirmación de esos casos requiere revisión del personal autorizado. |

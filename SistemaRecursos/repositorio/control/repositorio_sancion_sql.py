@@ -74,10 +74,12 @@ class RepositorioSancionSQL(RepositorioSQL):
             parametros.append(filtros['estado'])
         if filtros.get('q'):
             consulta = filtros['q']
-            sql += " AND (CONCAT(p.nombres,' ',p.apellidos) LIKE %s OR p.dni LIKE %s OR d.id_prestamo=%s)"
-            parametros.extend(
-                [f'%{consulta}%', f'%{consulta}%', consulta if consulta.isdigit() else 0]
-            )
+            busqueda = f'%{consulta}%'
+            sql += ''' AND (CONCAT(p.nombres,' ',p.apellidos) LIKE %s OR p.dni LIKE %s OR d.id_prestamo=%s
+                OR EXISTS(SELECT 1 FROM participante_prestamo pp JOIN persona integrante ON integrante.dni=pp.dni_persona
+                    WHERE pp.id_prestamo=d.id_prestamo AND (integrante.dni LIKE %s
+                        OR CONCAT(integrante.nombres,' ',integrante.apellidos) LIKE %s)))'''
+            parametros.extend((busqueda, busqueda, consulta if consulta.isdigit() else 0, busqueda, busqueda))
         return self.consultar_sql(sql + ' ORDER BY s.fecha DESC,s.id_sancion DESC', parametros)
 
     def consultar_sancion(self, identificador, bloquear=False) -> Sancion | None:

@@ -109,6 +109,11 @@
         <a href="{{ url_for('sanciones.consultar_sancion', identificador=danio_pendiente.id_sancion) }}">la ficha de la sanción</a>.
       </p>
     {% endif %}
+    {% if original_pendiente and g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR') %}
+      <p class="aviso">El administrador debe registrar la recuperación del original repuesto en
+        <a href="{{ url_for('sanciones.consultar_sancion', identificador=original_pendiente.id_sancion) }}">la ficha de la sanción</a>.
+      </p>
+    {% endif %}
     {% if g.usuario.tiene_permiso("RECURSOS_GESTIONAR") %}
       <div class="acciones">
         <a href="{{ url_for('bienes.editar_bien_material',identificador=bien.id_bien) }}">Editar datos</a>
@@ -120,19 +125,21 @@
       </div>
       {% if permite_cambio_manual %}<h2>Cambiar condición del bien</h2>
       <form method="post"
+            id="cambiar-estado"
             class="filtros panel"
             action="{{ url_for('bienes.cambiar_estado_bien_material',identificador=bien.id_bien) }}">
         {{ campo_oculto_csrf() }}
+        <input type="hidden" name="_formulario" value="cambiar-estado">
         <input type="hidden" name="estado_esperado" value="{{ bien.estado }}">
         {% set estados_permitidos = (estados|reject('equalto', 'DISPONIBLE')|list if danio_pendiente else estados)|reject('equalto', 'MANTENIMIENTO')|list %}
-        {{ selector_de_opciones('estado','Nuevo estado',estados_permitidos|reject('equalto',bien.estado)|list) }}
-        {{ campo_de_formulario('motivo','Motivo',requerido=true) }}
+        {{ selector_de_opciones('estado','Nuevo estado',estados_permitidos|reject('equalto',bien.estado)|list,formulario='cambiar-estado') }}
+        {{ campo_de_formulario('motivo','Motivo',requerido=true,formulario='cambiar-estado') }}
         <button>Guardar</button>
       </form>{% endif %}
       {% if bien.estado == 'MANTENIMIENTO' %}
         <p class="aviso">El bien est? en mantenimiento y no se puede prestar ni reservar.</p>
         {% if not prestamo_pendiente %}
-          <form method="post" class="formulario panel"
+          <form method="post" id="recibir-mantenimiento" class="formulario panel"
                 action="{{ url_for('bienes.cambiar_estado_bien_material',identificador=bien.id_bien) }}">
             {{ campo_oculto_csrf() }}
             <input type="hidden" name="_formulario" value="recibir-mantenimiento">
@@ -143,7 +150,7 @@
           </form>
         {% endif %}
       {% elif permite_mantenimiento %}
-        <form method="post" class="formulario panel"
+        <form method="post" id="enviar-mantenimiento" class="formulario panel"
               action="{{ url_for('bienes.cambiar_estado_bien_material',identificador=bien.id_bien) }}">
           {{ campo_oculto_csrf() }}
           <input type="hidden" name="_formulario" value="enviar-mantenimiento">

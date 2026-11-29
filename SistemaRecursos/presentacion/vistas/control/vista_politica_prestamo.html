@@ -142,11 +142,14 @@
       {{ 'Editar' if politica else 'Nueva' }}
       política
     </h1>
-    <form method="post" class="formulario panel">
+    {% set formulario_politica = 'editar-politica' if politica else 'registrar-politica' %}
+    <form method="post" class="formulario panel" id="{{ formulario_politica }}"
+          action="{{ url_for('politicas.editar_politica_prestamo', identificador=politica.id_politica) if politica else url_for('politicas.registrar_politica_prestamo') }}">
       {{ campo_oculto_csrf() }}
-      <input type="hidden" name="version" value="{{ valor_formulario('version', version) }}">
+      <input type="hidden" name="_formulario" value="{{ formulario_politica }}">
+      <input type="hidden" name="version" value="{{ valor_formulario('version', version, formulario_politica) }}">
       <div class="rejilla">
-        {{ selector_de_opciones('tipo_persona','Tipo de persona',tipos,politica.tipo_persona) }}
+        {{ selector_de_opciones('tipo_persona','Tipo de persona',tipos,politica.tipo_persona,formulario=formulario_politica) }}
         <label>
           Categoría
           <select name="id_categoria" required>
@@ -157,8 +160,8 @@
             {% endfor %}
           </select>
         </label>
-        {{ campo_de_formulario('plazo_maximo','Plazo máximo',politica.plazo_maximo,tipo='number',requerido=true) }}
-        {{ selector_de_opciones('unidad_plazo','Unidad',('HORAS','DIAS'),politica.unidad_plazo) }}
+        {{ campo_de_formulario('plazo_maximo','Plazo máximo',politica.plazo_maximo,tipo='number',requerido=true,formulario=formulario_politica) }}
+        {{ selector_de_opciones('unidad_plazo','Unidad',('HORAS','DIAS'),politica.unidad_plazo,formulario=formulario_politica) }}
         <label class="check">
           <input name="permite_salida"
                  type="checkbox"
@@ -176,6 +179,7 @@
         <form method="post"
               action="{{ url_for('politicas.eliminar_politica_prestamo',identificador=politica.id_politica) }}">
           {{ campo_oculto_csrf() }}
+          <input type="hidden" name="_formulario" value="eliminar-politica">
           <button class="secundario">Eliminar</button>
         </form>
       </details>

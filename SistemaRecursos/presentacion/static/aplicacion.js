@@ -23,7 +23,13 @@ if (recuperacionFormulario) {
       detalle.open = true;
     }
     const dialogo = formulario.closest('dialog');
-    if (dialogo && !dialogo.open) dialogo.showModal();
+    if (recuperacionFormulario.requiere_recarga) {
+      for (const boton of formulario.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]')) {
+        boton.disabled = true;
+      }
+    } else if (dialogo && !dialogo.open) {
+      dialogo.showModal();
+    }
   }
 }
 
@@ -93,6 +99,22 @@ document.querySelectorAll('[data-fila-devolucion]').forEach(fila => {
   seleccionar.addEventListener('change', actualizarCamposDeDevolucion);
   condicion.addEventListener('change', actualizarCamposDeDevolucion);
   actualizarCamposDeDevolucion();
+});
+
+document.querySelectorAll('[data-regularizacion]').forEach(formulario => {
+  const tipo = formulario.elements.tipo_regularizacion;
+  function actualizarCamposDeRegularizacion() {
+    for (const grupo of formulario.querySelectorAll('[data-tipo-regularizacion]')) {
+      const visible = grupo.dataset.tipoRegularizacion === tipo.value;
+      grupo.hidden = !visible;
+      for (const campo of grupo.querySelectorAll('input')) {
+        campo.disabled = !visible;
+        campo.required = visible && campo.hasAttribute('data-requerido');
+      }
+    }
+  }
+  tipo.addEventListener('change', actualizarCamposDeRegularizacion);
+  actualizarCamposDeRegularizacion();
 });
 
 document.querySelectorAll('[data-confirmacion-danio]').forEach(campo => {

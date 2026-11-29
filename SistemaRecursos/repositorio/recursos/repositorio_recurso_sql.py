@@ -25,10 +25,10 @@ class RepositorioRecursoSQL(RepositorioSQL):
             sql += (
                 ' AND (r.nombre LIKE %s OR r.marca LIKE %s OR r.modelo LIKE %s OR EXISTS('
                 + subconsulta_bien
-                + ' AND b.codigo_inventario LIKE %s))'
+                + ' AND (b.codigo_inventario LIKE %s OR b.numero_serie LIKE %s OR b.identificador_sistema LIKE %s)))'
             )
             busqueda = f"%{filtros['q']}%"
-            parametros.extend([busqueda] * 3 + parametros_bien + [busqueda])
+            parametros.extend([busqueda] * 3 + parametros_bien + [busqueda] * 3)
         if filtros.get('id_categoria'):
             sql += ' AND r.id_categoria=%s'
             parametros.append(filtros['id_categoria'])

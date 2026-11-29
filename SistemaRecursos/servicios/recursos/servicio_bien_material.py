@@ -34,14 +34,19 @@ class ServicioAplicacionBienMaterial:
         relaciones = self.repositorio.consultar_relaciones_bien_material(
             bien['id_bien'], bloquear=False
         )
+        original_pendiente = (
+            self.repositorio.consultar_recuperacion_pendiente_del_original(bien['id_bien'])
+            if bien['estado'] == 'PERDIDO' else None
+        )
         return dict(
             bien=bien,
             historial=self.consultar_historial_bien_material(bien['id_bien']),
             prestamo_pendiente=pendiente['id_prestamo'] if pendiente else None,
             danio_pendiente=self.repositorio.consultar_danio_pendiente(bien['id_bien']),
+            original_pendiente=original_pendiente,
             permite_mantenimiento=not pendiente and bien['estado'] in ESTADOS_ENVIO_MANTENIMIENTO,
             permite_cambio_manual=bien['estado'] in ESTADOS_MANUALES
-            and not pendiente
+            and not pendiente and not original_pendiente
             and bien['estado'] != 'MANTENIMIENTO',
             permite_eliminar=bien['estado'] == 'DISPONIBLE' and not any(relaciones.values()),
         )
@@ -104,6 +109,10 @@ class ServicioAplicacionBienMaterial:
             validar_cambio_estado_bien_material(bien['estado'], nuevo, datos.get('estado_esperado'))
             if operacion.consultar_prestamo_pendiente(bien['id_bien']):
                 raise Conflicto('El bien tiene una entrega pendiente.')
+            if bien['estado'] == 'PERDIDO' and operacion.consultar_recuperacion_pendiente_del_original(
+                identificador, bloquear=True,
+            ):
+                raise Conflicto('Registra la recuperación del original repuesto en la ficha de la sanción.')
             if nuevo == 'DISPONIBLE' and operacion.consultar_danio_pendiente(
                 bien['id_bien'], bloquear=True
             ):

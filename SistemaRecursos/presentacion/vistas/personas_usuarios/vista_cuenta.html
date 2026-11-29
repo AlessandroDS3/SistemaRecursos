@@ -23,9 +23,12 @@
       Persona:
       {{ documento }}
     </p>
-    <form method="post" class="formulario panel estrecho">
+    <form method="post" class="formulario panel estrecho"
+          action="{{ url_for('cuentas.registrar_cuenta' if nueva else 'cuentas.editar_cuenta', documento=documento) }}">
       {{ campo_oculto_csrf() }}
-      {% if not nueva %}<input type="hidden" name="version" value="{{ valor_formulario('version', cuenta.version) }}">{% endif %}
+      {% if not nueva %}
+        <input type="hidden" name="version" value="{{ valor_formulario('version', cuenta.version) if request.endpoint == 'cuentas.editar_cuenta' else cuenta.version }}">
+      {% endif %}
       {{ campo_de_formulario('nombre_usuario','Nombre de usuario',cuenta.nombre_usuario,requerido=true,maximo=50) }}
       {% if nueva %}
         <p class="suave">{{ 'Escribe un nombre de usuario para esta persona.' if cuenta.requiere_nombre else 'Puedes editar el nombre sugerido por correo institucional o CUI.' }}</p>
@@ -48,7 +51,7 @@
         <summary>Restablecer acceso</summary>
         <form method="post" class="formulario" action="{{ url_for('cuentas.restablecer_clave', documento=documento) }}">
           {{ campo_oculto_csrf() }}
-          <input type="hidden" name="version" value="{{ cuenta.version }}">
+          <input type="hidden" name="version" value="{{ valor_formulario('version', cuenta.version) if request.endpoint == 'cuentas.restablecer_clave' else cuenta.version }}">
           {{ campo_de_formulario('motivo', 'Motivo del restablecimiento', requerido=true, maximo=255) }}
           <p>Se cerrarán las sesiones de esta cuenta y se generará un código de activación.</p>
           <button class="secundario">Generar código de activación</button>
