@@ -74,47 +74,69 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
 
     # Solicitudes del usuario (AMP-01)
 
-    def registrar_solicitud_ampliacion(self, prestamo: int, detalle: int, solicitante: str,
-                                       solicitud: SolicitudAmpliacion, fecha_anterior: datetime) -> int:
+    def es_participante(self, prestamo: int, documento: str) -> bool:
+        return RepositorioPrestamoSQL(self.conexion, self._cursor).es_participante(prestamo, documento)
+
+    def registrar_solicitud_ampliacion(self, solicitud: SolicitudAmpliacion) -> int:
         return self.ejecutar_escritura_sql(
-            '''INSERT INTO solicitud_ampliacion(id_prestamo,id_detalle,dni_solicitante,cantidad,
+            '''INSERT INTO solicitud_ampliacion(id_detalle,dni_solicitante,cantidad,
             unidad,motivo,fecha_solicitud,fecha_limite_anterior)
-            VALUES(%s,%s,%s,%s,%s,%s,UTC_TIMESTAMP(),%s)''',
-            (prestamo, detalle, solicitante, solicitud.cantidad, solicitud.unidad,
-             solicitud.motivo, fecha_anterior),
+            VALUES(%s,%s,%s,%s,%s,%s,%s)''',
+            (solicitud.id_detalle, solicitud.dni_solicitante,
+             solicitud.cantidad, solicitud.unidad, solicitud.motivo,
+             solicitud.fecha_solicitud, solicitud.fecha_limite_anterior),
         )
 
     def consultar_solicitud_ampliacion(self, identificador, bloquear=False):
         return self.consultar_sql(
-            'SELECT * FROM solicitud_ampliacion WHERE id_solicitud=%s'
+            'SELECT s.*,d.id_prestamo FROM solicitud_ampliacion s '
+            'JOIN detalle_prestamo d ON d.id_detalle=s.id_detalle WHERE s.id_solicitud=%s'
             + (' FOR UPDATE' if bloquear else ''),
             (identificador,),
             una=True,
         )
 
-    def consultar_solicitudes_ampliacion(self, estado=None, prestamo=None):
+    def consultar_solicitud_pendiente_del_detalle(self, detalle: int) -> dict | None:
+        return self.consultar_sql(
+            'SELECT s.*,d.id_prestamo FROM solicitud_ampliacion s '
+            'JOIN detalle_prestamo d ON d.id_detalle=s.id_detalle '
+            'WHERE s.id_detalle=%s AND s.pendiente=1 FOR UPDATE',
+            (detalle,), una=True,
+        )
+
+    def consultar_solicitudes_ampliacion(self, estado=None, prestamo=None, *, dni_operador=None):
         condiciones, parametros = [], []
+        participacion = 'FALSE'
+        if dni_operador is not None:
+            participacion = '''(prestamo.dni_persona=%s OR EXISTS (
+                SELECT 1 FROM participante_prestamo pp
+                WHERE pp.id_prestamo=prestamo.id_prestamo AND pp.dni_persona=%s
+            ))'''
+            parametros.extend((dni_operador, dni_operador))
         if estado:
             condiciones.append('s.estado=%s')
             parametros.append(estado)
         if prestamo:
-            condiciones.append('s.id_prestamo=%s')
+            condiciones.append('d.id_prestamo=%s')
             parametros.append(prestamo)
-        sql = '''SELECT s.*,b.codigo_inventario,r.nombre AS recurso,d.fecha_limite_devolucion,
+        sql = f'''SELECT s.*,d.id_prestamo,b.codigo_inventario,r.nombre AS recurso,d.fecha_limite_devolucion,
             d.fecha_devolucion,d.fecha_regularizacion,
+            {participacion} AS operador_participa,
             CONCAT(p.nombres,' ',p.apellidos) AS solicitante,
             CONCAT(pr.nombres,' ',pr.apellidos) AS responsable_resolucion
             FROM solicitud_ampliacion s
             JOIN detalle_prestamo d ON d.id_detalle=s.id_detalle
+            JOIN prestamo prestamo ON prestamo.id_prestamo=d.id_prestamo
             JOIN bien_material b ON b.id_bien=d.id_bien
             JOIN recurso r ON r.id_recurso=b.id_recurso
             JOIN persona p ON p.dni=s.dni_solicitante
             LEFT JOIN persona pr ON pr.dni=s.dni_resolucion'''
         if condiciones:
             sql += ' WHERE ' + ' AND '.join(condiciones)
-        return self.consultar_sql(
-            sql + " ORDER BY s.estado<>'PENDIENTE', s.fecha_solicitud DESC LIMIT 200", parametros
-        )
+        sql += " ORDER BY s.estado<>'PENDIENTE', s.fecha_solicitud DESC, s.id_solicitud DESC"
+        if prestamo is None:
+            sql += ' LIMIT 200'
+        return self.consultar_sql(sql, parametros)
 
     def contar_solicitudes_ampliacion_pendientes(self) -> int:
         fila = self.consultar_sql(
@@ -141,7 +163,7 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
             OR d.fecha_regularizacion IS NOT NULL OR b.estado='PERDIDO')'''
         parametros = ()
         if prestamo is not None:
-            sql += ' AND s.id_prestamo=%s'
+            sql += ' AND d.id_prestamo=%s'
             parametros = (prestamo,)
         filas = self.consultar_sql(sql + ' ORDER BY s.id_solicitud LIMIT 200', parametros)
         return [fila['id_detalle'] for fila in filas]
@@ -154,8 +176,7 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
         )
         if detalle is None:
             return False
-        fila = self.consultar_sql('''SELECT * FROM solicitud_ampliacion
-            WHERE id_detalle=%s AND pendiente=1 FOR UPDATE''', (identificador,), una=True)
+        fila = self.consultar_solicitud_pendiente_del_detalle(identificador)
         if fila is None:
             return False
         solicitud = SolicitudAmpliacion.desde_diccionario(fila)

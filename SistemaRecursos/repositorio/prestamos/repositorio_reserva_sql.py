@@ -13,6 +13,7 @@ from dominio.gestion_prestamos.reserva import (
     ReservaEnCola,
 )
 from repositorio.base_datos.base_sql import RepositorioSQL
+from repositorio.recursos.repositorio_bien_material_sql import RepositorioBienMaterialSQL
 from repositorio.personas_usuarios.repositorio_persona_sql import CONSULTA_PARA_PRESTAMO
 from repositorio.prestamos.repositorio_prestamo_sql import RepositorioPrestamoSQL
 
@@ -25,6 +26,9 @@ ORDEN_DE_PREPARACION = '''(re.fecha_requerida>{ahora}),
 
 
 class RepositorioReservaSQL(RepositorioSQL):
+    @property
+    def bienes(self):
+        return RepositorioBienMaterialSQL(self.conexion, self._cursor)
 
     def consultar_recursos_para_reserva(self, documento):
         persona = self.consultar_sql(CONSULTA_PARA_PRESTAMO + ' WHERE p.dni=%s', (documento,), una=True)
@@ -104,7 +108,7 @@ class RepositorioReservaSQL(RepositorioSQL):
             una=True,
         )
 
-    def consultar_lineas_de_reserva(self, identificador: int, bloquear: bool = False) -> list[LineaReserva]:
+    def consultar_detalles_de_reserva(self, identificador: int, bloquear: bool = False) -> list[LineaReserva]:
         return self.consultar_sql(
             '''SELECT d.*,r.nombre AS recurso,b.codigo_inventario,
             b.estado AS estado_bien,b.id_recurso AS recurso_bien FROM detalle_reserva d
@@ -114,11 +118,11 @@ class RepositorioReservaSQL(RepositorioSQL):
             (identificador,),
         )
 
-    def consultar_datos_para_validar_reserva(self, documento: str, recurso: int) -> DatosParaValidarReserva:
+    def consultar_datos_para_validar_reserva(self, documento: str, recurso: int, *, contexto_persona=None) -> DatosParaValidarReserva:
         fila = self.consultar_sql(
             'SELECT id_categoria FROM recurso WHERE id_recurso=%s FOR UPDATE', (recurso,), una=True
         )
-        persona = self.consultar_sql(
+        persona = contexto_persona.persona if contexto_persona is not None else self.consultar_sql(
             CONSULTA_PARA_PRESTAMO + ' WHERE p.dni=%s FOR UPDATE', (documento,), una=True
         )
         politica = self.consultar_sql(
@@ -127,26 +131,28 @@ class RepositorioReservaSQL(RepositorioSQL):
             (persona['tipo'] if persona else None, fila['id_categoria'] if fila else None),
             una=True,
         )
-        vencido = self.consultar_sql(
-            '''SELECT d.id_detalle FROM detalle_prestamo d
-            JOIN prestamo p ON p.id_prestamo=d.id_prestamo WHERE d.fecha_devolucion IS NULL AND d.fecha_regularizacion IS NULL
-            AND d.fecha_limite_devolucion<UTC_TIMESTAMP() AND (p.dni_persona=%s OR EXISTS(
-                SELECT 1 FROM participante_prestamo pp WHERE pp.id_prestamo=p.id_prestamo
-                AND pp.dni_persona=%s)) LIMIT 1''',
-            (documento, documento),
-        )
+        if contexto_persona is None:
+            vencido = self.consultar_sql(
+                '''SELECT d.id_detalle FROM detalle_prestamo d
+                JOIN prestamo p ON p.id_prestamo=d.id_prestamo WHERE d.fecha_devolucion IS NULL AND d.fecha_regularizacion IS NULL
+                AND d.fecha_limite_devolucion<UTC_TIMESTAMP() AND (p.dni_persona=%s OR EXISTS(
+                    SELECT 1 FROM participante_prestamo pp WHERE pp.id_prestamo=p.id_prestamo
+                    AND pp.dni_persona=%s)) LIMIT 1''',
+                (documento, documento),
+            )
         duplicada = self.consultar_sql(
             f'''SELECT re.id_reserva FROM reserva re JOIN detalle_reserva d ON d.id_reserva=re.id_reserva
             WHERE re.dni_persona=%s AND d.id_recurso=%s AND re.estado IN ({MARCAS_PENDIENTES})
             AND (re.fecha_limite_vencimiento IS NULL OR re.fecha_limite_vencimiento>%s) LIMIT 1''',
             (documento, recurso, *ESTADOS_PENDIENTES, self.consultar_fecha_actual()),
         )
-        sancion = self.prestamos.sanciones.existen_sanciones_activas([documento])
+        bloqueado = (contexto_persona.bloqueado if contexto_persona is not None else
+                     bool(vencido) or self.prestamos.sanciones.existen_sanciones_activas([documento]))
         return DatosParaValidarReserva(
             persona=persona,
             existe_recurso=fila is not None,
             permite_salida=bool(politica['permite_salida']) if politica else None,
-            bloqueado=bool(vencido) or sancion,
+            bloqueado=bloqueado,
             duplicada=bool(duplicada),
         )
 
@@ -216,16 +222,8 @@ class RepositorioReservaSQL(RepositorioSQL):
         return fila['id_bien'] if fila else None
 
     def cambiar_estado_bien_reservado(self, bien, estado, esperado, actor, reserva):
-        from dominio.compartido.validacion import Conflicto
-
-        self.ejecutar_escritura_sql(
-            'UPDATE bien_material SET estado=%s WHERE id_bien=%s AND estado=%s',
-            (estado, bien, esperado),
-        )
-        if self._cursor.rowcount != 1:
-            raise Conflicto('El bien cambió de estado. Recarga la reserva.')
-        self.registrar_historial_estado(
-            'BIEN_MATERIAL', bien, esperado, estado, actor, f'Reserva #{reserva}.'
+        self.bienes.cambiar_estado_bien_material(
+            bien, esperado, estado, f'Reserva #{reserva}.', actor,
         )
 
     def consultar_reservas_vencidas(self) -> list[int]:

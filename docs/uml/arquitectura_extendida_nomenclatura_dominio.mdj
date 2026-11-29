@@ -15455,26 +15455,6 @@
                         },
                         {
                           "_type": "UMLOperationView",
-                          "_id": "AAAAAAGiFk7wS+hLxmw=",
-                          "_parent": {
-                            "$ref": "SR_EXT_0001470"
-                          },
-                          "model": {
-                            "$ref": "V11_ab743afb9c5f4255877637cfa9858fc2"
-                          },
-                          "lineColor": "#53657b",
-                          "fontColor": "#16243a",
-                          "font": "Arial;13;0",
-                          "parentStyle": true,
-                          "left": 1341,
-                          "top": 869.0,
-                          "width": 351,
-                          "height": 13.0,
-                          "text": "consultar_condiciones_prestamo()",
-                          "horizontalAlignment": 0
-                        },
-                        {
-                          "_type": "UMLOperationView",
                           "_id": "V23_af55dca1d04b50d58dab435f5297c9e5",
                           "_parent": {
                             "$ref": "SR_EXT_0001470"
@@ -16077,26 +16057,6 @@
                           "width": 295,
                           "height": 13.0,
                           "text": "consultar_prestamo_operativo_con_bloqueo()",
-                          "horizontalAlignment": 0
-                        },
-                        {
-                          "_type": "UMLOperationView",
-                          "_id": "V4_8b5147af4ebc4360977240f92a5099b2",
-                          "_parent": {
-                            "$ref": "SR_EXT_0001489"
-                          },
-                          "model": {
-                            "$ref": "V4_64588d1e98ce49858f376eaf3f8b3647"
-                          },
-                          "lineColor": "#53657b",
-                          "fontColor": "#16243a",
-                          "font": "Arial;13;0",
-                          "parentStyle": true,
-                          "left": 1837,
-                          "top": 3850.0,
-                          "width": 295,
-                          "height": 13.0,
-                          "text": "consultar_condiciones_prestamo()",
                           "horizontalAlignment": 0
                         },
                         {
@@ -16778,26 +16738,6 @@
                           "width": 295,
                           "height": 13.0,
                           "text": "consultar_prestamo_operativo_con_bloqueo()",
-                          "horizontalAlignment": 0
-                        },
-                        {
-                          "_type": "UMLOperationView",
-                          "_id": "V4_ae2ce7b1667343dc991331ae304a7aec",
-                          "_parent": {
-                            "$ref": "SR_EXT_0001521"
-                          },
-                          "model": {
-                            "$ref": "V4_e7c2fab00c16494c9076d9ecdbf299fb"
-                          },
-                          "lineColor": "#53657b",
-                          "fontColor": "#16243a",
-                          "font": "Arial;13;0",
-                          "parentStyle": true,
-                          "left": 1157,
-                          "top": 2529.0,
-                          "width": 295,
-                          "height": 13.0,
-                          "text": "consultar_condiciones_prestamo()",
                           "horizontalAlignment": 0
                         },
                         {
@@ -18501,7 +18441,7 @@
                           "top": 3932.0,
                           "width": 274,
                           "height": 13.0,
-                          "text": "consultar_lineas_de_reserva()",
+                          "text": "consultar_detalles_de_reserva()",
                           "horizontalAlignment": 0
                         },
                         {
@@ -19082,7 +19022,7 @@
                           "top": 2545.0,
                           "width": 274,
                           "height": 13.0,
-                          "text": "consultar_lineas_de_reserva()",
+                          "text": "consultar_detalles_de_reserva()",
                           "horizontalAlignment": 0
                         },
                         {
@@ -20125,26 +20065,6 @@
                           "width": 351,
                           "height": 13.0,
                           "text": "consultar_solicitudes_ampliacion()",
-                          "horizontalAlignment": 0
-                        },
-                        {
-                          "_type": "UMLOperationView",
-                          "_id": "SV_9405411eb8e74acaaf001f583fab526f",
-                          "_parent": {
-                            "$ref": "SR_EXT_0001673"
-                          },
-                          "model": {
-                            "$ref": "PRE_46a04bd76f634f1db5f8e697546426d9"
-                          },
-                          "lineColor": "#53657b",
-                          "fontColor": "#16243a",
-                          "font": "Arial;13;0",
-                          "parentStyle": true,
-                          "left": 1829,
-                          "top": 849.0,
-                          "width": 351,
-                          "height": 13.0,
-                          "text": "consultar_solicitudes_de_ampliacion_del_prestamo()",
                           "horizontalAlignment": 0
                         },
                         {
@@ -69558,40 +69478,6 @@
                         },
                         {
                           "_type": "UMLOperation",
-                          "_id": "V4_e7c2fab00c16494c9076d9ecdbf299fb",
-                          "_parent": {
-                            "$ref": "P6_Interface_c68c414acf7e4f29b89e1215cb9c5a89"
-                          },
-                          "name": "consultar_condiciones_prestamo",
-                          "visibility": "public",
-                          "isStatic": false,
-                          "isAbstract": false,
-                          "parameters": [
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_c38109085545bb0ba117d2591c",
-                              "_parent": {
-                                "$ref": "V4_e7c2fab00c16494c9076d9ecdbf299fb"
-                              },
-                              "name": "documento",
-                              "type": "str",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_755863d3e82e34f0323a5ec5bf",
-                              "_parent": {
-                                "$ref": "V4_e7c2fab00c16494c9076d9ecdbf299fb"
-                              },
-                              "name": "",
-                              "direction": "return",
-                              "type": "dict"
-                            }
-                          ],
-                          "documentation": "consultar_condiciones_prestamo(self, documento: str) -> dict\nNombre de referencia en Python/UML anterior: consultar_condiciones_prestamo. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): dominio/gestion_prestamos/contratos_prestamos.py:29 :: IRepositorioPrestamo.consultar_condiciones_prestamo()."
-                        },
-                        {
-                          "_type": "UMLOperation",
                           "_id": "V4_ba13e986aa024e19ba33ac40f34a1f03",
                           "_parent": {
                             "$ref": "P6_Interface_c68c414acf7e4f29b89e1215cb9c5a89"
@@ -69951,28 +69837,8 @@
                               "_parent": {
                                 "$ref": "SR_EXT_0000343"
                               },
-                              "name": "solicitud",
-                              "type": "SolicitudPrestamo",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_54ebdb3cda23b0b8e22099bbf8",
-                              "_parent": {
-                                "$ref": "SR_EXT_0000343"
-                              },
-                              "name": "plan",
-                              "type": "list[DetalleEntregaPlanificado]",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_64f1de6ca08907489032c5137d",
-                              "_parent": {
-                                "$ref": "SR_EXT_0000343"
-                              },
-                              "name": "fecha",
-                              "type": "datetime",
+                              "name": "prestamo",
+                              "type": "Prestamo",
                               "direction": "in"
                             },
                             {
@@ -69986,7 +69852,7 @@
                               "type": "int"
                             }
                           ],
-                          "documentation": "guardar_entrega_prestamo(self, solicitud: SolicitudPrestamo, plan: list[DetalleEntregaPlanificado], fecha: datetime) -> int\nNombre de referencia en Python/UML anterior: guardar_entrega_prestamo. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): dominio/gestion_prestamos/contratos_prestamos.py:44 :: IRepositorioPrestamo.guardar_entrega_prestamo()."
+                          "documentation": "guardar_entrega_prestamo(self, prestamo: Prestamo) -> int"
                         },
                         {
                           "_type": "UMLOperation",
@@ -70525,7 +70391,7 @@
                           "_parent": {
                             "$ref": "ACT_72c5745910ff4acb98fe6c2d8cebd407"
                           },
-                          "name": "consultar_lineas_de_reserva",
+                          "name": "consultar_detalles_de_reserva",
                           "visibility": "public",
                           "isStatic": false,
                           "isAbstract": false,
@@ -70562,7 +70428,7 @@
                               "type": "list[LineaReserva]"
                             }
                           ],
-                          "documentation": "consultar_lineas_de_reserva(self, identificador: int, bloquear: bool=False) -> list[LineaReserva]\nNombre de referencia en Python/UML anterior: consultar_lineas_de_reserva. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): dominio/gestion_prestamos/contratos_prestamos.py:68 :: IRepositorioReserva.consultar_lineas_de_reserva()."
+                          "documentation": "consultar_detalles_de_reserva(self, identificador: int, bloquear: bool=False) -> list[LineaReserva]\nNombre de referencia en Python/UML anterior: consultar_detalles_de_reserva. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): dominio/gestion_prestamos/contratos_prestamos.py:68 :: IRepositorioReserva.consultar_detalles_de_reserva()."
                         },
                         {
                           "_type": "UMLOperation",
@@ -71246,48 +71112,8 @@
                               "_parent": {
                                 "$ref": "V23_c3b9eec097195166aa3229032df9b0b3"
                               },
-                              "name": "prestamo",
-                              "type": "int",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_6086fa5281073868f1d70fcab0",
-                              "_parent": {
-                                "$ref": "V23_c3b9eec097195166aa3229032df9b0b3"
-                              },
-                              "name": "detalle",
-                              "type": "int",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_ce6714a32f13e3aeacfe02b9ad",
-                              "_parent": {
-                                "$ref": "V23_c3b9eec097195166aa3229032df9b0b3"
-                              },
-                              "name": "solicitante",
-                              "type": "str",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_03f23b84129b8fd41270d8c435",
-                              "_parent": {
-                                "$ref": "V23_c3b9eec097195166aa3229032df9b0b3"
-                              },
                               "name": "solicitud",
                               "type": "SolicitudAmpliacion",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_3cd19ce638ccf9db7467656c4f",
-                              "_parent": {
-                                "$ref": "V23_c3b9eec097195166aa3229032df9b0b3"
-                              },
-                              "name": "fecha_anterior",
-                              "type": "datetime",
                               "direction": "in"
                             },
                             {
@@ -71301,7 +71127,7 @@
                               "type": "int"
                             }
                           ],
-                          "documentation": "registrar_solicitud_ampliacion(self, prestamo: int, detalle: int, solicitante: str, solicitud: SolicitudAmpliacion, fecha_anterior: datetime) -> int\nNombre de referencia en Python/UML anterior: registrar_solicitud_ampliacion. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): dominio/gestion_prestamos/contratos_prestamos.py:95 :: IRepositorioAmpliacionPrestamo.registrar_solicitud_ampliacion()."
+                          "documentation": "registrar_solicitud_ampliacion(self, solicitud: SolicitudAmpliacion) -> int"
                         },
                         {
                           "_type": "UMLOperation",
@@ -79131,30 +78957,6 @@
                         },
                         {
                           "_type": "UMLOperation",
-                          "_id": "PRE_46a04bd76f634f1db5f8e697546426d9",
-                          "_parent": {
-                            "$ref": "AMP_09607207f9884a6a96dc4a2eaddb274c"
-                          },
-                          "name": "consultar_solicitudes_de_ampliacion_del_prestamo",
-                          "visibility": "public",
-                          "isStatic": false,
-                          "isAbstract": false,
-                          "parameters": [
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_62fda8f6fa772a1f61b3ded7f8",
-                              "_parent": {
-                                "$ref": "PRE_46a04bd76f634f1db5f8e697546426d9"
-                              },
-                              "name": "prestamo_id",
-                              "type": "",
-                              "direction": "in"
-                            }
-                          ],
-                          "documentation": "consultar_solicitudes_de_ampliacion_del_prestamo(self, prestamo_id)\nNombre de referencia en Python/UML anterior: consultar_solicitudes_de_ampliacion_del_prestamo. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): servicios/prestamos/servicio_ampliacion_prestamo.py:159 :: ServicioAplicacionAmpliacionPrestamo.consultar_solicitudes_de_ampliacion_del_prestamo()."
-                        },
-                        {
-                          "_type": "UMLOperation",
                           "_id": "V23_c15598dd36995b5e9e3619cc9910cd33",
                           "_parent": {
                             "$ref": "AMP_09607207f9884a6a96dc4a2eaddb274c"
@@ -79618,30 +79420,6 @@
                             }
                           ],
                           "documentation": "consultar_prestamo(self, identificador, documento, gestionar=False)\nNombre de referencia en Python/UML anterior: consultar_prestamo. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): servicios/prestamos/servicio_prestamo.py:108 :: ServicioAplicacionPrestamo.consultar_prestamo()."
-                        },
-                        {
-                          "_type": "UMLOperation",
-                          "_id": "V11_ab743afb9c5f4255877637cfa9858fc2",
-                          "_parent": {
-                            "$ref": "P7_75848fc4d7fe44bba74579d5c85ec69c"
-                          },
-                          "name": "consultar_condiciones_prestamo",
-                          "visibility": "public",
-                          "isStatic": false,
-                          "isAbstract": false,
-                          "parameters": [
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_9de50e78ae47a381b9d9aacf60",
-                              "_parent": {
-                                "$ref": "V11_ab743afb9c5f4255877637cfa9858fc2"
-                              },
-                              "name": "documento",
-                              "type": "",
-                              "direction": "in"
-                            }
-                          ],
-                          "documentation": "consultar_condiciones_prestamo(self, documento)\nNombre de referencia en Python/UML anterior: consultar_condiciones_prestamo. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): servicios/prestamos/servicio_prestamo.py:89 :: ServicioAplicacionPrestamo.consultar_condiciones_prestamo()."
                         },
                         {
                           "_type": "UMLOperation",
@@ -84797,48 +84575,8 @@
                               "_parent": {
                                 "$ref": "V23_060903b0320a5132a9eb430e71959b06"
                               },
-                              "name": "prestamo",
-                              "type": "int",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_f91abecf0d3ef3e8c9af1788dc",
-                              "_parent": {
-                                "$ref": "V23_060903b0320a5132a9eb430e71959b06"
-                              },
-                              "name": "detalle",
-                              "type": "int",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_81dab8e367656d40e87331532c",
-                              "_parent": {
-                                "$ref": "V23_060903b0320a5132a9eb430e71959b06"
-                              },
-                              "name": "solicitante",
-                              "type": "str",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_5ba609ad74e6e522fba98dda55",
-                              "_parent": {
-                                "$ref": "V23_060903b0320a5132a9eb430e71959b06"
-                              },
                               "name": "solicitud",
                               "type": "SolicitudAmpliacion",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_efce5568c4dfa53bd60b9fe72f",
-                              "_parent": {
-                                "$ref": "V23_060903b0320a5132a9eb430e71959b06"
-                              },
-                              "name": "fecha_anterior",
-                              "type": "datetime",
                               "direction": "in"
                             },
                             {
@@ -84852,7 +84590,7 @@
                               "type": "int"
                             }
                           ],
-                          "documentation": "registrar_solicitud_ampliacion(self, prestamo: int, detalle: int, solicitante: str, solicitud: SolicitudAmpliacion, fecha_anterior: datetime) -> int\nNombre de referencia en Python/UML anterior: registrar_solicitud_ampliacion. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): repositorio/prestamos/repositorio_ampliacion_prestamo_sql.py:77 :: RepositorioAmpliacionPrestamoSQL.registrar_solicitud_ampliacion()."
+                          "documentation": "registrar_solicitud_ampliacion(self, solicitud: SolicitudAmpliacion) -> int"
                         },
                         {
                           "_type": "UMLOperation",
@@ -85158,30 +84896,6 @@
                             }
                           ],
                           "documentation": "consultar_prestamo_operativo_con_bloqueo(self, identificador)\nNombre de referencia en Python/UML anterior: consultar_prestamo_operativo_con_bloqueo. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): repositorio/prestamos/repositorio_prestamo_sql.py:143 :: RepositorioPrestamoSQL.consultar_prestamo_operativo_con_bloqueo()."
-                        },
-                        {
-                          "_type": "UMLOperation",
-                          "_id": "V4_64588d1e98ce49858f376eaf3f8b3647",
-                          "_parent": {
-                            "$ref": "P7_813a83509bac4d0787dc597a847329dd"
-                          },
-                          "name": "consultar_condiciones_prestamo",
-                          "visibility": "public",
-                          "isStatic": false,
-                          "isAbstract": false,
-                          "parameters": [
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_051cc27e7acb14c3dd98b92a17",
-                              "_parent": {
-                                "$ref": "V4_64588d1e98ce49858f376eaf3f8b3647"
-                              },
-                              "name": "documento",
-                              "type": "",
-                              "direction": "in"
-                            }
-                          ],
-                          "documentation": "consultar_condiciones_prestamo(self, documento)\nNombre de referencia en Python/UML anterior: consultar_condiciones_prestamo. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): repositorio/prestamos/repositorio_prestamo_sql.py:51 :: RepositorioPrestamoSQL.consultar_condiciones_prestamo()."
                         },
                         {
                           "_type": "UMLOperation",
@@ -85529,28 +85243,8 @@
                               "_parent": {
                                 "$ref": "SR_EXT_0000470"
                               },
-                              "name": "solicitud",
-                              "type": "SolicitudPrestamo",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_b406646d8027f846d2d30f2983",
-                              "_parent": {
-                                "$ref": "SR_EXT_0000470"
-                              },
-                              "name": "plan",
-                              "type": "list[DetalleEntregaPlanificado]",
-                              "direction": "in"
-                            },
-                            {
-                              "_type": "UMLParameter",
-                              "_id": "SR29_eb2a875e221465edbb1ff8f1b7",
-                              "_parent": {
-                                "$ref": "SR_EXT_0000470"
-                              },
-                              "name": "fecha",
-                              "type": "datetime",
+                              "name": "prestamo",
+                              "type": "Prestamo",
                               "direction": "in"
                             },
                             {
@@ -85564,7 +85258,7 @@
                               "type": "int"
                             }
                           ],
-                          "documentation": "guardar_entrega_prestamo(self, solicitud: SolicitudPrestamo, plan: list[DetalleEntregaPlanificado], fecha: datetime) -> int\nNombre de referencia en Python/UML anterior: guardar_entrega_prestamo. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): repositorio/prestamos/repositorio_prestamo_sql.py:357 :: RepositorioPrestamoSQL.guardar_entrega_prestamo()."
+                          "documentation": "guardar_entrega_prestamo(self, prestamo: Prestamo) -> int"
                         },
                         {
                           "_type": "UMLOperation",
@@ -86059,7 +85753,7 @@
                           "_parent": {
                             "$ref": "ACT_079f5583043745cda33b26a77d31b39d"
                           },
-                          "name": "consultar_lineas_de_reserva",
+                          "name": "consultar_detalles_de_reserva",
                           "visibility": "public",
                           "isStatic": false,
                           "isAbstract": false,
@@ -86096,7 +85790,7 @@
                               "type": "list[LineaReserva]"
                             }
                           ],
-                          "documentation": "consultar_lineas_de_reserva(self, identificador: int, bloquear: bool=False) -> list[LineaReserva]\nNombre de referencia en Python/UML anterior: consultar_lineas_de_reserva. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): repositorio/prestamos/repositorio_reserva_sql.py:107 :: RepositorioReservaSQL.consultar_lineas_de_reserva()."
+                          "documentation": "consultar_detalles_de_reserva(self, identificador: int, bloquear: bool=False) -> list[LineaReserva]\nNombre de referencia en Python/UML anterior: consultar_detalles_de_reserva. Equivalencia grafica camelCase; no cambia Python.\nSeguimiento en Python (ZIP fd3f50f): repositorio/prestamos/repositorio_reserva_sql.py:107 :: RepositorioReservaSQL.consultar_detalles_de_reserva()."
                         },
                         {
                           "_type": "UMLOperation",

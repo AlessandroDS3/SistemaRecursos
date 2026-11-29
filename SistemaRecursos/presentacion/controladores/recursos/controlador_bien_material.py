@@ -4,6 +4,9 @@ from presentacion.seguridad import requiere_permiso
 from presentacion.formularios import recuperar_formulario_tras_error
 
 
+VISTA_BIEN_MATERIAL = 'recursos/vista_bien_material.html'
+RUTA_BIEN_MATERIAL = 'bienes.consultar_bien_material'
+
 class ControladorBienMaterial:
     def __init__(self, servicio, recursos):
         self.servicio, self.recursos = servicio, recursos
@@ -46,7 +49,7 @@ class ControladorBienMaterial:
     @requiere_permiso('RECURSOS_GESTIONAR', 'PRESTAMOS_GESTIONAR')
     def consultar_bienes_materiales(self):
         return render_template(
-            'recursos/vista_bien_material.html',
+            VISTA_BIEN_MATERIAL,
             modo='lista',
             bienes=self.servicio.consultar_bienes_materiales(request.args),
             estados=ESTADOS_BIEN,
@@ -55,7 +58,7 @@ class ControladorBienMaterial:
     @requiere_permiso('RECURSOS_GESTIONAR', 'PRESTAMOS_GESTIONAR')
     def consultar_bien_material(self, identificador):
         return render_template(
-            'recursos/vista_bien_material.html',
+            VISTA_BIEN_MATERIAL,
             modo='detalle',
             **self.servicio.consultar_detalle_bien_material(identificador),
             continuar_registro=session.pop('bien_recien_registrado', None) == identificador,
@@ -72,7 +75,7 @@ class ControladorBienMaterial:
             flash('Bien registrado.')
             session['bien_recien_registrado'] = id_bien_guardado
             return redirect(
-                url_for('bienes.consultar_bien_material', identificador=id_bien_guardado)
+                url_for(RUTA_BIEN_MATERIAL, identificador=id_bien_guardado)
             )
         return self._mostrar_formulario_bien_material()
 
@@ -88,7 +91,7 @@ class ControladorBienMaterial:
             )
             flash('Bien actualizado.')
             return redirect(
-                url_for('bienes.consultar_bien_material', identificador=id_bien_guardado)
+                url_for(RUTA_BIEN_MATERIAL, identificador=id_bien_guardado)
             )
         return self._mostrar_formulario_bien_material(identificador)
 
@@ -102,7 +105,7 @@ class ControladorBienMaterial:
             else:
                 bien['id_recurso'] = request.form.get('id_recurso')
         return render_template(
-            'recursos/vista_bien_material.html',
+            VISTA_BIEN_MATERIAL,
             modo='formulario',
             bien=bien,
             recursos=self.recursos.consultar_recursos({}) if identificador is None else [],
@@ -115,7 +118,7 @@ class ControladorBienMaterial:
             identificador, request.form.to_dict(), g.usuario.id_usuario
         )
         flash('Estado actualizado.')
-        return redirect(url_for('bienes.consultar_bien_material', identificador=identificador))
+        return redirect(url_for(RUTA_BIEN_MATERIAL, identificador=identificador))
 
     @requiere_permiso('RECURSOS_GESTIONAR')
     def eliminar_bien_material(self, identificador):

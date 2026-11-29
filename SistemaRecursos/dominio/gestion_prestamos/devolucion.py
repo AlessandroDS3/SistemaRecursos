@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from dominio.compartido.validacion import Conflicto, validar_entero, validar_texto
 from dominio.gestion_recursos.bien_material import CondicionBien, EstadoBien
 
+EVENTO_DEVOLUCION = 'DEVOLUCION'
+
 EVALUACIONES_DANIO = {
     'NO_ATRIBUIBLE': 'Daño no atribuible al usuario',
     'SIN_DETERMINAR': 'Responsabilidad por determinar',

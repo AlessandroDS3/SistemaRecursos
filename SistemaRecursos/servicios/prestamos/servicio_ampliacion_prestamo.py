@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime
 from typing import Mapping
 
@@ -14,6 +15,7 @@ from dominio.gestion_prestamos.solicitud_ampliacion import (
     validar_solicitud_ampliacion_pendiente,
     validar_titular_del_prestamo_para_ampliacion,
 )
+from servicios.prestamos.servicio_prestamo import ServicioAplicacionPrestamo
 
 
 class ServicioAplicacionAmpliacionPrestamo:
@@ -27,27 +29,47 @@ class ServicioAplicacionAmpliacionPrestamo:
             cuenta = validar_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
-            contexto = operacion.consultar_datos_para_ampliar(prestamo_id, detalle_id)
+            contexto = self._consultar_ampliacion_directa(operacion, prestamo_id, detalle_id, cuenta['dni_persona'])
             prestamo, nueva = self._validar_y_calcular_nuevo_plazo(
                 operacion, contexto, datos.get('cantidad'), datos.get('unidad'), datos.get('fecha_actual'),
             )
             anterior = contexto.detalle.fecha_limite_devolucion
             operacion.guardar_ampliacion_detalle(contexto.detalle.aplicar_ampliacion(nueva), anterior)
-            operacion.rechazar_pendiente_del_detalle(detalle_id, cuenta['dni_persona'])
             self._registrar_historial_ampliacion(operacion, prestamo, detalle_id, anterior, nueva,
                                                  cuenta['dni_persona'], motivo=motivo)
         return nueva
 
     def previsualizar_ampliacion_prestamo(self, prestamo_id: int, detalle_id: int,
                                      datos: Mapping[str, str], actor: int) -> datetime:
+        prestamo_id, detalle_id = validar_entero(prestamo_id), validar_entero(detalle_id)
         validar_texto(datos.get('motivo'), 'Motivo', 120)
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = validar_permiso(
+                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR',
+            )
+            contexto = self._consultar_ampliacion_directa(operacion, prestamo_id, detalle_id, cuenta['dni_persona'])
             _, nueva = self._validar_y_calcular_nuevo_plazo(
-                operacion, operacion.consultar_datos_para_ampliar(validar_entero(prestamo_id), validar_entero(detalle_id)),
-                datos.get('cantidad'), datos.get('unidad'), datos.get('fecha_actual'),
+                operacion, contexto, datos.get('cantidad'), datos.get('unidad'), datos.get('fecha_actual'),
             )
         return nueva
+
+    @staticmethod
+    def _consultar_contexto_para_operador(operacion, prestamo_id, detalle_id, documento):
+        contexto = operacion.consultar_datos_para_ampliar(prestamo_id, detalle_id)
+        if contexto.prestamo is None:
+            raise NoEncontrado('Préstamo inexistente.')
+        if contexto.detalle is None:
+            raise NoEncontrado('El detalle no pertenece a este préstamo.')
+        ServicioAplicacionPrestamo.validar_operador_no_participante_en_prestamo(
+            operacion, {'id_prestamo': prestamo_id, 'dni_persona': contexto.prestamo.dni_persona}, documento,
+        )
+        return contexto
+
+    def _consultar_ampliacion_directa(self, operacion, prestamo_id, detalle_id, documento):
+        contexto = self._consultar_contexto_para_operador(operacion, prestamo_id, detalle_id, documento)
+        if operacion.consultar_solicitud_pendiente_del_detalle(detalle_id) is not None:
+            raise Conflicto('Primero debe resolverse la solicitud de ampliación pendiente.')
+        return contexto
 
     # Solicitudes del usuario (AMP-01)
 
@@ -71,9 +93,11 @@ class ServicioAplicacionAmpliacionPrestamo:
                 contexto,
                 solicitud.cantidad, solicitud.unidad, fecha_anterior,
             )
-            identificador = operacion.registrar_solicitud_ampliacion(
-                prestamo_id, detalle_id, cuenta['dni_persona'], solicitud, fecha_anterior
-            )
+            solicitud = replace(solicitud, id_prestamo=prestamo_id, id_detalle=detalle_id,
+                                dni_solicitante=cuenta['dni_persona'],
+                                fecha_solicitud=operacion.consultar_fecha_actual(),
+                                fecha_limite_anterior=fecha_anterior)
+            identificador = operacion.registrar_solicitud_ampliacion(solicitud)
             operacion.registrar_historial_estado(
                 'PRESTAMO', prestamo_id, prestamo.estado, prestamo.estado,
                 cuenta['dni_persona'],
@@ -90,12 +114,8 @@ class ServicioAplicacionAmpliacionPrestamo:
             cuenta = validar_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
-            solicitud = validar_solicitud_ampliacion_pendiente(
-                operacion.consultar_solicitud_ampliacion(identificador)
-            )
-            contexto = operacion.consultar_datos_para_ampliar(solicitud.id_prestamo, solicitud.id_detalle)
-            solicitud = validar_solicitud_ampliacion_pendiente(
-                operacion.consultar_solicitud_ampliacion(identificador, bloquear=True)
+            solicitud, contexto = self._consultar_solicitud_para_resolver(
+                operacion, identificador, cuenta['dni_persona'],
             )
             if not operacion.rechazar_pendiente_del_detalle(solicitud.id_detalle):
                 prestamo, nueva = self._validar_y_calcular_nuevo_plazo(
@@ -140,8 +160,8 @@ class ServicioAplicacionAmpliacionPrestamo:
             cuenta = validar_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
-            solicitud = validar_solicitud_ampliacion_pendiente(
-                operacion.consultar_solicitud_ampliacion(identificador, bloquear=True)
+            solicitud, _ = self._consultar_solicitud_para_resolver(
+                operacion, identificador, cuenta['dni_persona'],
             )
             operacion.resolver_solicitud_ampliacion(
                 solicitud.rechazar(operacion.consultar_fecha_actual(), observacion, cuenta['dni_persona'])
@@ -152,15 +172,25 @@ class ServicioAplicacionAmpliacionPrestamo:
                 datos=dict(id_solicitud=identificador, id_detalle=solicitud.id_detalle),
             )
 
-    def consultar_solicitudes_ampliacion(self, estado='PENDIENTE', *, prestamo=None):
-        return self.repositorio.consultar_solicitudes_ampliacion(estado=estado or None, prestamo=prestamo)
+    def _consultar_solicitud_para_resolver(self, operacion, identificador, documento):
+        solicitud = validar_solicitud_ampliacion_pendiente(operacion.consultar_solicitud_ampliacion(identificador))
+        contexto = self._consultar_contexto_para_operador(
+            operacion, solicitud.id_prestamo, solicitud.id_detalle, documento,
+        )
+        solicitud = validar_solicitud_ampliacion_pendiente(
+            operacion.consultar_solicitud_ampliacion(identificador, bloquear=True),
+        )
+        return solicitud, contexto
+
+    def consultar_solicitudes_ampliacion(self, estado='PENDIENTE', *, prestamo=None, dni_operador=None):
+        if prestamo is not None:
+            prestamo = validar_entero(prestamo)
+        return self.repositorio.consultar_solicitudes_ampliacion(
+            estado=estado or None, prestamo=prestamo, dni_operador=dni_operador,
+        )
 
     def contar_solicitudes_ampliacion_pendientes(self) -> int:
         return self.repositorio.contar_solicitudes_ampliacion_pendientes()
-
-    def consultar_solicitudes_de_ampliacion_del_prestamo(self, prestamo_id):
-        prestamo_id = validar_entero(prestamo_id)
-        return self.consultar_solicitudes_ampliacion(estado=None, prestamo=prestamo_id)
 
     def rechazar_solicitudes_improcedentes(self, prestamo: int | None = None) -> int:
         rechazadas = 0

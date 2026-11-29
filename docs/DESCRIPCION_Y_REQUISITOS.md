@@ -72,7 +72,7 @@ Persona que pertenece al personal administrativo. Puede reservar y recibir biene
 | Código | Requisito funcional |
 | --- | --- |
 | **RF01** | Permitir iniciar sesión con nombre de usuario y contraseña, cerrar sesión y cambiar la contraseña. Si la cuenta requiere un cambio de contraseña, solicitarlo antes de habilitar el resto de opciones. |
-| **RF02** | Permitir al administrador y al encargado registrar, consultar, modificar y desactivar personas. Consultar la ficha completa requiere el permiso de consulta de personas. |
+| **RF02** | Permitir al administrador y al encargado registrar, consultar, modificar y desactivar personas. Solo un administrador puede desactivar una ficha con cuenta administradora. Consultar la ficha completa requiere el permiso de consulta de personas. |
 | **RF03** | Clasificar a las personas como estudiantes, docentes o administrativos y registrar los datos correspondientes a cada tipo. |
 | **RF04** | Permitir al administrador crear, consultar y modificar cuentas asociadas a personas registradas, incluida la gestión de su estado. Cada persona puede tener como máximo una cuenta. |
 | **RF05** | Permitir al administrador asignar a cada cuenta uno de los roles fijos `USUARIO`, `ENCARGADO_PRESTAMOS` o `ADMINISTRADOR`. |
@@ -90,7 +90,7 @@ Persona que pertenece al personal administrativo. Puede reservar y recibir biene
 | **RF17** | Registrar devoluciones por bien con fecha, encargado que lo recibe, condición y observaciones. En devoluciones parciales, mantener pendientes los bienes restantes. |
 | **RF18** | Actualizar los estados del préstamo y de los bienes según la entrega, el vencimiento, la devolución o la regularización que corresponda. |
 | **RF19** | Permitir reservar un recurso para una fecha futura, consultar y cancelar reservas propias, y permitir al encargado preparar un bien, confirmar su entrega, rechazar o expirar una reserva. Liberar el bien preparado al cancelar, rechazar o vencer la reserva. |
-| **RF20** | Permitir al personal con permiso de gestión de préstamos calcular y aplicar una ampliación al plazo de un bien prestado, pendiente y aún sin vencer. Aplicar los límites de la política y registrar el cambio en el historial. |
+| **RF20** | Permitir que el titular solicite una ampliación y que un operador autorizado ajeno al préstamo resuelva la solicitud o conceda una ampliación directa. Si ya hay una solicitud pendiente para el bien, resolverla primero. Aplicar los límites de la política y registrar el cambio en el historial. |
 | **RF21** | Registrar incidencias asociadas al bien prestado por retraso, daño, pérdida, salida no autorizada o falta de custodia. |
 | **RF22** | Registrar, consultar y evaluar sanciones según su gravedad. Aplicar la leve por retraso y permitir su levantamiento con justificación después de recibir el bien. Marcar como cumplidas las sanciones leves y graves cuando venza el plazo y estén regularizadas. Permitir al administrador levantar una grave, incluso antes del vencimiento, o una muy grave, con justificación y regularización previa. Reservar la aplicación de la muy grave al administrador. En préstamos grupales, aplicar el efecto de las sanciones a todos los participantes. |
 | **RF23** | Administrar políticas por tipo de persona y categoría del recurso, con plazo en horas o días y permiso de salida. Configurar el horario, el máximo total de bienes pendientes por tipo de persona, los plazos de espera y retiro de reservas y los plazos de sanción. |

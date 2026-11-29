@@ -91,7 +91,12 @@ class RepositorioBienMaterialSQL(RepositorioSQL):
         raise RuntimeError('No se pudo generar un identificador único para el bien.')
 
     def cambiar_estado_bien_material(self, identificador, anterior, nuevo, motivo, actor, *, datos=None) -> None:
-        self.ejecutar_escritura_sql('UPDATE bien_material SET estado=%s WHERE id_bien=%s', (nuevo, identificador))
+        self.ejecutar_escritura_sql(
+            'UPDATE bien_material SET estado=%s WHERE id_bien=%s AND estado=%s',
+            (nuevo, identificador, anterior),
+        )
+        if self._cursor.rowcount != 1:
+            raise Conflicto('El estado del bien cambió. Recarga e intenta nuevamente.')
         self.registrar_historial_estado(
             'BIEN_MATERIAL', identificador, anterior, nuevo, actor, motivo, datos=datos,
         )

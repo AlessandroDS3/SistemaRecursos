@@ -18,6 +18,8 @@ def _preparar_bien_para_formulario_prestamo(bien):
     )
 
 
+VISTA_PRESTAMO = 'prestamos/vista_prestamo.html'
+
 class ControladorPrestamo:
     def __init__(self, servicio, bienes, recursos, politicas, ampliaciones=None):
         self.servicio, self.bienes, self.recursos, self.politicas = (
@@ -68,7 +70,7 @@ class ControladorPrestamo:
             request.args, None if gestionar else g.usuario.dni
         )
         return render_template(
-            'prestamos/vista_prestamo.html',
+            VISTA_PRESTAMO,
             modo='lista',
             prestamos=filas,
             gestionar=gestionar,
@@ -115,22 +117,20 @@ class ControladorPrestamo:
         return self._mostrar_formulario_prestamo()
 
     def _mostrar_formulario_prestamo(self):
-        bien = (
-            (
-                self.bienes.consultar_bien_disponible_para_prestamo(request.args['id_bien'])
-                if request.method == 'GET'
-                else self.bienes.consultar_bien_material(request.args['id_bien'])
-            )
-            if request.args.get('id_bien')
-            else None
-        )
+        bien = None
+        id_bien = request.args.get('id_bien')
+        if id_bien:
+            if request.method == 'GET':
+                bien = self.bienes.consultar_bien_disponible_para_prestamo(id_bien)
+            else:
+                bien = self.bienes.consultar_bien_material(id_bien)
         id_recurso = bien['id_recurso'] if bien else request.args.get('id_recurso')
         recurso = self.recursos.consultar_recurso(id_recurso) if id_recurso else None
         filtros = {'estado': 'DISPONIBLE'}
         if recurso:
             filtros['id_recurso'] = recurso['id_recurso']
         return render_template(
-            'prestamos/vista_prestamo.html',
+            VISTA_PRESTAMO,
             modo='formulario',
             bienes=[_preparar_bien_para_formulario_prestamo(b) for b in self.bienes.consultar_bienes_materiales(filtros)],
             bien_seleccionado=bien['id_bien'] if bien else None,
@@ -163,11 +163,11 @@ class ControladorPrestamo:
         gestionar = not vista_propia and g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR')
         prestamo = self.servicio.consultar_prestamo(identificador, g.usuario.dni, gestionar)
         return render_template(
-            'prestamos/vista_prestamo.html',
+            VISTA_PRESTAMO,
             modo='detalle',
             prestamo=prestamo,
             solicitudes=(
-                self.ampliaciones.consultar_solicitudes_de_ampliacion_del_prestamo(identificador)
+                self.ampliaciones.consultar_solicitudes_ampliacion(estado=None, prestamo=identificador)
                 if self.ampliaciones
                 else []
             ),

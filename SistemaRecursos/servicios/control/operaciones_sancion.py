@@ -1,6 +1,7 @@
 """Registro y cierre de sanciones en una transacción iniciada por el caso de uso."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
+from dominio.gestion_prestamos.prestamo import DetallePrestamo
 
 from dominio.gestion_control.contratos_control import IOperacionesSancion
 from dominio.gestion_control.sancion import (
@@ -33,6 +34,8 @@ def _registrar_sancion(
 
 
 def registrar_sancion_por_retraso(op: IOperacionesSancion, detalle, ahora):
+    if isinstance(detalle, DetallePrestamo):
+        detalle = asdict(detalle)
     falta = calcular_falta_por_retraso(detalle, ahora)
     if falta is None or op.hay_sancion_que_impide_retraso(detalle['id_detalle']):
         return False
@@ -88,6 +91,8 @@ def registrar_regularizacion_sancion(op: IOperacionesSancion, sancion: Sancion, 
 
 
 def regularizar_sancion_tras_devolucion(op: IOperacionesSancion, detalle, condicion, documento, ahora):
+    if isinstance(detalle, DetallePrestamo):
+        detalle = asdict(detalle)
     sancion = op.consultar_sancion_por_detalle_prestamo(detalle['id_detalle'])
     if sancion is None:
         return
@@ -98,6 +103,8 @@ def regularizar_sancion_tras_devolucion(op: IOperacionesSancion, detalle, condic
 
 
 def registrar_sancion_por_danio_en_devolucion(op: IOperacionesSancion, detalle, observacion, cuenta, ahora):
+    if isinstance(detalle, DetallePrestamo):
+        detalle = asdict(detalle)
     actual = op.consultar_sancion_por_detalle_prestamo(detalle['id_detalle'])
     decision = evaluar_danio_nuevo(actual, observacion, ahora)
     if isinstance(decision, FaltaAutomatica):

@@ -100,9 +100,11 @@ Si el bien llega tarde, la sanción leve se genera sola.
 
 Cada bien admite una ampliación por préstamo. Se bloquea si hay una sanción activa aplicable
 o si las reservas pendientes del mismo recurso requieren un ejemplar que no está disponible.
+El titular puede solicitarla aunque tenga permisos de gestión. Otro operador autorizado
+debe resolver la solicitud o conceder la ampliación directa.
 
 - **Directa:** en la ficha del préstamo, **Ampliar plazo**. El sistema muestra la nueva fecha antes
-  de confirmar.
+  de confirmar. Si ya existe una solicitud pendiente para el bien, resuélvela primero.
 - **Solicitudes de usuarios:** **Préstamos → Solicitudes de ampliación** (o el aviso en **Inicio**).
   **Aprobar** revisa de nuevo la política y el horario y actualiza el plazo una sola vez.
   Si el bien ya se devolvió o el plazo venció mientras se revisaba, la aprobación se rechaza
@@ -133,6 +135,7 @@ Además de todo lo anterior:
 ### Personas, cuentas y roles
 
 - **Personas:** registrar, editar y desactivar estudiantes, docentes y administrativos.
+  Solo un administrador puede desactivar una ficha con cuenta administradora.
   Desactivar una persona o su cuenta la expulsa del sistema al instante.
 - **Personas → Editar:** cambiar el tipo de persona con un motivo. Se conserva el DNI y la
   ficha muestra el historial de cambios.
@@ -181,6 +184,11 @@ del bien. Un bien solo vuelve a estar disponible cerrando su mantenimiento.
   durante 24 horas para una entrega o una recepción. Para la recepción indica el número del préstamo.
 - **Préstamos → Rectificar devolución:** indica el motivo. Si el bien tuvo movimientos posteriores
   o la devolución está vinculada a una sanción, revisa el caso antes de aplicar una rectificación.
+  La recepción debe tener su evento e identificadores registrados en el historial; una observación
+  antigua sin esos datos requiere revisión y no permite rectificación automática.
+
+En la ficha del préstamo, **Acciones por bien** reúne las opciones de discrepancia, ampliación
+y pérdida de cada ejemplar. La devolución permite seleccionar varios bienes a la vez.
 
 ### Revisión automática
 

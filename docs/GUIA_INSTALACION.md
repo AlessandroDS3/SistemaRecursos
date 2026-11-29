@@ -9,7 +9,7 @@ Esta guía cubre la instalación desde cero en Windows. Ejecuta los comandos en 
 | Programa | Versión | Comprobar con |
 |---|---|---|
 | Python | 3.10 o superior | `python --version` |
-| MySQL Server | 8.0.13 o superior (probado con 8.4) | `mysql --version` o el servicio `MySQL84` en *Servicios* |
+| MySQL Server | 8.0.16 o superior (restricciones verificadas con 8.0.46) | `mysql --version` o el servicio MySQL en *Servicios* |
 | Navegador | Chrome, Edge o Firefox recientes | — |
 
 Para descargar las dependencias de Python se requiere internet. Las fuentes y estilos
@@ -28,6 +28,14 @@ el contenido completo.
 | `SistemaRecursos/sql/schema.sql` | Base nueva para uso real | `prestamos_escuela` |
 
 Ambos archivos crean el esquema completo. Usa `datos_prueba.sql` para una base de demostración nueva.
+Mantienen las mismas 20 tablas y se comprueba su sincronización mediante pruebas.
+Estas definiciones son para instalaciones nuevas; `CREATE TABLE IF NOT EXISTS` no actualiza
+las tablas de una base existente.
+
+El esquema exige un identificador único del sistema por bien, impide dos préstamos pendientes
+del mismo ejemplar y comprueba que el bien asignado pertenezca al recurso reservado.
+Cada préstamo puede proceder de una sola reserva. Las solicitudes de ampliación obtienen
+el préstamo mediante su detalle y las sanciones validan la coherencia de sus fechas y estados.
 
 Cuentas de la base de demostración:
 

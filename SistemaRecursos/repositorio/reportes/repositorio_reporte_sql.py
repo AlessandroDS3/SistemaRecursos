@@ -64,6 +64,9 @@ class RepositorioReporteSQL(RepositorioSQL):
         return funciones[filtro.tipo](filtro)
 
     def consultar_filas_reporte(self, filtro):
+        if self._cursor is None:
+            with self.conexion.abrir_sesion() as cursor:
+                return RepositorioReporteSQL(self.conexion, cursor).consultar_filas_reporte(filtro)
         consulta = self._preparar_consulta_sql_del_reporte(filtro)
         filas = self.consultar_sql(consulta.sql_reporte, consulta.parametros)
         if filtro.tipo in ('prestamos', 'devoluciones', 'sanciones'):

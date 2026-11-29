@@ -27,6 +27,12 @@ class RepositorioPersonaSQL(RepositorioSQL):
             una=True,
         )
 
+    def es_persona_administradora(self, documento: str) -> bool:
+        return self.consultar_sql(
+            "SELECT 1 FROM usuario_sistema WHERE dni_persona=%s AND rol='ADMINISTRADOR'",
+            (documento,), una=True,
+        ) is not None
+
     def consultar_personas(self, filtros: dict) -> dict:
         condiciones, parametros = [], []
         if filtros.get('q'):

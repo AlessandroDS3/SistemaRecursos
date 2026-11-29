@@ -42,7 +42,7 @@ class ServicioAplicacionReserva:
         fila = self.repositorio.consultar_reserva(validar_entero(identificador))
         if fila is None:
             raise NoEncontrado(MENSAJE_RESERVA_INEXISTENTE)
-        lineas = self.repositorio.consultar_lineas_de_reserva(fila['id_reserva'])
+        lineas = self.repositorio.consultar_detalles_de_reserva(fila['id_reserva'])
         reserva = Reserva.desde_diccionario(fila, lineas)
         if not gestionar and documento not in (reserva.dni_persona, *reserva.participantes):
             raise PermissionError('Solo puedes consultar tus reservas.')
@@ -89,8 +89,12 @@ class ServicioAplicacionReserva:
         recursos = sorted({detalle.id_recurso for detalle in principal.detalles})
         if not recursos:
             raise Conflicto('La reserva no tiene bienes solicitados.')
+        contexto_persona = None
         for recurso in recursos:
-            contexto = op.consultar_datos_para_validar_reserva(principal.dni_persona, recurso)
+            contexto = op.consultar_datos_para_validar_reserva(
+                principal.dni_persona, recurso, contexto_persona=contexto_persona,
+            )
+            contexto_persona = contexto
             titular = validar_solicitante_y_recurso_para_reserva(principal, contexto, comprobar_duplicada=nueva)
         personas = [titular]
         for documento in principal.participantes:
@@ -107,12 +111,12 @@ class ServicioAplicacionReserva:
         principal = self.repositorio.consultar_reserva(identificador)
         if principal is None:
             raise NoEncontrado(MENSAJE_RESERVA_INEXISTENTE)
-        lineas = self.repositorio.consultar_lineas_de_reserva(identificador)
+        lineas = self.repositorio.consultar_detalles_de_reserva(identificador)
         self._bloquear_recursos_y_personas(op, Reserva.desde_diccionario(principal, lineas), operador)
         principal = op.consultar_reserva(identificador, bloquear=True)
         if principal is None:
             raise NoEncontrado(MENSAJE_RESERVA_INEXISTENTE)
-        lineas = op.consultar_lineas_de_reserva(identificador, bloquear=True)
+        lineas = op.consultar_detalles_de_reserva(identificador, bloquear=True)
         return Reserva.desde_diccionario(principal, lineas), lineas
 
     @staticmethod

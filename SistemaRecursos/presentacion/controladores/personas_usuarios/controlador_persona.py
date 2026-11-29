@@ -12,6 +12,8 @@ from presentacion.formularios import recuperar_formulario_tras_error
 VISTA_PERSONA = 'personas_usuarios/vista_persona.html'
 
 
+RUTA_PERSONA = 'personas.consultar_persona'
+
 class ControladorPersona:
     def __init__(self, servicio, cuentas):
         self.servicio, self.cuentas = servicio, cuentas
@@ -58,6 +60,7 @@ class ControladorPersona:
             VISTA_PERSONA,
             modo='detalle',
             persona=persona,
+            puede_desactivar=self._puede_desactivar_persona(persona),
             cambios_tipo=(self.servicio.consultar_cambios_tipo_persona(documento)
                            if g.usuario.rol == 'ADMINISTRADOR' else []),
             tiene_cuenta=g.usuario.tiene_permiso('USUARIOS_GESTIONAR')
@@ -72,7 +75,7 @@ class ControladorPersona:
                 request.form.to_dict(), g.usuario.id_usuario
             )
             flash('Persona guardada.')
-            return redirect(url_for('personas.consultar_persona', documento=dni_guardado))
+            return redirect(url_for(RUTA_PERSONA, documento=dni_guardado))
         return self._mostrar_formulario_persona()
 
     @requiere_permiso('PERSONAS_GESTIONAR')
@@ -86,7 +89,7 @@ class ControladorPersona:
                 documento, request.form.to_dict(), g.usuario.id_usuario
             )
             flash('Persona guardada.')
-            return redirect(url_for('personas.consultar_persona', documento=dni_guardado))
+            return redirect(url_for(RUTA_PERSONA, documento=dni_guardado))
         return self._mostrar_formulario_persona(documento)
 
     def _mostrar_formulario_persona(self, documento=None):
@@ -97,6 +100,7 @@ class ControladorPersona:
             VISTA_PERSONA,
             modo='formulario',
             persona=persona,
+            puede_desactivar=bool(persona) and self._puede_desactivar_persona(persona),
             version=version_actual,
             tipos=TIPOS_PERSONA,
             campos_tipo=CAMPOS_TIPO,
@@ -105,9 +109,16 @@ class ControladorPersona:
             longitud_codigo=LONGITUD_CODIGO_INSTITUCIONAL,
         )
 
+    def _puede_desactivar_persona(self, persona):
+        return (
+            persona.estado == 'ACTIVA' and persona.dni != g.usuario.dni
+            and g.usuario.tiene_permiso('PERSONAS_GESTIONAR')
+            and (g.usuario.rol == 'ADMINISTRADOR' or not self.servicio.es_persona_administradora(persona.dni))
+        )
+
     @requiere_permiso('PERSONAS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, documento: self.consultar_persona(documento))
     def desactivar_persona(self, documento):
         self.servicio.desactivar_persona(documento, g.usuario.id_usuario)
         flash('Persona desactivada.')
-        return redirect(url_for('personas.consultar_persona', documento=documento))
+        return redirect(url_for(RUTA_PERSONA, documento=documento))

@@ -245,7 +245,7 @@ def _construir_ficha_de_prestamo_pdf(prestamo, ancho):
     titulo = ' · '.join((
         f"Préstamo #{prestamo['id_prestamo']}",
         etiqueta_reporte(prestamo['tipo_prestamo']),
-        etiqueta_reporte(prestamo['estado_prestamo']),
+        'Estado actual: ' + etiqueta_reporte(prestamo['estado_prestamo_actual']),
     ))
     entregado = prestamo['entregado_por'] or 'No registrado'
     datos = [

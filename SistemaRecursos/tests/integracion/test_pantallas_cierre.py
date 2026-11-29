@@ -107,7 +107,7 @@ class PantallasCierreTest(unittest.TestCase):
     def test_usuario_ve_el_formulario_para_solicitar_ampliacion(self):
         cliente = self.crear_cliente_para_rol('USUARIO')
         with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=crear_prestamo_de_prueba()), \
-                patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_de_ampliacion_del_prestamo', return_value=[]):
+                patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_ampliacion', return_value=[]):
             html = cliente.get('/prestamos/4').get_data(as_text=True)
         self.assertIn('<summary>Solicitar ampliación</summary>', html)
         self.assertIn('Enviar solicitud', html)
@@ -116,7 +116,7 @@ class PantallasCierreTest(unittest.TestCase):
     def test_usuario_ve_solicitud_pendiente_sin_otro_formulario_para_el_mismo_bien(self):
         cliente = self.crear_cliente_para_rol('USUARIO')
         with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=crear_prestamo_de_prueba()), \
-                patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_de_ampliacion_del_prestamo',
+                patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_ampliacion',
                              return_value=[crear_solicitud_de_ampliacion_de_prueba()]):
             respuesta = cliente.get('/prestamos/4')
         html = respuesta.get_data(as_text=True)
@@ -135,7 +135,7 @@ class PantallasCierreTest(unittest.TestCase):
         paneles = ('<summary>Ampliar plazo</summary>', '<summary>Reportar pérdida</summary>',
                    '<summary>Evaluar falta</summary>')
         with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=prestamo), \
-                patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_de_ampliacion_del_prestamo',
+                patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_ampliacion',
                              return_value=[]):
             pendiente = cliente.get('/prestamos/4').get_data(as_text=True)
             bien.update(fecha_devolucion=AHORA, estado_bien='DANADO', condicion_devolucion='DANADO', causas_evaluables=['DANIO'])
@@ -172,7 +172,7 @@ class PantallasCierreTest(unittest.TestCase):
         prestamo = crear_prestamo_de_prueba()
         prestamo['detalles'][0]['causas_evaluables'] = ['DANIO']
         with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=prestamo), \
-                patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_de_ampliacion_del_prestamo',
+                patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_ampliacion',
                              return_value=[]):
             for error, codigo in ((ValueError('Confirma el daño.'), 400), (Conflicto('Recibe primero el bien.'), 409)):
                 with self.subTest(codigo=codigo), \
@@ -189,8 +189,9 @@ class PantallasCierreTest(unittest.TestCase):
         cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
         ampliaciones = self.servicios['ampliaciones']
         accion = '/ampliaciones/solicitudes/9/rechazar'
-        with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=crear_prestamo_de_prueba()), \
-                patch.object(ampliaciones, 'consultar_solicitudes_de_ampliacion_del_prestamo',
+        prestamo = dict(crear_prestamo_de_prueba(), dni_persona='20000002')
+        with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=prestamo), \
+                patch.object(ampliaciones, 'consultar_solicitudes_ampliacion',
                              return_value=[crear_solicitud_de_ampliacion_de_prueba()]):
             respuesta = cliente.post(accion, data=dict(csrf_token='token', volver='/prestamos/4', observacion=' '))
             html = respuesta.get_data(as_text=True)
@@ -208,8 +209,9 @@ class PantallasCierreTest(unittest.TestCase):
         cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
         ampliaciones = self.servicios['ampliaciones']
         resuelta = crear_solicitud_de_ampliacion_de_prueba(estado='RECHAZADA', observacion_resolucion='Venció el plazo.')
-        with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=crear_prestamo_de_prueba()), \
-                patch.object(ampliaciones, 'consultar_solicitudes_de_ampliacion_del_prestamo', return_value=[resuelta]):
+        prestamo = dict(crear_prestamo_de_prueba(), dni_persona='20000002')
+        with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=prestamo), \
+                patch.object(ampliaciones, 'consultar_solicitudes_ampliacion', return_value=[resuelta]):
             for accion in ('aprobar', 'rechazar'):
                 with self.subTest(accion=accion), patch.object(ampliaciones, f'{accion}_solicitud_ampliacion',
                                                                side_effect=Conflicto('La solicitud ya fue resuelta.')):

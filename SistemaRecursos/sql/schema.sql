@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS recurso (
   modelo            VARCHAR(80),
   descripcion       VARCHAR(255),
   INDEX idx_recurso_nombre (nombre),
+  INDEX idx_recurso_marca_modelo (marca, modelo),
   FOREIGN KEY (id_categoria) REFERENCES categoria_recurso(id_categoria)
 ) ENGINE=InnoDB;
 
@@ -85,7 +86,7 @@ CREATE TABLE IF NOT EXISTS bien_material (
   id_bien            INT AUTO_INCREMENT PRIMARY KEY,
   id_recurso     INT NOT NULL,
   codigo_inventario  VARCHAR(40) NOT NULL UNIQUE,
-  identificador_sistema VARCHAR(20) NULL,
+  identificador_sistema VARCHAR(20) NOT NULL,
   numero_serie       VARCHAR(60),
   fecha_adquisicion  DATE NULL,
   fecha_registro     DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
@@ -96,6 +97,7 @@ CREATE TABLE IF NOT EXISTS bien_material (
   INDEX idx_bien_estado_recurso_codigo (estado, id_recurso, codigo_inventario),
   INDEX idx_bien_recurso_codigo (id_recurso, codigo_inventario),
   UNIQUE KEY uq_bien_identificador_sistema (identificador_sistema),
+  UNIQUE KEY uq_bien_recurso (id_recurso, id_bien),
   FOREIGN KEY (id_recurso) REFERENCES recurso(id_recurso)
 ) ENGINE=InnoDB;
 
@@ -169,6 +171,10 @@ CREATE TABLE IF NOT EXISTS detalle_prestamo (
   dni_encargado_devolucion VARCHAR(8) NULL,
   condicion_devolucion ENUM('BUENO','DANADO') NULL,
   observaciones_devolucion VARCHAR(255) NULL,
+  bien_pendiente INT GENERATED ALWAYS AS (
+    CASE WHEN fecha_devolucion IS NULL AND fecha_regularizacion IS NULL THEN id_bien ELSE NULL END
+  ) STORED,
+  UNIQUE KEY uq_bien_pendiente (bien_pendiente),
   UNIQUE (id_prestamo,id_bien),
   INDEX idx_detalle_vencimiento(fecha_devolucion,fecha_limite_devolucion,id_prestamo),
   CHECK (
@@ -204,6 +210,7 @@ CREATE TABLE IF NOT EXISTS reserva (
   id_prestamo_ref   INT NULL,
   participantes JSON NULL,
   estado            ENUM('EN_ESPERA','LISTA_PARA_RETIRO','ATENDIDA','CANCELADA','EXPIRADA','RECHAZADA') NOT NULL DEFAULT 'EN_ESPERA',
+  UNIQUE KEY uq_reserva_prestamo (id_prestamo_ref),
   INDEX idx_reserva_persona_estado (dni_persona,estado),
   INDEX idx_reserva_vencimiento (estado,fecha_limite_vencimiento,id_reserva),
   FOREIGN KEY (dni_persona) REFERENCES persona(dni) ON UPDATE CASCADE,
@@ -218,7 +225,8 @@ CREATE TABLE IF NOT EXISTS detalle_reserva (
   INDEX idx_detalle_reserva_recurso (id_recurso,id_reserva),
   FOREIGN KEY (id_reserva) REFERENCES reserva(id_reserva) ON DELETE CASCADE,
   FOREIGN KEY (id_recurso) REFERENCES recurso(id_recurso),
-  FOREIGN KEY (id_bien) REFERENCES bien_material(id_bien)
+  CONSTRAINT fk_detalle_reserva_bien_recurso FOREIGN KEY (id_recurso, id_bien)
+    REFERENCES bien_material(id_recurso, id_bien)
 ) ENGINE=InnoDB;
 
 -- 5. CONTROL: SANCIONES
@@ -251,7 +259,16 @@ CREATE TABLE IF NOT EXISTS sancion (
   FOREIGN KEY (dni_cierre) REFERENCES persona(dni) ON UPDATE CASCADE,
   FOREIGN KEY (id_detalle) REFERENCES detalle_prestamo(id_detalle),
   activa_unica TINYINT GENERATED ALWAYS AS (CASE WHEN estado='ACTIVA' THEN 1 ELSE NULL END) STORED,
-  UNIQUE KEY uq_sancion_activa_detalle (id_detalle,activa_unica)
+  UNIQUE KEY uq_sancion_activa_detalle (id_detalle,activa_unica),
+  CONSTRAINT ck_sancion_cierre CHECK (
+    (estado='ACTIVA' AND fecha_cierre IS NULL) OR (estado<>'ACTIVA' AND fecha_cierre IS NOT NULL)
+  ),
+  CONSTRAINT ck_sancion_levantada CHECK (estado<>'LEVANTADA' OR fecha_regularizacion IS NOT NULL),
+  CONSTRAINT ck_sancion_cumplida CHECK (
+    estado<>'CUMPLIDA' OR (gravedad<>'MUY_GRAVE' AND fecha_regularizacion IS NOT NULL
+      AND fecha_fin IS NOT NULL AND fecha_cierre>=fecha_fin)
+  ),
+  CONSTRAINT ck_sancion_muy_grave CHECK (gravedad<>'MUY_GRAVE' OR fecha_fin IS NULL)
 ) ENGINE=InnoDB;
 
 -- 6. HISTORIALES
@@ -287,7 +304,6 @@ CREATE TABLE IF NOT EXISTS sesion_usuario (
 
 CREATE TABLE IF NOT EXISTS solicitud_ampliacion (
   id_solicitud            INT AUTO_INCREMENT PRIMARY KEY,
-  id_prestamo             INT NOT NULL,
   id_detalle              INT NOT NULL,
   dni_solicitante         VARCHAR(8) NOT NULL,
   cantidad                INT NOT NULL CHECK (cantidad > 0),
@@ -303,7 +319,6 @@ CREATE TABLE IF NOT EXISTS solicitud_ampliacion (
   pendiente               TINYINT GENERATED ALWAYS AS (IF(estado='PENDIENTE', 1, NULL)) STORED,
   UNIQUE KEY uq_solicitud_pendiente (id_detalle, pendiente),
   INDEX idx_solicitud_estado (estado, fecha_solicitud),
-  FOREIGN KEY (id_prestamo) REFERENCES prestamo(id_prestamo),
   FOREIGN KEY (id_detalle) REFERENCES detalle_prestamo(id_detalle),
   FOREIGN KEY (dni_solicitante) REFERENCES persona(dni) ON UPDATE CASCADE,
   FOREIGN KEY (dni_resolucion) REFERENCES persona(dni) ON UPDATE CASCADE

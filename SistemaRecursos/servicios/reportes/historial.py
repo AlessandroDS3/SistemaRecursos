@@ -73,7 +73,7 @@ def construir_cronologia_historial(datos):
     for detalle in datos['prestamos']:
         por_prestamo.setdefault(detalle['id_prestamo'], []).append(detalle)
 
-    def agregar_evento_a_cronologia(origen, fecha, evento, referencia, **valores):
+    def agregar_evento_a_cronologia(origen, fecha, evento, referencia, *, entidad_estado=None, **valores):
         fila = {c.nombre: None for c in COLUMNAS_HISTORIAL}
         fila.update({k: v for k, v in origen.items() if k in fila})
         fila.update(fecha=fecha, evento=evento, referencia=referencia)
@@ -81,7 +81,8 @@ def construir_cronologia_historial(datos):
         if fila['id_prestamo'] in por_prestamo:
             detalles = por_prestamo[fila['id_prestamo']]
             fila['integrantes'] = detalles[0].get('integrantes', '')
-            fila['estado_prestamo'] = detalles[0]['estado_prestamo']
+            fila['estado_prestamo_actual'] = detalles[0]['estado_prestamo_actual']
+        fila['entidad_estado'] = entidad_estado
         anterior, nuevo = fila['estado_anterior'], fila['estado_nuevo']
         fila['transicion'] = f'{anterior or "—"} -> {nuevo}' if nuevo else ''
         fila['registrador'] = fila['registrador'] or 'No registrado'
@@ -114,6 +115,7 @@ def construir_cronologia_historial(datos):
             ref,
             registrador=d.get('entregado_por'),
             dni_registrador=d.get('dni_encargado'),
+            entidad_estado='BIEN_MATERIAL',
             estado_nuevo='PRESTADO',
             observacion=observacion,
         )
@@ -126,11 +128,14 @@ def construir_cronologia_historial(datos):
                 ref,
                 registrador=d.get('recibido_por'),
                 dni_registrador=d.get('dni_encargado_devolucion'),
-                estado_nuevo=d['condicion_devolucion'],
+                entidad_estado='BIEN_MATERIAL',
+                estado_anterior=d.get('estado_anterior_devolucion'),
+                estado_nuevo=d.get('estado_nuevo_devolucion'),
                 observacion=' · '.join(filter(None, (evaluacion, d.get('observaciones_devolucion')))) or None,
             )
         if d.get('fecha_regularizacion'):
             agregar_evento_a_cronologia(d, d['fecha_regularizacion'], 'Regularización por reposición', ref,
+                    entidad_estado='DETALLE_PRESTAMO',
                     estado_nuevo='REGULARIZADO',
                     observacion='El pendiente se cerró por reposición; el bien original no fue devuelto.')
 
@@ -148,7 +153,7 @@ def construir_cronologia_historial(datos):
             condicion = metadatos.get('condicion_original')
             agregar_evento_a_cronologia(
                 h, fecha_original, 'Devolución original rectificada', referencia,
-                estado_anterior=None, estado_nuevo=condicion,
+                entidad_estado='DETALLE_PRESTAMO', estado_anterior=None, estado_nuevo=None,
                 fecha_devolucion=fecha_original, condicion_devolucion=condicion,
                 observacion=metadatos.get('observacion_original'),
                 registrador=h['receptor_original'], recibido_por=h['receptor_original'],
@@ -156,6 +161,7 @@ def construir_cronologia_historial(datos):
             )
         agregar_evento_a_cronologia(
             h, h['fecha'], 'Rectificación de devolución', referencia, dni_registrador=h['dni_responsable'],
+            entidad_estado='DETALLE_PRESTAMO',
         )
 
     for h in datos['historial_prestamos']:
@@ -184,6 +190,11 @@ def construir_cronologia_historial(datos):
             h['fecha'],
             evento,
             referencia,
+            entidad_estado='PRESTAMO',
+            estado_anterior=None if evento in ('Ampliación de plazo', 'Discrepancia de devolución',
+                                               'Solicitud de ampliación rechazada') else h['estado_anterior'],
+            estado_nuevo=None if evento in ('Ampliación de plazo', 'Discrepancia de devolución',
+                                            'Solicitud de ampliación rechazada') else h['estado_nuevo'],
             codigo_inventario=', '.join(d['codigo_inventario'] for d in afectados),
             recurso=', '.join(dict.fromkeys(d['recurso'] for d in afectados)),
             dni_registrador=h.get('dni_responsable'),
@@ -198,6 +209,7 @@ def construir_cronologia_historial(datos):
             h['fecha'],
             'Estado del bien',
             f'Bien {h["codigo_inventario"]}',
+            entidad_estado='BIEN_MATERIAL',
             observacion=observacion,
             dni_registrador=h.get('dni_responsable'),
         )
@@ -223,6 +235,7 @@ def construir_cronologia_historial(datos):
         if s['id_sancion'] not in aplicaciones_auditadas:
             agregar_evento_a_cronologia(
                 s, s['fecha'], 'Sanción aplicada', f'Sanción #{s["id_sancion"]}',
+                entidad_estado='SANCION',
                 registrador=None, estado_nuevo='ACTIVA', observacion=s['motivo'],
             )
         # El último cierre de datos antiguos puede existir solo en la fila de la sanción.
@@ -234,6 +247,7 @@ def construir_cronologia_historial(datos):
                 s['fecha_cierre'],
                 cierre,
                 f'Sanción #{s["id_sancion"]}',
+                entidad_estado='SANCION', estado_anterior=None,
                 registrador=s.get('cerrada_por'),
                 dni_registrador=s.get('dni_cierre'),
                 estado_nuevo=estado,
@@ -247,6 +261,7 @@ def construir_cronologia_historial(datos):
             h['fecha'],
             evento,
             f'Sanción #{h["id_sancion"]}',
+            entidad_estado='SANCION',
             dni_registrador=h.get('dni_responsable'),
         )
     reservas_por_id = {}
@@ -265,6 +280,7 @@ def construir_cronologia_historial(datos):
             r['fecha_solicitud'],
             'Solicitud registrada',
             f'Solicitud #{r["id_reserva"]}',
+            entidad_estado='RESERVA',
             estado_nuevo='EN_ESPERA',
             registrador=None,
             observacion=f'{r.get("observaciones") or ""} Estado actual: {r["estado"]}.',
@@ -279,6 +295,7 @@ def construir_cronologia_historial(datos):
             h['fecha'],
             'Solicitud registrada' if apertura else 'Estado de solicitud',
             f'Solicitud #{h["id_reserva"]}',
+            entidad_estado='RESERVA',
             dni_registrador=h.get('dni_responsable'),
             codigo_inventario=', '.join(codigos) or None,
             recurso=', '.join(recursos) or None,

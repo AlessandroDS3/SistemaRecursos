@@ -1,4 +1,5 @@
 from dataclasses import replace
+import json
 from typing import Mapping
 
 from dominio.compartido.validacion import NoEncontrado
@@ -15,9 +16,10 @@ from dominio.gestion_prestamos.contratos_prestamos import IRepositorioPrestamo
 from dominio.gestion_prestamos.prestamo import (
     SolicitudPrestamo,
     FILTROS_ESTADO_PRESTAMO,
-    Prestamo,
+    Prestamo, DetallePrestamo, ParticipantePrestamo,
 )
-from dominio.gestion_prestamos.devolucion import Devolucion
+from dominio.gestion_recursos.bien_material import CondicionBien
+from dominio.gestion_prestamos.devolucion import Devolucion, EVENTO_DEVOLUCION
 from servicios.control.operaciones_sancion import (
     registrar_sancion_por_danio_en_devolucion, aplicar_o_reevaluar_sancion, registrar_sancion_por_retraso,
     regularizar_sancion_tras_devolucion,
@@ -86,11 +88,10 @@ class ServicioAplicacionPrestamo:
             )
         return None
 
-    def consultar_condiciones_prestamo(self, documento):
-        resultado = self.repositorio.consultar_condiciones_prestamo(validar_dni(documento))
-        validar_elegibilidad_del_solicitante(resultado['persona'])
-        persona = resultado.pop('persona')
-        return dict(resultado, solicitante=f'{persona["nombres"]} {persona["apellidos"]}')
+    def consultar_cupo_persona(self, documento):
+        persona = self.repositorio.consultar_persona_para_prestamo(validar_dni(documento))
+        validar_elegibilidad_del_solicitante(persona)
+        return self.repositorio.consultar_cupo_persona(persona)
 
     def consultar_prestamos(self, filtros, documento=None):
         estado = filtros.get('estado', '')
@@ -188,7 +189,19 @@ class ServicioAplicacionPrestamo:
             autorizacion = ServicioAplicacionPrestamo.validar_autorizacion_propia(
                 operacion, solicitud.dni_encargado, 'ENTREGA', codigo,
             )
-        prestamo = operacion.guardar_entrega_prestamo(solicitud, plan, datos_prestamo.ahora)
+        entidad = Prestamo(
+            dni_persona=solicitud.dni_persona, dni_encargado=solicitud.dni_encargado,
+            tipo_prestamo=solicitud.tipo_prestamo, fecha_solicitud=datos_prestamo.ahora,
+            fecha_entrega=datos_prestamo.ahora, observaciones=solicitud.observaciones_registro,
+            detalles=tuple(DetallePrestamo(
+                id_bien=d.id_bien, id_politica=d.id_politica,
+                fecha_limite_devolucion=d.fecha_limite_devolucion,
+                condicion_entrega=CondicionBien.BUENO, estado_bien=d.estado_anterior,
+                observaciones_entrega=d.observaciones_entrega,
+            ) for d in plan),
+            participantes=tuple(ParticipantePrestamo(dni_persona=d) for d in solicitud.participantes),
+        )
+        prestamo = operacion.guardar_entrega_prestamo(entidad)
         if autorizacion:
             ServicioAplicacionPrestamo.registrar_uso_autorizacion(operacion, autorizacion, prestamo, 'ACTIVO')
         return prestamo
@@ -213,7 +226,6 @@ class ServicioAplicacionPrestamo:
                 raise NoEncontrado('Préstamo inexistente.')
             autorizacion = self.validar_autorizacion_de_recepcion_propia(operacion, prestamo, cuenta['dni_persona'],
                                                            datos.get('autorizacion'))
-            por_id = {d['id_detalle']: d for d in prestamo['detalles']}
             ahora = operacion.consultar_fecha_actual()
             entidad = Prestamo.desde_diccionario(prestamo)
             recibidos = []
@@ -225,7 +237,7 @@ class ServicioAplicacionPrestamo:
                 devolucion.validar_estado_del_bien(detalle.estado_bien)
                 recibidos.append((recibido, devolucion))
             for recibido, devolucion in recibidos:
-                detalle = por_id[recibido.id_detalle]
+                detalle = entidad.obtener_detalle(recibido.id_detalle)
                 evaluacion = devolucion.evaluacion_danio
                 if autorizacion and evaluacion is not None:
                     evaluacion = 'SIN_DETERMINAR'
@@ -233,8 +245,10 @@ class ServicioAplicacionPrestamo:
                     operacion.sanciones, detalle, ahora
                 )
                 operacion.guardar_devolucion(recibido, devolucion.estado_bien, evaluacion)
-                detalle['fecha_devolucion'] = recibido.fecha_devolucion
-                detalle['condicion_devolucion'] = recibido.condicion_devolucion
+                entidad = replace(entidad, detalles=tuple(
+                    recibido if d.id_detalle == recibido.id_detalle else d for d in entidad.detalles
+                ))
+                detalle = recibido
                 if evaluacion == 'ATRIBUIBLE':
                     registrar_sancion_por_danio_en_devolucion(
                         operacion.sanciones, detalle, devolucion.observacion, cuenta, ahora,
@@ -243,7 +257,7 @@ class ServicioAplicacionPrestamo:
                     regularizar_sancion_tras_devolucion(
                         operacion.sanciones, detalle, devolucion.condicion, cuenta['dni_persona'], ahora,
                     )
-            nuevo = Prestamo.desde_diccionario(prestamo).calcular_estado(ahora)
+            nuevo = entidad.calcular_estado(ahora)
             operacion.guardar_estado_prestamo(
                 prestamo, nuevo, cuenta['dni_persona'], f'Recepción de {len(detalles)} bien(es).'
             )
@@ -282,18 +296,37 @@ class ServicioAplicacionPrestamo:
             if op.sanciones.consultar_sancion_por_detalle_prestamo(detalle_id):
                 raise Conflicto('La devolución está vinculada a una sanción y requiere revisión del caso.')
             movimiento = op.consultar_ultimo_movimiento_bien(detalle['id_bien'])
-            mismo_prestamo = f'Recepción del préstamo #{identificador}.'
-            referencia_anterior = f'Devolución de préstamo #{identificador};'
             if (not movimiento or movimiento['estado_anterior'] not in ('PRESTADO', 'PERDIDO')
                     or movimiento['estado_nuevo'] != detalle['estado_bien']
                     or movimiento['fecha'] < detalle['fecha_devolucion']
-                    or not (movimiento['observacion'] or '').startswith((mismo_prestamo, referencia_anterior))):
+                    or not self._movimiento_corresponde_a_devolucion(movimiento, detalle)):
                 raise Conflicto('El bien tiene movimientos posteriores o falta el registro de recepción. Revisa el caso antes de rectificar.')
             op.rectificar_devolucion(detalle, movimiento, nota, cuenta['dni_persona'])
             detalle['fecha_devolucion'] = rectificado.fecha_devolucion
             estado = Prestamo.desde_diccionario(prestamo).calcular_estado(op.consultar_fecha_actual())
             op.guardar_estado_prestamo(prestamo, estado, cuenta['dni_persona'],
                                          f'Rectificación de devolución del detalle #{detalle_id}. {nota}'[:255])
+
+    @staticmethod
+    def _movimiento_corresponde_a_devolucion(movimiento, detalle):
+        datos = movimiento.get('datos')
+        if isinstance(datos, str):
+            try:
+                datos = json.loads(datos)
+            except (TypeError, ValueError):
+                return False
+        if datos is None:
+            datos = {}
+        if not isinstance(datos, dict):
+            return False
+        prestamo = detalle['id_prestamo']
+        fecha = detalle['fecha_devolucion'].isoformat()
+        if 'evento' in datos:
+            return (
+                datos['evento'] == EVENTO_DEVOLUCION and datos.get('id_prestamo') == prestamo
+                and datos.get('id_detalle') == detalle['id_detalle'] and datos.get('fecha_devolucion') == fecha
+            )
+        return False
 
     def registrar_perdida_bien_material(self, identificador, detalle_id, motivo, actor, *, gravedad='GRAVE'):
         motivo = validar_texto(motivo, 'Motivo de pérdida', 255, True)

@@ -13,6 +13,8 @@ from dominio.gestion_personas_usuarios.rol import obtener_permisos_del_rol
 from repositorio.base_datos.conexion_mysql import MySQLConnection
 
 MENSAJES_DUPLICADOS = {
+    'detalle_prestamo.uq_bien_pendiente': 'El bien ya tiene un préstamo pendiente.',
+    'reserva.uq_reserva_prestamo': 'El préstamo ya está asociado a otra reserva.',
     'persona.PRIMARY': 'Ya existe una persona con ese DNI.',
     'persona.uq_persona_correo': 'Ese correo ya está registrado.',
     'estudiante.uq_estudiante_cui': 'Ese CUI ya está registrado.',

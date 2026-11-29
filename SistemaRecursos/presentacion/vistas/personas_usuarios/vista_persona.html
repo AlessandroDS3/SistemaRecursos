@@ -160,7 +160,7 @@
       {% if g.usuario.tiene_permiso("PERSONAS_GESTIONAR") %}
         <a class="boton"
            href="{{ url_for('personas.editar_persona', documento=persona.dni) }}">Editar</a>
-        {% if persona.dni != g.usuario.dni %}
+         {% if puede_desactivar %}
           <form method="post"
                 action="{{ url_for('personas.desactivar_persona',documento=persona.dni) }}">
             {{ campo_oculto_csrf() }}
@@ -200,7 +200,12 @@
             <input type="hidden" name="tipo" value="{{ persona.tipo }}">
             <p>Tipo: {{ persona.tipo }}</p>
           {% endif %}
-          {{ selector_de_opciones('estado','Estado',estados,persona.estado) }}
+           {% if persona.estado == 'ACTIVA' and not puede_desactivar %}
+             <input type="hidden" name="estado" value="{{ persona.estado }}">
+             <p>Estado: {{ persona.estado }}</p>
+           {% else %}
+             {{ selector_de_opciones('estado','Estado',estados,persona.estado) }}
+           {% endif %}
         {% else %}
           {{ selector_de_opciones('tipo','Tipo',tipos,'ESTUDIANTE') }}
         {% endif %}

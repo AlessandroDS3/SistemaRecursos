@@ -93,11 +93,21 @@ class RepositorioHistorialSQL(RepositorioSQL):
         resultado['prestamos'] = self.consultar_sql(
             f'''SELECT d.*,p.fecha_entrega,
             p.observaciones AS observaciones_prestamo,p.dni_encargado,
-            {CONTEXTO_DETALLE},{ESTADO_SQL} AS estado_prestamo,b.estado AS estado_bien,
+            {CONTEXTO_DETALLE},{ESTADO_SQL} AS estado_prestamo_actual,b.estado AS estado_bien,
+            recepcion.estado_anterior AS estado_anterior_devolucion,
+            recepcion.estado_nuevo AS estado_nuevo_devolucion,
             CONCAT(ent.nombres,' ',ent.apellidos) AS entregado_por,
             CONCAT(dev.nombres,' ',dev.apellidos) AS recibido_por,
             {SITUACION_BIEN_SQL} AS situacion,{EVALUACION_DANIO_SQL} AS evaluacion_danio
             {TABLAS_DETALLE}
+            LEFT JOIN historial_estado recepcion ON recepcion.id_historial_estado=(
+                SELECT MAX(m.id_historial_estado) FROM historial_estado m
+                WHERE m.entidad='BIEN_MATERIAL' AND m.id_entidad=d.id_bien
+                AND m.datos->>'$.evento'='DEVOLUCION'
+                AND m.datos->>'$.id_prestamo'=CAST(p.id_prestamo AS CHAR)
+                AND m.datos->>'$.id_detalle'=CAST(d.id_detalle AS CHAR)
+                AND m.datos->>'$.fecha_devolucion'=REPLACE(CAST(d.fecha_devolucion AS CHAR),' ','T')
+            )
             LEFT JOIN persona ent ON ent.dni=p.dni_encargado
             LEFT JOIN persona dev ON dev.dni=d.dni_encargado_devolucion
             WHERE {alcance} ORDER BY p.fecha_entrega DESC,p.id_prestamo DESC,d.id_detalle''',
@@ -115,7 +125,8 @@ class RepositorioHistorialSQL(RepositorioSQL):
             LEFT JOIN persona reg ON reg.dni=h.dni_responsable
             LEFT JOIN solicitud_ampliacion solicitud
                 ON h.estado_nuevo='SOLICITUD_RECHAZADA' AND h.datos->>'$.id_detalle' IS NULL
-                AND solicitud.id_prestamo=p.id_prestamo
+                AND EXISTS (SELECT 1 FROM detalle_prestamo origen
+                    WHERE origen.id_detalle=solicitud.id_detalle AND origen.id_prestamo=p.id_prestamo)
                 AND solicitud.id_solicitud=CAST(SUBSTRING(REGEXP_SUBSTR(h.observacion, '^Solicitud #[0-9]+'), 12) AS UNSIGNED)
             WHERE h.entidad='PRESTAMO' AND {alcance_prestamo}
             ORDER BY h.fecha,h.id_historial_estado''',

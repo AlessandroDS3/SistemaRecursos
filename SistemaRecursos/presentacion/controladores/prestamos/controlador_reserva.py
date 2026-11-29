@@ -4,6 +4,8 @@ from presentacion.seguridad import requiere_permiso
 from presentacion.formularios import recuperar_formulario_tras_error
 
 
+VISTA_RESERVA = 'prestamos/vista_reserva.html'
+
 class ControladorReserva:
     def __init__(self, servicio):
         self.servicio = servicio
@@ -35,7 +37,7 @@ class ControladorReserva:
     def consultar_reservas(self):
         gestionar = g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR')
         return render_template(
-            'prestamos/vista_reserva.html',
+            VISTA_RESERVA,
             modo='lista',
             gestionar=gestionar,
             reservas=self.servicio.consultar_reservas(
@@ -66,7 +68,7 @@ class ControladorReserva:
         lineas = [(recurso, cantidades[i] if i < len(cantidades) else '1')
                   for i, recurso in enumerate(recursos[:100])]
         return render_template(
-            'prestamos/vista_reserva.html',
+            VISTA_RESERVA,
             modo='formulario',
             recursos=self.servicio.consultar_recursos_para_reserva(g.usuario.dni),
             lineas=lineas or [(request.args.get('id_recurso', ''), '1')],
@@ -84,7 +86,7 @@ class ControladorReserva:
             if recurso['id_recurso'] in recursos_reservados
         ]
         return render_template(
-            'prestamos/vista_reserva.html',
+            VISTA_RESERVA,
             modo='detalle',
             gestionar=gestionar,
             reserva=reserva,

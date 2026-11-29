@@ -4,6 +4,9 @@ from presentacion.seguridad import requiere_permiso
 from presentacion.formularios import recuperar_formulario_tras_error
 
 
+VISTA_RECURSO = 'recursos/vista_recurso.html'
+RUTA_ADMINISTRACION_RECURSOS = 'recursos.consultar_administracion_recursos'
+
 class ControladorRecurso:
     def __init__(self, servicio, bienes, politicas):
         self.servicio, self.bienes, self.politicas = servicio, bienes, politicas
@@ -44,7 +47,7 @@ class ControladorRecurso:
     @requiere_permiso('CATALOGO_CONSULTAR', 'RECURSOS_GESTIONAR')
     def consultar_recursos(self):
         return render_template(
-            'recursos/vista_recurso.html',
+            VISTA_RECURSO,
             modo='lista',
             recursos=self.servicio.consultar_recursos(request.args),
             categorias=self.servicio.consultar_categorias(),
@@ -55,7 +58,7 @@ class ControladorRecurso:
         recurso = self.servicio.consultar_recurso(identificador)
         bienes = self.bienes.consultar_bienes_materiales({'id_recurso': identificador})
         return render_template(
-            'recursos/vista_recurso.html',
+            VISTA_RECURSO,
             modo='detalle',
             recurso=recurso,
             continuar_registro=session.pop('recurso_recien_registrado', None) == identificador,
@@ -115,7 +118,7 @@ class ControladorRecurso:
     def _redirigir_recurso_guardado(self, identificador):
         flash('Recurso guardado.')
         if request.form.get('volver') == 'administracion':
-            return redirect(url_for('recursos.consultar_administracion_recursos'))
+            return redirect(url_for(RUTA_ADMINISTRACION_RECURSOS))
         return redirect(url_for('recursos.consultar_recurso', identificador=identificador))
 
     def _mostrar_formulario_recurso(self, identificador=None):
@@ -123,7 +126,7 @@ class ControladorRecurso:
             self.servicio.consultar_recurso(identificador) if identificador is not None else {}
         )
         return render_template(
-            'recursos/vista_recurso.html',
+            VISTA_RECURSO,
             modo='formulario',
             recurso=recurso,
             categorias=self.servicio.consultar_categorias(),
@@ -144,7 +147,7 @@ class ControladorRecurso:
         self.servicio.eliminar_recurso(identificador, g.usuario.id_usuario)
         flash('Recurso eliminado.')
         if request.form.get('volver') == 'administracion':
-            return redirect(url_for('recursos.consultar_administracion_recursos'))
+            return redirect(url_for(RUTA_ADMINISTRACION_RECURSOS))
         return redirect(url_for('recursos.consultar_recursos'))
 
     @requiere_permiso('RECURSOS_GESTIONAR')
@@ -176,7 +179,7 @@ class ControladorRecurso:
                 vista_categorias_forzada=True,
             )
         return render_template(
-            'recursos/vista_recurso.html', modo='categorias', categorias=self.servicio.consultar_categorias()
+            VISTA_RECURSO, modo='categorias', categorias=self.servicio.consultar_categorias()
         )
 
     @requiere_permiso('RECURSOS_GESTIONAR')
@@ -189,6 +192,6 @@ class ControladorRecurso:
     def _url_de_categorias():
         if request.form.get('volver') == 'administracion':
             return url_for(
-                'recursos.consultar_administracion_recursos', vista='categorias', _anchor='categorias',
+                RUTA_ADMINISTRACION_RECURSOS, vista='categorias', _anchor='categorias',
             )
         return url_for('recursos.consultar_categorias')

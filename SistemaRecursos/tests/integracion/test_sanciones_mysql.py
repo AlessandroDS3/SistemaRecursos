@@ -83,7 +83,7 @@ class SancionesMySQLTest(BaseMySQLTest):
             cur.execute("INSERT INTO estudiante(dni,cui) VALUES('20000001','20000001'),('20000002','20000002')")
             cur.execute("INSERT INTO categoria_recurso(id_categoria,nombre) VALUES(1,'Equipos')")
             cur.execute("INSERT INTO recurso(id_recurso,id_categoria,nombre) VALUES(1,1,'Laptop de pruebas')")
-            cur.execute("INSERT INTO bien_material(id_bien,id_recurso,codigo_inventario,estado) VALUES(1,1,'ORIGINAL','PRESTADO'),(2,1,'OTRO','DISPONIBLE')")
+            cur.execute("INSERT INTO bien_material(id_bien,id_recurso,codigo_inventario,identificador_sistema,estado) VALUES(1,1,'ORIGINAL','SR-TEST-ORIGINAL','PRESTADO'),(2,1,'OTRO','SR-TEST-OTRO','DISPONIBLE')")
             cur.execute("INSERT INTO politica_prestamo(id_politica,tipo_persona,id_categoria,plazo_maximo,unidad_plazo) VALUES(1,'ESTUDIANTE',1,3,'HORAS')")
             cur.execute("INSERT INTO limite_articulos_prestamo VALUES('ESTUDIANTE',3)")
             cur.execute("INSERT INTO configuracion_general(id_configuracion,hora_apertura,hora_cierre,plazo_espera,plazo_retiro) VALUES(1,'08:00','16:00',2,24)")
@@ -358,7 +358,7 @@ class SancionesMySQLTest(BaseMySQLTest):
                     getattr(reservas, accion + '_reserva')(identificador, {'motivo': 'Cierre de prueba'}, 2)
                 reserva = repositorio.consultar_reserva(identificador)
                 self.assertEqual(reserva['estado'], estado)
-                self.assertEqual(repositorio.consultar_lineas_de_reserva(identificador)[0]['id_bien'], 2)
+                self.assertEqual(repositorio.consultar_detalles_de_reserva(identificador)[0]['id_bien'], 2)
                 with repositorio.transaccion() as op:
                     self.assertEqual(op.consultar_bien_disponible(1), 2)
                 historial = reportes.consultar_reporte_filtrado(dict(tipo='historial_bien', codigo_inventario='OTRO'))
@@ -527,8 +527,8 @@ class SancionesMySQLTest(BaseMySQLTest):
 
     def test_original_recuperado_despues_de_reponer_va_a_revision(self):
         self.ejecutar_sql_de_prueba("""INSERT INTO solicitud_ampliacion
-            (id_prestamo,id_detalle,dni_solicitante,cantidad,unidad,motivo,fecha_solicitud,fecha_limite_anterior)
-            SELECT 1,1,'20000001',1,'HORAS','Terminar la práctica',UTC_TIMESTAMP(),fecha_limite_devolucion
+            (id_detalle,dni_solicitante,cantidad,unidad,motivo,fecha_solicitud,fecha_limite_anterior)
+            SELECT 1,'20000001',1,'HORAS','Terminar la práctica',UTC_TIMESTAMP(),fecha_limite_devolucion
             FROM detalle_prestamo WHERE id_detalle=1""")
         self.reportar_perdida_del_bien_de_prueba()
         self.registrar_reposicion_del_bien_de_prueba()
@@ -805,6 +805,11 @@ class InstalacionDatosPruebaMySQLTest(BaseMySQLTest):
     base_en_archivo_sql = 'prestamos_escuela_pruebas'
 
     def test_instalacion_desde_datos_prueba_carga_el_esquema_y_los_ejemplos(self):
+        bienes = self.ejecutar_sql_de_prueba('''SELECT COUNT(*) total,
+            COUNT(DISTINCT identificador_sistema) identificadores FROM bien_material''')[0]
+        self.assertEqual(bienes, dict(total=121, identificadores=121))
+        columnas = self.ejecutar_sql_de_prueba('SHOW COLUMNS FROM solicitud_ampliacion')
+        self.assertNotIn('id_prestamo', [columna['Field'] for columna in columnas])
         resumen = self.ejecutar_sql_de_prueba('''SELECT
             (SELECT COUNT(*) FROM usuario_sistema WHERE estado_cuenta='ACTIVA') AS cuentas,
             (SELECT COUNT(*) FROM solicitud_ampliacion a JOIN detalle_prestamo d USING (id_detalle)

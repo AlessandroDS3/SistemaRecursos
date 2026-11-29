@@ -45,7 +45,7 @@
               </td>
               <td>{{ etiqueta_estado(s.estado) }}</td>
               <td>
-                {% if s.estado == 'PENDIENTE' %}
+                {% if s.estado == 'PENDIENTE' and not s.operador_participa %}
                   <form method="post" class="formulario" action="{{ url_for('ampliaciones.aprobar_solicitud_ampliacion', identificador=s.id_solicitud) }}">
                     {{ campo_oculto_csrf() }}
                     <label>Observación (opcional)<input name="observacion" maxlength="255"></label>
@@ -56,6 +56,8 @@
                     <label>Motivo del rechazo<input name="observacion" maxlength="255" required></label>
                     <button class="secundario">Rechazar</button>
                   </form>
+                {% elif s.estado == 'PENDIENTE' %}
+                  Debe resolverla otro operador.
                 {% else %}
                   {% if s.fecha_limite_nueva %}Nuevo plazo: {{ s.fecha_limite_nueva|fecha }}{% endif %}
                   <small>{{ s.responsable_resolucion or '—' }} · {{ s.fecha_resolucion|fecha if s.fecha_resolucion else '' }}</small>

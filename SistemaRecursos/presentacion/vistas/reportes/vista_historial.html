@@ -65,7 +65,7 @@
     {% if not propio %}<p class="suave">El estado del préstamo corresponde al conjunto de sus bienes. Cada bien muestra su propia situación y el plazo vigente.</p>{% endif %}
     {% for p in prestamos_agrupados %}
     <details class="panel prestamo-historial" {% if loop.first %}open{% endif %}>
-      <summary><strong>Préstamo #{{ p.id_prestamo }}</strong><span>{% if not propio or p.dni_persona != g.usuario.dni %}{{ p.solicitante }} · {% endif %}{{ p.tipo_prestamo|etiqueta_reporte }}</span>{{ insignia_de_estado(p.estado_prestamo) }}</summary>
+      <summary><strong>Préstamo #{{ p.id_prestamo }}</strong><span>{% if not propio or p.dni_persona != g.usuario.dni %}{{ p.solicitante }} · {% endif %}{{ p.tipo_prestamo|etiqueta_reporte }}</span>{{ insignia_de_estado(p.estado_prestamo_actual) }}</summary>
       <div class="contenido-prestamo-historial">
         <p>{% if not propio %}<strong>Solicitante:</strong> {{ p.solicitante }} · DNI: {{ p.dni_persona }}<br>{% endif %}
           <strong>Entregado por:</strong> {{ p.entregado_por or 'No registrado' }} · DNI: {{ p.dni_encargado }}<br>
@@ -131,7 +131,7 @@
       {% for e in filas %}<tr>
         <td><strong>{{ e.evento }}</strong><small>{{ e.fecha|fecha }}</small></td>
         <td>{{ e.referencia }}{% if e.codigo_inventario %}<small>{{ e.codigo_inventario }} · {{ e.recurso or '' }}</small>{% endif %}{% if e.solicitante and (not propio or e.dni_persona != g.usuario.dni) %}<small>{{ e.solicitante }} · {{ e.dni_persona }}</small>{% endif %}</td>
-        <td>{% if e.estado_anterior %}{{ insignia_de_estado(e.estado_anterior) }} <span aria-label="cambia a">→</span> {% endif %}{% if e.estado_nuevo %}{{ insignia_de_estado(e.estado_nuevo) }}{% else %}—{% endif %}</td>
+        <td>{% if e.entidad_estado %}<small>{{ e.entidad_estado|etiqueta_reporte }}</small>{% endif %}{% if e.estado_anterior %}{{ insignia_de_estado(e.estado_anterior) }} <span aria-label="cambia a">→</span> {% endif %}{% if e.estado_nuevo %}{{ insignia_de_estado(e.estado_nuevo) }}{% else %}—{% endif %}</td>
         <td>{{ e.registrador }}{% if e.dni_registrador %}<small>DNI: {{ e.dni_registrador }}</small>{% endif %}</td>
         <td class="observacion-historial">{{ e.observacion or '—' }}</td>
       </tr>{% else %}<tr><td colspan="5">No hay eventos registrados.</td></tr>{% endfor %}

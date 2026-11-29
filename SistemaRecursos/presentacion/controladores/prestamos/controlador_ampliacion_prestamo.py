@@ -63,6 +63,8 @@ class ControladorAmpliacionPrestamo:
             )
         except NoEncontrado as error:
             return jsonify(error=str(error)), 404
+        except PermissionError as error:
+            return jsonify(error=str(error)), 403
         except ValueError as error:
             return jsonify(error=str(error)), 409 if isinstance(error, Conflicto) else 400
         return jsonify(fecha=nueva.replace(tzinfo=timezone.utc).isoformat())
@@ -96,7 +98,7 @@ class ControladorAmpliacionPrestamo:
             estado = 'PENDIENTE'
         return render_template(
             'prestamos/vista_solicitudes_ampliacion.html',
-            solicitudes=self.servicio.consultar_solicitudes_ampliacion(estado),
+            solicitudes=self.servicio.consultar_solicitudes_ampliacion(estado, dni_operador=g.usuario.dni),
             estado=estado,
             ahora=datetime.now(timezone.utc).replace(tzinfo=None),
         )

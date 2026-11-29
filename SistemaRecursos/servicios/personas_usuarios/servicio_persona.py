@@ -49,6 +49,9 @@ class ServicioAplicacionPersona:
     def consultar_cambios_tipo_persona(self, documento: str) -> list[dict]:
         return self.repositorio.consultar_cambios_tipo_persona(validar_dni(documento))
 
+    def es_persona_administradora(self, documento: str) -> bool:
+        return self.repositorio.es_persona_administradora(validar_dni(documento))
+
     def buscar_personas(self, termino: str) -> list[dict]:
         termino = validar_texto(termino, 'Búsqueda', 120)
         personas = self.repositorio.buscar_personas(termino) if len(termino) >= 2 else []
@@ -113,6 +116,11 @@ class ServicioAplicacionPersona:
                 )
             cuenta = next((c for c in cuentas if c['dni_persona'] == documento_anterior), None)
             if cuenta:
+                if (
+                    cuenta['rol'] == 'ADMINISTRADOR' and actor_cuenta['rol'] != 'ADMINISTRADOR'
+                    and ficha_anterior.estado == EstadoPersona.ACTIVA and persona.estado == EstadoPersona.INACTIVA
+                ):
+                    raise PermissionError('Solo un administrador puede desactivar a una persona administradora.')
                 proteger_administradores(
                     cuentas, cuenta, dict(cuenta, estado_persona=persona.estado), actor
                 )

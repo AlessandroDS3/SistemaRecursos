@@ -38,9 +38,11 @@ def recuperar_formulario_tras_error(mostrar, *, recargar=None):
                 g.valores_formulario = {
                     nombre: request.form.getlist(nombre)
                     for nombre in request.form
-                    if not any(
+                    if nombre.lower() not in ('codigo', 'codigo_activacion', 'codigo_recuperacion')
+                    and not any(
                         s in nombre.lower()
-                        for s in ('clave', 'password', 'contrasena', 'csrf', 'confirmacion')
+                        for s in ('clave', 'password', 'contrasena', 'csrf', 'confirmacion',
+                                  'token', 'secreto')
                     )
                 }
                 g.errores_campos = _asociar_mensaje_al_campo_del_formulario(str(error))

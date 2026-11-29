@@ -1,20 +1,20 @@
 """Datos de préstamos y sus escrituras atómicas; no decide elegibilidad ni plazos."""
 
 from collections import Counter
-from datetime import datetime
 import json
 
 from dominio.compartido.validacion import Conflicto
 from dominio.gestion_control.politica_prestamo import HorarioAtencion, PoliticaPrestamo
 from dominio.gestion_personas_usuarios.persona import PersonaParaPrestamo
 from dominio.gestion_prestamos.prestamo import (
-    BienParaEntrega, DatosParaValidarPrestamo, CupoArticulos, DetalleEntregaPlanificado, EstadoPrestamo,
-    ParticipantePrestamo, SolicitanteEntrega, SolicitudPrestamo, TipoPrestamo,
+    BienParaEntrega, DatosParaValidarPrestamo, CupoArticulos,
+    Prestamo, SolicitanteEntrega, SolicitudPrestamo, TipoPrestamo,
 )
 from dominio.gestion_prestamos.reserva import EN_ESPERA, ESTADOS_PENDIENTES
-from dominio.gestion_prestamos.devolucion import EVALUACIONES_DANIO
-from dominio.gestion_recursos.bien_material import CondicionBien, EstadoBien
+from dominio.gestion_prestamos.devolucion import EVENTO_DEVOLUCION, EVALUACIONES_DANIO
+from dominio.gestion_recursos.bien_material import EstadoBien
 from repositorio.base_datos.base_sql import RepositorioSQL
+from repositorio.recursos.repositorio_bien_material_sql import RepositorioBienMaterialSQL
 from repositorio.personas_usuarios.repositorio_persona_sql import CONSULTA_PARA_PRESTAMO
 from repositorio.control.repositorio_sancion_sql import RepositorioSancionSQL
 
@@ -49,36 +49,12 @@ EVALUACION_DANIO_SQL = '(' + _CONSULTA_EVALUACION_DANIO.format(
 
 
 class RepositorioPrestamoSQL(RepositorioSQL):
+    @property
+    def bienes(self):
+        return RepositorioBienMaterialSQL(self.conexion, self._cursor)
 
-    def consultar_condiciones_prestamo(self, documento):
-        persona = self.consultar_sql(CONSULTA_PARA_PRESTAMO + ' WHERE p.dni=%s', (documento,), una=True)
-        tipo = persona['tipo'] if persona else None
-        politicas = self.consultar_sql(
-            '''SELECT c.nombre AS categoria,p.plazo_maximo,p.unidad_plazo,p.permite_salida
-            FROM politica_prestamo p JOIN categoria_recurso c ON c.id_categoria=p.id_categoria
-            WHERE p.tipo_persona=%s AND p.vigente=TRUE ORDER BY c.nombre''',
-            (tipo,),
-        )
-        limite = self.consultar_sql(
-            'SELECT maximo_articulos FROM limite_articulos_prestamo WHERE tipo_persona=%s',
-            (tipo,),
-            una=True,
-        )
-        pendientes = self._consultar_bienes_pendientes((documento,))[documento]
-        reservas = self._contar_reservas_activas((documento,))[documento]
-        horario = self.consultar_sql(
-            '''SELECT TIME_FORMAT(hora_apertura,'%H:%i') AS apertura,
-            TIME_FORMAT(hora_cierre,'%H:%i') AS cierre FROM configuracion_general WHERE id_configuracion=1''',
-            una=True,
-        )
-        return {
-            'persona': persona,
-            'politicas': politicas,
-            'limite': limite['maximo_articulos'] if limite else None,
-            'pendientes': len(pendientes),
-            'reservas': reservas,
-            'horario': horario,
-        }
+    def consultar_persona_para_prestamo(self, documento):
+        return self.consultar_sql(CONSULTA_PARA_PRESTAMO + ' WHERE p.dni=%s', (documento,), una=True)
 
     @property
     def sanciones(self):
@@ -157,11 +133,11 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             )
         return prestamo
 
-    def consultar_prestamo(self, identificador, bloquear=False):
+    def consultar_prestamo(self, identificador):
         fila = self.consultar_sql(
             f'''SELECT p.*,CONCAT(per.nombres,' ',per.apellidos) AS solicitante,
             {ESTADO_SQL} AS estado_actual FROM prestamo p JOIN persona per ON per.dni=p.dni_persona
-            WHERE p.id_prestamo=%s''' + (' FOR UPDATE' if bloquear else ''),
+            WHERE p.id_prestamo=%s''',
             (identificador,),
             una=True,
         )
@@ -177,7 +153,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             LEFT JOIN sancion s ON s.id_sancion=(SELECT sx.id_sancion FROM sancion sx
                 WHERE sx.id_detalle=d.id_detalle
                 ORDER BY (sx.estado='ACTIVA') DESC,sx.id_sancion DESC LIMIT 1)
-            WHERE d.id_prestamo=%s ORDER BY b.id_bien''' + (' FOR UPDATE' if bloquear else ''),
+            WHERE d.id_prestamo=%s ORDER BY b.id_bien''',
             (identificador,),
         )
         fila['participantes'] = self.consultar_sql(
@@ -358,50 +334,39 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         )
 
     def guardar_entrega_prestamo(
-        self, solicitud: SolicitudPrestamo, plan: list[DetalleEntregaPlanificado], fecha: datetime,
+        self, prestamo: Prestamo,
     ) -> int:
         identificador = self.insertar_fila_sql(
             'prestamo',
             {
-                'dni_persona': solicitud.dni_persona,
-                'dni_encargado': solicitud.dni_encargado,
-                'tipo_prestamo': solicitud.tipo_prestamo,
-                'fecha_solicitud': fecha,
-                'fecha_entrega': fecha,
-                'estado': EstadoPrestamo.ACTIVO,
-                'observaciones': solicitud.observaciones_registro,
+                'dni_persona': prestamo.dni_persona,
+                'dni_encargado': prestamo.dni_encargado,
+                'tipo_prestamo': prestamo.tipo_prestamo,
+                'fecha_solicitud': prestamo.fecha_solicitud,
+                'fecha_entrega': prestamo.fecha_entrega,
+                'estado': prestamo.estado,
+                'observaciones': prestamo.observaciones,
             },
         )
-        for detalle in plan:
+        for detalle in prestamo.detalles:
             self.insertar_fila_sql('detalle_prestamo', {
                 'id_prestamo': identificador,
                 'id_bien': detalle.id_bien,
                 'id_politica': detalle.id_politica,
                 'fecha_limite_devolucion': detalle.fecha_limite_devolucion,
-                'condicion_entrega': CondicionBien.BUENO,
+                'condicion_entrega': detalle.condicion_entrega,
                 'observaciones_entrega': detalle.observaciones_entrega,
             })
-            self.ejecutar_escritura_sql(
-                "UPDATE bien_material SET estado='PRESTADO' WHERE id_bien=%s AND estado=%s",
-                (detalle.id_bien, detalle.estado_anterior),
+            self.bienes.cambiar_estado_bien_material(
+                detalle.id_bien, detalle.estado_bien, EstadoBien.PRESTADO,
+                f'Entrega del préstamo #{identificador}.', prestamo.dni_encargado,
             )
-            if self._cursor.rowcount != 1:
-                raise Conflicto('El inventario cambió durante la entrega.')
-            self.registrar_historial_estado(
-                'BIEN_MATERIAL',
-                detalle.id_bien,
-                detalle.estado_anterior,
-                'PRESTADO',
-                solicitud.dni_encargado,
-                f'Entrega del préstamo #{identificador}.',
-            )
-        if solicitud.tipo_prestamo is TipoPrestamo.GRUPAL:
-            for documento in solicitud.participantes:
-                participante = ParticipantePrestamo(dni_persona=documento, id_prestamo=identificador)
+        if prestamo.tipo_prestamo is TipoPrestamo.GRUPAL:
+            for participante in prestamo.participantes:
                 self.insertar_fila_sql(
                     'participante_prestamo',
                     {
-                        'id_prestamo': participante.id_prestamo,
+                        'id_prestamo': identificador,
                         'dni_persona': participante.dni_persona,
                     },
                 )
@@ -409,8 +374,8 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             'PRESTAMO',
             identificador,
             None,
-            'ACTIVO',
-            solicitud.dni_encargado,
+            prestamo.estado,
+            prestamo.dni_encargado,
             'Entrega registrada.',
         )
         return identificador
@@ -434,26 +399,19 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         )
         if self._cursor.rowcount != 1:
             raise Conflicto('El detalle ya fue recibido.')
-        self.ejecutar_escritura_sql(
-            'UPDATE bien_material SET estado=%s WHERE id_bien=%s',
-            (estado_bien, detalle.id_bien),
-        )
         nota = f'Recepción del préstamo #{detalle.id_prestamo}.'
-        datos = None
+        datos = {
+            'evento': EVENTO_DEVOLUCION,
+            'id_prestamo': detalle.id_prestamo,
+            'id_detalle': detalle.id_detalle,
+            'fecha_devolucion': detalle.fecha_devolucion.isoformat(),
+        }
         if evaluacion_danio is not None:
             nota = f'{nota} {EVALUACIONES_DANIO[evaluacion_danio]}. {detalle.observaciones_devolucion}'
-            datos = {
-                'id_detalle': detalle.id_detalle,
-                'evaluacion_danio': evaluacion_danio,
-                'fecha_devolucion': detalle.fecha_devolucion.isoformat(),
-            }
-        self.registrar_historial_estado(
-            'BIEN_MATERIAL',
-            detalle.id_bien,
-            detalle.estado_bien,
-            estado_bien,
-            detalle.dni_encargado_devolucion,
-            nota[:255], datos=datos,
+            datos['evaluacion_danio'] = evaluacion_danio
+        self.bienes.cambiar_estado_bien_material(
+            detalle.id_bien, detalle.estado_bien, estado_bien, nota[:255],
+            detalle.dni_encargado_devolucion, datos=datos,
         )
 
         self._rechazar_ampliacion_pendiente(detalle.id_detalle, detalle.dni_encargado_devolucion)
@@ -496,14 +454,15 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             dni_objetivo=detalle['dni_encargado_devolucion'],
             datos={'fecha_devolucion_original': detalle['fecha_devolucion'].isoformat(sep=' '),
                    'condicion_original': detalle['condicion_devolucion'],
-                   'observacion_original': detalle['observaciones_devolucion']},
+                   'observacion_original': detalle['observaciones_devolucion'],
+                   'id_movimiento_original': movimiento['id_historial_estado']},
         )
         self.ejecutar_escritura_sql('''UPDATE detalle_prestamo SET fecha_devolucion=NULL,dni_encargado_devolucion=NULL,
             condicion_devolucion=NULL,observaciones_devolucion=NULL WHERE id_detalle=%s''', (detalle['id_detalle'],))
-        self.ejecutar_escritura_sql('UPDATE bien_material SET estado=%s WHERE id_bien=%s',
-                      (movimiento['estado_anterior'], detalle['id_bien']))
-        self.registrar_historial_estado('BIEN_MATERIAL', detalle['id_bien'], detalle['estado_bien'],
-                                     movimiento['estado_anterior'], actor, f'Rectificación: {motivo}'[:255])
+        self.bienes.cambiar_estado_bien_material(
+            detalle['id_bien'], detalle['estado_bien'], movimiento['estado_anterior'],
+            f'Rectificación: {motivo}'[:255], actor,
+        )
 
     def guardar_estado_prestamo(self, prestamo, nuevo, actor, motivo):
         self.ejecutar_escritura_sql(
@@ -514,11 +473,8 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         )
 
     def registrar_perdida_bien_material(self, prestamo, detalle, actor, motivo):
-        self.ejecutar_escritura_sql(
-            "UPDATE bien_material SET estado='PERDIDO' WHERE id_bien=%s", (detalle['id_bien'],)
-        )
-        self.registrar_historial_estado(
-            'BIEN_MATERIAL', detalle['id_bien'], detalle['estado_bien'], 'PERDIDO', actor, motivo
+        self.bienes.cambiar_estado_bien_material(
+            detalle['id_bien'], detalle['estado_bien'], EstadoBien.PERDIDO, motivo, actor,
         )
         self.registrar_historial_estado(
             'PRESTAMO',
