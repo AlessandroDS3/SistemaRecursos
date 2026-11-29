@@ -40,7 +40,8 @@ class RepositorioCuentaSQL(RepositorioSQL):
 
     def consultar_cuenta_para_cambiar_clave(self, identificador: int) -> dict | None:
         return self.consultar_sql(
-            '''SELECT u.id_usuario,u.dni_persona,u.contrasena_hash,u.debe_cambiar_clave,u.estado_cuenta,p.estado AS estado_persona
+            '''SELECT u.id_usuario,u.dni_persona,u.nombre_usuario,u.rol,u.contrasena_hash,
+                u.debe_cambiar_clave,u.estado_cuenta,p.estado AS estado_persona
             FROM usuario_sistema u JOIN persona p ON p.dni=u.dni_persona
             WHERE u.id_usuario=%s FOR UPDATE''',
             (identificador,),

@@ -2,10 +2,10 @@
 {% macro formulario_de_evaluacion_de_sancion(accion) %}
   <form method="post" action="{{ accion }}" class="formulario">
     {{ campo_oculto_csrf() }}
-    <label>Tipo de incidencia
+    <label>Causa de la sanción
       <select name="causa" required>
         <option value="PERDIDA">Pérdida confirmada</option>
-        <option value="DANIO">Daño que requiere reparación o reposición</option>
+        <option value="DANIO">Daño atribuible al usuario</option>
         <option value="SALIDA_NO_AUTORIZADA">Salida sin autorización</option>
         <option value="CUSTODIA">Incumplimiento de custodia</option>
       </select>
@@ -19,7 +19,11 @@
     <label>Justificación
       <textarea name="motivo" maxlength="255" required></textarea>
     </label>
-    <p class="suave">Confirma la incidencia. Excluye el desgaste normal y los daños previos.{% if g.usuario.rol != 'ADMINISTRADOR' %} Solo el administrador aplica una sanción muy grave.{% endif %}</p>
+    <label class="check" data-confirmacion-danio>
+      <input type="checkbox" name="confirma_danio_atribuible" value="1">
+      Confirmo que el usuario causó un daño adicional y que la justificación lo explica.
+    </label>
+    <p class="suave">Confirma la falta. Excluye el desgaste normal y los daños previos.{% if g.usuario.rol != 'ADMINISTRADOR' %} Solo el administrador aplica una sanción muy grave.{% endif %}</p>
     <button>Registrar evaluación</button>
   </form>
 {% endmacro %}

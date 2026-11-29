@@ -1,6 +1,6 @@
 """Reglas puras de entrega y cálculo de estado. Los datos se cargan bajo bloqueo."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from datetime import datetime
 from typing import TypedDict
 
@@ -8,7 +8,9 @@ from dominio.compartido.codigos import Codigo
 from dominio.compartido.validacion import (
     Conflicto,
     NoEncontrado,
+    normalizar_fecha_hora_utc,
     validar_dni,
+    validar_entero,
     validar_lista_de_ids_de_bienes,
     validar_texto,
 )
@@ -16,8 +18,8 @@ from dominio.gestion_personas_usuarios.persona import (
     PersonaParaPrestamo,
     validar_elegibilidad_del_solicitante,
 )
-from dominio.gestion_control.politica_prestamo import HorarioAtencion, PoliticaPrestamo
-from dominio.gestion_recursos.bien_material import EstadoBien
+from dominio.gestion_control.politica_prestamo import HorarioAtencion, PoliticaPrestamo, UnidadPlazo
+from dominio.gestion_recursos.bien_material import CondicionBien, EstadoBien
 
 
 class TipoPrestamo(Codigo):
@@ -46,6 +48,136 @@ FILTROS_ESTADO_PRESTAMO = {
 }
 
 
+@dataclass(frozen=True, kw_only=True)
+class ParticipantePrestamo:
+    dni_persona: str
+    id_prestamo: int | None = None
+    id_participante: int | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class DetallePrestamo:
+    fecha_limite_devolucion: datetime
+    id_detalle: int | None = None
+    id_prestamo: int | None = None
+    id_bien: int | None = None
+    id_recurso: int | None = None
+    id_politica: int | None = None
+    fecha_devolucion: datetime | None = None
+    fecha_regularizacion: datetime | None = None
+    condicion_entrega: CondicionBien | None = None
+    condicion_devolucion: CondicionBien | None = None
+    dni_encargado_devolucion: str | None = None
+    observaciones_entrega: str | None = None
+    observaciones_devolucion: str | None = None
+    ampliado: bool = False
+    estado_bien: EstadoBien | None = None
+
+    @classmethod
+    def desde_diccionario(cls, fila) -> 'DetallePrestamo':
+        return cls(**{campo.name: fila[campo.name] for campo in fields(cls) if campo.name in fila})
+
+    def esta_pendiente(self) -> bool:
+        return self.fecha_devolucion is None and self.fecha_regularizacion is None
+
+    def esta_vencido(self, ahora: datetime) -> bool:
+        return self.esta_pendiente() and self.fecha_limite_devolucion < ahora
+
+    def hay_retraso(self, ahora: datetime) -> bool:
+        return self.fecha_regularizacion is None and self.fecha_limite_devolucion < (self.fecha_devolucion or ahora)
+
+    def registrar_devolucion(
+        self, ahora: datetime, condicion: CondicionBien, encargado: str, observacion: str,
+    ) -> 'DetallePrestamo':
+        if not self.esta_pendiente():
+            raise Conflicto('El bien ya fue recibido.')
+        return replace(self, fecha_devolucion=ahora, condicion_devolucion=condicion,
+                       dni_encargado_devolucion=encargado, observaciones_devolucion=observacion or None)
+
+    def regularizar_por_reposicion(self, ahora: datetime) -> 'DetallePrestamo':
+        if not self.esta_pendiente():
+            raise Conflicto('El detalle ya fue recibido o regularizado.')
+        return replace(self, fecha_regularizacion=ahora)
+
+    def rectificar_devolucion(self) -> 'DetallePrestamo':
+        if self.fecha_devolucion is None:
+            raise Conflicto('Solo se rectifican devoluciones registradas.')
+        return replace(self, fecha_devolucion=None, condicion_devolucion=None,
+                       dni_encargado_devolucion=None, observaciones_devolucion=None)
+
+    def aplicar_ampliacion(self, nueva_fecha: datetime) -> 'DetallePrestamo':
+        if not self.esta_pendiente() or self.ampliado or nueva_fecha <= self.fecha_limite_devolucion:
+            raise Conflicto('El plazo cambió. Recarga el préstamo.')
+        return replace(self, fecha_limite_devolucion=nueva_fecha, ampliado=True)
+
+    def calcular_nuevo_plazo_de_devolucion(
+        self, cantidad, unidad, fecha_anterior, ahora: datetime, politica: PoliticaPrestamo,
+        horario: HorarioAtencion | None,
+    ) -> datetime:
+        cantidad = validar_entero(cantidad, 'Tiempo adicional', maximo=87600)
+        if unidad not in tuple(UnidadPlazo):
+            raise ValueError('Selecciona horas o días.')
+        actual = self.fecha_limite_devolucion
+        if actual != normalizar_fecha_hora_utc(fecha_anterior):
+            raise Conflicto('El plazo cambió. Recarga antes de volver a ampliar.')
+        if actual <= ahora or not self.esta_pendiente() or self.estado_bien != EstadoBien.PRESTADO:
+            raise Conflicto('Solo se amplían bienes prestados, no vencidos y pendientes de devolución.')
+        if self.ampliado:
+            raise Conflicto('Este bien ya recibió su única ampliación en este préstamo.')
+        extra = UnidadPlazo(unidad).duracion(cantidad)
+        if extra > politica.duracion:
+            raise ValueError('La ampliación no puede superar otro plazo de la política.')
+        try:
+            nueva = actual + extra
+        except OverflowError:
+            raise ValueError('La ampliación produce una fecha fuera de rango.') from None
+        if politica.unidad_plazo is UnidadPlazo.HORAS and (horario is None or nueva > horario.obtener_cierre_si_hay_atencion(actual)):
+            raise ValueError('La ampliación debe respetar el cierre de atención.')
+        return horario.calcular_proximo_dia_de_atencion(nueva) if horario is not None else nueva
+
+
+@dataclass(frozen=True, kw_only=True)
+class Prestamo:
+    dni_persona: str
+    id_prestamo: int | None = None
+    dni_encargado: str | None = None
+    tipo_prestamo: TipoPrestamo = TipoPrestamo.INDIVIDUAL
+    estado: EstadoPrestamo = EstadoPrestamo.ACTIVO
+    fecha_solicitud: datetime | None = None
+    fecha_entrega: datetime | None = None
+    observaciones: str | None = None
+    detalles: tuple[DetallePrestamo, ...] = ()
+    participantes: tuple[ParticipantePrestamo, ...] = ()
+
+    @classmethod
+    def desde_diccionario(cls, fila: dict) -> 'Prestamo':
+        valores = {campo.name: fila[campo.name] for campo in fields(cls)
+                   if campo.name in fila and campo.name not in {'detalles', 'participantes'}}
+        return cls(**valores, detalles=tuple(DetallePrestamo.desde_diccionario(d) for d in fila.get('detalles', ())),
+                   participantes=tuple(ParticipantePrestamo(
+                       dni_persona=p['dni_persona'], id_prestamo=fila.get('id_prestamo'),
+                       id_participante=p.get('id_participante'),
+                   ) for p in fila.get('participantes', ())))
+
+    def es_titular_o_integrante(self, documento: str) -> bool:
+        return self.dni_persona == documento or any(p.dni_persona == documento for p in self.participantes)
+
+    def obtener_detalle(self, identificador: int) -> DetallePrestamo:
+        for detalle in self.detalles:
+            if detalle.id_detalle == identificador:
+                return detalle
+        raise NoEncontrado('El bien no pertenece al préstamo.')
+
+    def calcular_estado(self, ahora: datetime) -> EstadoPrestamo:
+        pendientes = [detalle for detalle in self.detalles if detalle.esta_pendiente()]
+        if not pendientes:
+            return (EstadoPrestamo.REGULARIZADO if any(d.fecha_regularizacion for d in self.detalles)
+                    else EstadoPrestamo.DEVUELTO)
+        if any(detalle.esta_vencido(ahora) for detalle in pendientes):
+            return EstadoPrestamo.VENCIDO
+        return EstadoPrestamo.PARCIALMENTE_DEVUELTO if len(pendientes) < len(self.detalles) else EstadoPrestamo.ACTIVO
+
+
 @dataclass(frozen=True)
 class CupoArticulos:
     limite: int | None
@@ -72,6 +204,7 @@ class DetalleEntregaPlanificado:
     id_politica: int
     fecha_limite_devolucion: datetime
     estado_anterior: EstadoBien
+    observaciones_entrega: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -189,12 +322,3 @@ class PlazoDetallePrestamo(TypedDict, total=False):
     fecha_devolucion: datetime | None
     fecha_regularizacion: datetime | None
     fecha_limite_devolucion: datetime
-
-
-def calcular_estado_prestamo(detalles: list[PlazoDetallePrestamo], ahora: datetime) -> EstadoPrestamo:
-    pendientes = [d for d in detalles if d['fecha_devolucion'] is None and not d.get('fecha_regularizacion')]
-    if not pendientes:
-        return EstadoPrestamo.REGULARIZADO if any(d.get('fecha_regularizacion') for d in detalles) else EstadoPrestamo.DEVUELTO
-    if any(d['fecha_limite_devolucion'] < ahora for d in pendientes):
-        return EstadoPrestamo.VENCIDO
-    return EstadoPrestamo.PARCIALMENTE_DEVUELTO if len(pendientes) < len(detalles) else EstadoPrestamo.ACTIVO

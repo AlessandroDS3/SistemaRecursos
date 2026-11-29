@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 from dominio.compartido.validacion import Conflicto, convertir_fecha_local_de_lima_a_utc
 from dominio.gestion_control.politica_prestamo import ConfiguracionReservas, HorarioAtencion, PoliticaPrestamo
-from dominio.gestion_prestamos.reserva import EstadoReserva, Reserva
+from dominio.gestion_prestamos.reserva import DetalleReserva, EstadoReserva, Reserva
 from servicios.prestamos.servicio_reserva import ServicioAplicacionReserva
 
 
@@ -14,35 +14,35 @@ class CierreReservaTest(unittest.TestCase):
     def setUp(self):
         self.ahora = datetime(2026, 11, 23, 15)
         self.reserva = dict(
-            id_reserva=3, id_recurso=1, id_bien=7, dni_persona='20000001',
+            id_reserva=3, dni_persona='20000001',
             estado='LISTA_PARA_RETIRO', fecha_requerida=self.ahora - timedelta(days=1),
             fecha_solicitud=self.ahora - timedelta(days=2),
             fecha_limite_vencimiento=self.ahora - timedelta(seconds=1),
-            tipo_gestion='RESERVA', observaciones='', salida_solicitada=False,
+            observaciones='', salida_solicitada=False,
             fecha_preparacion=self.ahora - timedelta(days=1), id_prestamo_ref=None,
         )
         self.repo = MagicMock()
         self.repo.transaccion.return_value.__enter__.return_value = self.repo
         self.repo.consultar_reserva.side_effect = lambda *args, **kwargs: dict(self.reserva)
+        self.linea = dict(id_detalle_reserva=8, id_reserva=3, id_recurso=1, id_bien=7)
+        self.repo.consultar_lineas_de_reserva.side_effect = lambda *args, **kwargs: [dict(self.linea)]
         self.repo.consultar_fecha_actual.return_value = self.ahora
         self.repo.consultar_cuenta_con_rol.return_value = dict(
             dni_persona='10000002', estado_cuenta='ACTIVA', estado_persona='ACTIVA',
             permisos={'PRESTAMOS_GESTIONAR'},
         )
-        self.repo.guardar_cambios_reserva.side_effect = lambda reserva: self.reserva.update(
-            estado=reserva.estado, id_bien=reserva.id_bien,
-        )
+        self.repo.guardar_cambios_reserva.side_effect = lambda reserva: self.reserva.update(estado=reserva.estado)
         self.servicio = ServicioAplicacionReserva(self.repo)
 
     def test_cierre_manual_libera_bien_y_conserva_vinculo_historico(self):
         for accion, estado in (('cancelar', 'CANCELADA'), ('rechazar', 'RECHAZADA'),
                                ('expirar', 'EXPIRADA')):
             with self.subTest(accion=accion):
-                self.reserva.update(estado='LISTA_PARA_RETIRO', id_bien=7)
+                self.reserva.update(estado='LISTA_PARA_RETIRO')
                 self.repo.cambiar_estado_bien_reservado.reset_mock()
                 getattr(self.servicio, accion + '_reserva')(3, {'motivo': 'Cierre solicitado'}, 2)
                 self.assertEqual(self.reserva['estado'], estado)
-                self.assertEqual(self.reserva['id_bien'], 7)
+                self.assertEqual(self.repo.guardar_cambios_reserva.call_args.args[0].detalles[0].id_bien, 7)
                 self.repo.cambiar_estado_bien_reservado.assert_called_once_with(
                     7, 'DISPONIBLE', 'RESERVADO', '10000002', 3,
                 )
@@ -51,28 +51,31 @@ class CierreReservaTest(unittest.TestCase):
         self.repo.consultar_reservas_vencidas.return_value = [3]
         self.assertEqual(self.servicio.expirar_reservas_vencidas(), 1)
         self.assertEqual(self.reserva['estado'], 'EXPIRADA')
-        self.assertEqual(self.reserva['id_bien'], 7)
+        self.assertEqual(self.repo.guardar_cambios_reserva.call_args.args[0].detalles[0].id_bien, 7)
         self.assertEqual(self.servicio.expirar_reservas_vencidas(), 0)
         self.repo.cambiar_estado_bien_reservado.assert_called_once_with(
             7, 'DISPONIBLE', 'RESERVADO', None, 3,
         )
 
     def test_cierre_sin_bien_no_modifica_inventario(self):
-        self.reserva.update(estado='EN_ESPERA', id_bien=None)
+        self.reserva.update(estado='EN_ESPERA')
+        self.linea['id_bien'] = None
         self.servicio.cancelar_reserva(3, {}, 2)
         self.assertEqual(self.reserva['estado'], 'CANCELADA')
-        self.assertIsNone(self.reserva['id_bien'])
+        self.assertIsNone(self.repo.guardar_cambios_reserva.call_args.args[0].detalles[0].id_bien)
         self.repo.cambiar_estado_bien_reservado.assert_not_called()
 
 
 class FechasReservaTest(unittest.TestCase):
     def test_reserva_atendida_conserva_identidad_y_no_admite_otro_cierre(self):
         ahora = datetime(2026, 11, 23, 15)
-        reserva = Reserva(dni_persona='20000001', id_recurso=1, id_reserva=4,
+        reserva = Reserva(dni_persona='20000001', detalles=(DetalleReserva(id_recurso=1),), id_reserva=4,
                           fecha_solicitud=ahora - timedelta(hours=1), fecha_requerida=ahora)
-        preparada = reserva.asignar_bien_para_retiro(7, ahora, ahora + timedelta(hours=2))
+        preparada = reserva.marcar_lista_para_retiro(
+            (reserva.detalles[0].asignar_bien(7),), ahora, ahora + timedelta(hours=2),
+        )
         atendida = preparada.marcar_atendida_con_prestamo(12, ahora)
-        self.assertEqual((atendida.identificador, atendida.id_bien, atendida.id_prestamo_ref), (4, 7, 12))
+        self.assertEqual((atendida.identificador, atendida.detalles[0].id_bien, atendida.id_prestamo_ref), (4, 7, 12))
         self.assertIs(atendida.estado, EstadoReserva.ATENDIDA)
         self.assertIs(reserva.estado, EstadoReserva.EN_ESPERA)
         with self.assertRaises(Conflicto):

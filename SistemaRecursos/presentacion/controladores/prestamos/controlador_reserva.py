@@ -78,7 +78,7 @@ class ControladorReserva:
     def consultar_reserva(self, identificador):
         gestionar = g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR')
         reserva = self.servicio.consultar_reserva(identificador, g.usuario.dni, gestionar)
-        recursos_reservados = {bien['id_recurso'] for bien in reserva.get('bienes', [reserva])}
+        recursos_reservados = {bien['id_recurso'] for bien in reserva['bienes']}
         condiciones = [
             recurso for recurso in self.servicio.consultar_recursos_para_reserva(reserva['dni_persona'])
             if recurso['id_recurso'] in recursos_reservados

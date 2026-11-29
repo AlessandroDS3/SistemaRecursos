@@ -2,7 +2,7 @@
 
 from dominio.compartido.validacion import NoEncontrado
 from repositorio.base_datos.base_sql import RepositorioSQL
-from repositorio.prestamos.repositorio_prestamo_sql import ESTADO_SQL, SITUACION_BIEN_SQL
+from repositorio.prestamos.repositorio_prestamo_sql import ESTADO_SQL, EVALUACION_DANIO_SQL, SITUACION_BIEN_SQL
 
 TABLAS_DETALLE = '''FROM detalle_prestamo d
     JOIN prestamo p ON p.id_prestamo=d.id_prestamo
@@ -48,7 +48,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
             prestamos=[],
             historial_prestamos=[],
             historial_bienes=[],
-            incidencias=[],
+            incidencias_historicas=[],
             sanciones=[],
             historial_sanciones=[],
             reservas=[],
@@ -95,7 +95,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
             {CONTEXTO_DETALLE},{ESTADO_SQL} AS estado_prestamo,b.estado AS estado_bien,
             CONCAT(ent.nombres,' ',ent.apellidos) AS entregado_por,
             CONCAT(dev.nombres,' ',dev.apellidos) AS recibido_por,
-            {SITUACION_BIEN_SQL} AS situacion
+            {SITUACION_BIEN_SQL} AS situacion,{EVALUACION_DANIO_SQL} AS evaluacion_danio
             {TABLAS_DETALLE}
             LEFT JOIN persona ent ON ent.dni=p.dni_encargado
             LEFT JOIN persona dev ON dev.dni=d.dni_encargado_devolucion
@@ -106,30 +106,35 @@ class RepositorioHistorialSQL(RepositorioSQL):
         resultado['historial_prestamos'] = self.consultar_sql(
             f'''SELECT h.*,
             p.id_prestamo,p.dni_persona,p.tipo_prestamo,
+            solicitud.id_detalle AS id_detalle_solicitud,
             CONCAT(per.nombres,' ',per.apellidos) AS solicitante,
             CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
             FROM historial_estado h JOIN prestamo p ON p.id_prestamo=h.id_entidad
             JOIN persona per ON per.dni=p.dni_persona
             LEFT JOIN persona reg ON reg.dni=h.dni_responsable
+            LEFT JOIN solicitud_ampliacion solicitud
+                ON h.estado_nuevo='SOLICITUD_RECHAZADA' AND h.datos->>'$.id_detalle' IS NULL
+                AND solicitud.id_prestamo=p.id_prestamo
+                AND solicitud.id_solicitud=CAST(SUBSTRING(REGEXP_SUBSTR(h.observacion, '^Solicitud #[0-9]+'), 12) AS UNSIGNED)
             WHERE h.entidad='PRESTAMO' AND {alcance_prestamo}
             ORDER BY h.fecha,h.id_historial_estado''',
             parametros,
         )
 
-        resultado['incidencias'] = self.consultar_sql(
-            f'''SELECT i.*,{CONTEXTO_DETALLE},
+        resultado['incidencias_historicas'] = self.consultar_sql(
+            f'''SELECT h.*,{CONTEXTO_DETALLE},
+            h.datos->>'$.id_incidencia' AS id_incidencia,h.datos->>'$.causa' AS causa,
             CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
-            {TABLAS_DETALLE} JOIN incidencia i ON i.id_detalle=d.id_detalle
-            LEFT JOIN persona reg ON reg.dni=i.dni_registrador
-            WHERE {alcance} ORDER BY i.fecha,i.id_incidencia''',
+            {TABLAS_DETALLE} JOIN historial_estado h ON h.entidad='INCIDENCIA_HISTORICA' AND h.id_entidad=d.id_detalle
+            LEFT JOIN persona reg ON reg.dni=h.dni_responsable
+            WHERE {alcance} ORDER BY h.fecha,h.id_historial_estado''',
             parametros,
         )
         resultado['sanciones'] = self.consultar_sql(
             f'''SELECT s.*,{CONTEXTO_DETALLE},
-            CONCAT(lev.nombres,' ',lev.apellidos) AS levantada_por
-            {TABLAS_DETALLE} JOIN incidencia i ON i.id_detalle=d.id_detalle
-            JOIN sancion s ON s.id_incidencia_ref=i.id_incidencia
-            LEFT JOIN persona lev ON lev.dni=s.dni_levantamiento
+            CONCAT(lev.nombres,' ',lev.apellidos) AS cerrada_por
+            {TABLAS_DETALLE} JOIN sancion s ON s.id_detalle=d.id_detalle
+            LEFT JOIN persona lev ON lev.dni=s.dni_cierre
             WHERE {alcance} ORDER BY s.fecha,s.id_sancion''',
             parametros,
         )
@@ -137,8 +142,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
             f'''SELECT h.*,
             s.id_sancion,{CONTEXTO_DETALLE},
             CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
-            {TABLAS_DETALLE} JOIN incidencia i ON i.id_detalle=d.id_detalle
-            JOIN sancion s ON s.id_incidencia_ref=i.id_incidencia
+            {TABLAS_DETALLE} JOIN sancion s ON s.id_detalle=d.id_detalle
             JOIN historial_estado h ON h.entidad='SANCION' AND h.id_entidad=s.id_sancion
             LEFT JOIN persona reg ON reg.dni=h.dni_responsable
             WHERE {alcance} ORDER BY h.fecha,h.id_historial_estado''',
@@ -150,6 +154,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
         if por_bien:
             resultado['historial_bienes'] = self.consultar_sql(
                 '''SELECT h.*,
+                h.datos->>'$.entregado_a' AS entregado_a,
                 b.codigo_inventario,r.nombre AS recurso,
                 CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
                 FROM historial_estado h JOIN bien_material b ON b.id_bien=h.id_entidad
@@ -160,32 +165,32 @@ class RepositorioHistorialSQL(RepositorioSQL):
                 parametros,
             )
         if not solo_prestamos:
-            condicion = ('re.id_bien=%s' if por_bien else
-                         '(principal.dni_persona=%s OR JSON_CONTAINS(principal.participantes,JSON_QUOTE(%s)))')
+            condicion = ('linea.id_bien=%s' if por_bien else
+                         '(re.dni_persona=%s OR JSON_CONTAINS(re.participantes,JSON_QUOTE(%s)))')
             seleccion = (sujeto['id_bien'],) if por_bien else (valor, valor)
             tablas_reserva = '''FROM reserva re
-                JOIN reserva principal ON principal.id_reserva=COALESCE(re.id_reserva_principal,re.id_reserva)
+                JOIN detalle_reserva linea ON linea.id_reserva=re.id_reserva
                 JOIN persona per ON per.dni=re.dni_persona
-                JOIN recurso r ON r.id_recurso=re.id_recurso
-                LEFT JOIN bien_material b ON b.id_bien=re.id_bien'''
+                JOIN recurso r ON r.id_recurso=linea.id_recurso
+                LEFT JOIN bien_material b ON b.id_bien=linea.id_bien'''
             resultado['reservas'] = self.consultar_sql(
-                f'''SELECT principal.id_reserva,re.dni_persona,re.tipo_gestion,
+                f'''SELECT re.id_reserva,re.dni_persona,
                 re.fecha_solicitud,re.fecha_requerida,re.estado,re.observaciones,
                 CONCAT(per.nombres,' ',per.apellidos) AS solicitante,
                 r.nombre AS recurso,b.codigo_inventario
                 {tablas_reserva} WHERE {condicion}
-                ORDER BY re.fecha_solicitud,re.id_reserva''',
+                ORDER BY re.fecha_solicitud,re.id_reserva,linea.id_detalle_reserva''',
                 seleccion,
             )
-            condicion_historial = condicion if por_bien else condicion + ' AND re.id_reserva_principal IS NULL'
+            condicion_historial = ('EXISTS(SELECT 1 FROM detalle_reserva d WHERE d.id_reserva=re.id_reserva '
+                                   'AND d.id_bien=%s)' if por_bien else condicion)
             resultado['historial_reservas'] = self.consultar_sql(
                 f'''SELECT h.*,
-                principal.id_reserva,re.dni_persona,
+                re.id_reserva,re.dni_persona,
                 CONCAT(per.nombres,' ',per.apellidos) AS solicitante,
-                r.nombre AS recurso,b.codigo_inventario,
                 CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
-                {tablas_reserva}
-                JOIN historial_estado h ON h.entidad='RESERVA' AND h.id_entidad=principal.id_reserva
+                FROM reserva re JOIN persona per ON per.dni=re.dni_persona
+                JOIN historial_estado h ON h.entidad='RESERVA' AND h.id_entidad=re.id_reserva
                 LEFT JOIN persona reg ON reg.dni=h.dni_responsable
                 WHERE {condicion_historial} ORDER BY h.fecha,h.id_historial_estado''',
                 seleccion,

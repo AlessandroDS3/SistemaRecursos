@@ -1,5 +1,6 @@
 """Reglas sin base de datos de SEG-01, SEG-02, AUT-01, AUT-02, MAN-01, AMP-01 y REP-01."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 import unittest
 
@@ -9,19 +10,18 @@ from dominio.gestion_personas_usuarios.sesion import (
     INACTIVIDAD_MAXIMA,
     AccesoBloqueado,
     LimitadorIntentos,
+    SesionUsuario,
     calcular_huella_del_token_de_sesion,
-    sesion_vigente,
 )
 from dominio.gestion_prestamos.solicitud_ampliacion import (
     SolicitudAmpliacion,
     exigir_solicitud_ampliacion_pendiente,
     exigir_titular_del_prestamo_para_ampliacion,
 )
-from dominio.gestion_recursos.bien_material import BienMaterial, generar_identificador_sistema
-from dominio.gestion_recursos.mantenimiento import (
-    AperturaMantenimiento,
-    CierreMantenimiento,
-    validar_apertura_mantenimiento,
+from dominio.gestion_recursos.bien_material import (
+    BienMaterial,
+    generar_identificador_sistema,
+    validar_cambio_estado_bien_material,
 )
 from presentacion.reportes.csv_reportes import _sanear_valor_para_csv
 
@@ -73,20 +73,21 @@ class LimitadorIntentosTest(unittest.TestCase):
 class SesionVigenteTest(unittest.TestCase):
     def setUp(self):
         self.ahora = datetime(2026, 11, 24, 12, 0)
-        self.fila = dict(id_usuario=7, fecha_inicio=self.ahora - timedelta(hours=1),
-                         ultima_actividad=self.ahora - timedelta(minutes=5), fecha_cierre=None)
+        self.sesion = SesionUsuario(
+            id_sesion='huella', id_usuario=7, fecha_inicio=self.ahora - timedelta(hours=1),
+            ultima_actividad=self.ahora - timedelta(minutes=5),
+        )
 
     def test_sesion_activa_y_propia(self):
-        self.assertTrue(sesion_vigente(self.fila, 7, self.ahora))
+        self.assertTrue(self.sesion.esta_vigente(7, self.ahora))
 
     def test_rechaza_otra_cuenta_cerrada_inactiva_o_demasiado_larga(self):
-        self.assertFalse(sesion_vigente(self.fila, 8, self.ahora))
-        self.assertFalse(sesion_vigente(None, 7, self.ahora))
-        self.assertFalse(sesion_vigente(dict(self.fila, fecha_cierre=self.ahora), 7, self.ahora))
-        inactiva = dict(self.fila, ultima_actividad=self.ahora - INACTIVIDAD_MAXIMA - timedelta(seconds=1))
-        self.assertFalse(sesion_vigente(inactiva, 7, self.ahora))
-        larga = dict(self.fila, fecha_inicio=self.ahora - DURACION_MAXIMA - timedelta(seconds=1))
-        self.assertFalse(sesion_vigente(larga, 7, self.ahora))
+        self.assertFalse(self.sesion.esta_vigente(8, self.ahora))
+        self.assertFalse(replace(self.sesion, fecha_cierre=self.ahora).esta_vigente(7, self.ahora))
+        inactiva = replace(self.sesion, ultima_actividad=self.ahora - INACTIVIDAD_MAXIMA - timedelta(seconds=1))
+        self.assertFalse(inactiva.esta_vigente(7, self.ahora))
+        larga = replace(self.sesion, fecha_inicio=self.ahora - DURACION_MAXIMA - timedelta(seconds=1))
+        self.assertFalse(larga.esta_vigente(7, self.ahora))
 
     def test_huella_de_sesion_no_expone_el_token(self):
         self.assertNotEqual(calcular_huella_del_token_de_sesion('abc'), 'abc')
@@ -113,31 +114,18 @@ class BienMaterialCierreTest(unittest.TestCase):
 
 
 class MantenimientoTest(unittest.TestCase):
-    def test_apertura_valida_tipo_motivo_y_fecha(self):
-        with self.assertRaises(ValueError):
-            AperturaMantenimiento(tipo='OTRO', motivo='Revisión')
-        with self.assertRaises(ValueError):
-            AperturaMantenimiento(tipo='PREVENTIVO', motivo='  ')
-        ayer = (datetime.now(LIMA) - timedelta(days=1)).date().isoformat()
-        with self.assertRaisesRegex(ValueError, 'anterior a hoy'):
-            AperturaMantenimiento(tipo='PREVENTIVO', motivo='Limpieza', fecha_fin_estimada=ayer)
-        apertura = AperturaMantenimiento(tipo='CORRECTIVO', motivo='Pantalla', fecha_fin_estimada='')
-        self.assertIsNone(apertura.fecha_fin_estimada)
+    def test_solo_disponible_o_danado_pasa_a_mantenimiento_manualmente(self):
+        for estado in ('DISPONIBLE', 'DANADO'):
+            validar_cambio_estado_bien_material(estado, 'MANTENIMIENTO', estado)
+        for estado in ('PRESTADO', 'RESERVADO', 'PERDIDO'):
+            with self.subTest(estado=estado), self.assertRaises(Conflicto):
+                validar_cambio_estado_bien_material(estado, 'MANTENIMIENTO', estado)
 
-    def test_cierre_exige_resultado_y_observacion(self):
-        with self.assertRaises(ValueError):
-            CierreMantenimiento(resultado='PRESTADO', observacion='ok')
-        with self.assertRaises(ValueError):
-            CierreMantenimiento(resultado='DISPONIBLE', observacion='')
-
-    def test_no_abre_con_prestamo_pendiente_ni_dos_veces(self):
+    def test_recepcion_no_acepta_un_estado_operativo_ajeno(self):
+        for estado in ('DISPONIBLE', 'DANADO'):
+            validar_cambio_estado_bien_material('MANTENIMIENTO', estado, 'MANTENIMIENTO')
         with self.assertRaises(Conflicto):
-            validar_apertura_mantenimiento('DISPONIBLE', {'id_mantenimiento': 1}, None)
-        with self.assertRaises(Conflicto):
-            validar_apertura_mantenimiento('PRESTADO', None, {'id_prestamo': 3})
-        with self.assertRaises(Conflicto):
-            validar_apertura_mantenimiento('PERDIDO', None, None)
-        validar_apertura_mantenimiento('DANADO', None, None)
+            validar_cambio_estado_bien_material('MANTENIMIENTO', 'PERDIDO', 'MANTENIMIENTO')
 
 
 class SolicitudAmpliacionTest(unittest.TestCase):
@@ -151,7 +139,7 @@ class SolicitudAmpliacionTest(unittest.TestCase):
         with self.assertRaises(NoEncontrado):
             exigir_solicitud_ampliacion_pendiente(None)
         with self.assertRaises(Conflicto):
-            exigir_solicitud_ampliacion_pendiente({'estado': 'APROBADA'})
+            exigir_solicitud_ampliacion_pendiente(dict(estado='APROBADA', cantidad=1, unidad='DIAS', motivo='Proyecto'))
         with self.assertRaises(PermissionError):
             exigir_titular_del_prestamo_para_ampliacion('20000001', '20000002')
         exigir_titular_del_prestamo_para_ampliacion('20000001', '20000001')

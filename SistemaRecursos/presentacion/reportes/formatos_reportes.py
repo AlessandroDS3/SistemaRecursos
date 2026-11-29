@@ -1,6 +1,7 @@
 """Formatos y visibilidad del HTML; no alteran los datos ni las columnas del CSV."""
 
 from dataclasses import dataclass, replace
+from dominio.gestion_prestamos.devolucion import EVALUACIONES_DANIO
 from servicios.reportes.catalogo_reportes import CampoReporte, REPORTES
 from servicios.reportes.historial import CIERRES_SANCION
 
@@ -11,7 +12,10 @@ class CampoVistaReporte(CampoReporte):
     en_tabla: bool = True
 
 
-ETIQUETAS_VALORES = {'DANADO': 'Dañado', 'TARDIA': 'Tardía', 'PRESTAMO': 'Solicitud de préstamo'}
+ETIQUETAS_VALORES = {
+    **EVALUACIONES_DANIO,
+    'DANADO': 'Dañado', 'TARDIA': 'Tardía', 'PRESTAMO': 'Solicitud de préstamo',
+}
 FORMATOS = {
     'id_prestamo': 'prestamo',
     'solicitante': 'persona',
@@ -23,7 +27,7 @@ FORMATOS = {
     'fecha_requerida': 'fecha',
     'fecha_limite_vencimiento': 'fecha',
     'fecha': 'fecha',
-    'fecha_levantamiento': 'fecha',
+    'fecha_cierre': 'fecha',
     'fecha_fin': 'fecha',
     'fecha_regularizacion': 'fecha',
     'gravedad': 'estado',
@@ -36,7 +40,7 @@ FORMATOS = {
     'tipo_evento': 'estado',
     'estado_actual': 'estado',
     'condicion_devolucion': 'etiqueta',
-    'tipo_gestion': 'etiqueta',
+    'evaluacion_danio': 'etiqueta',
     'tipo_persona': 'etiqueta',
     'retraso_minutos': 'duracion',
     'id_sancion': 'numero',
@@ -49,7 +53,7 @@ def etiqueta_reporte(valor):
 
 
 def etiqueta_cierre_sancion(sancion):
-    if sancion.get('fecha_levantamiento') and sancion['estado'] in CIERRES_SANCION:
+    if sancion.get('fecha_cierre') and sancion['estado'] in CIERRES_SANCION:
         return etiqueta_reporte(sancion['estado'])
     return None
 

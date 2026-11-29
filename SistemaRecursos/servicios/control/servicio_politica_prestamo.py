@@ -7,6 +7,7 @@ from dominio.gestion_control.contratos_control import IRepositorioPoliticaPresta
 from dominio.gestion_control.politica_prestamo import (
     ConfiguracionReservas,
     HorarioAtencion,
+    LimiteArticulosPrestamo,
     PoliticaPrestamo,
 )
 
@@ -40,7 +41,7 @@ class ServicioAplicacionPoliticaPrestamo:
         return self._guardar_nueva_version_de_politica(datos, actor, validar_entero(identificador))
 
     def _guardar_nueva_version_de_politica(self, datos, actor, identificador=None):
-        politica = PoliticaPrestamo.desde_diccionario(datos)
+        politica = PoliticaPrestamo.desde_diccionario(dict(datos, vigente=True))
         with self.repositorio.transaccion() as operacion:
             exigir_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
             if identificador is not None:
@@ -94,10 +95,8 @@ class ServicioAplicacionPoliticaPrestamo:
         if set(cantidades) != set(TIPOS_PERSONA):
             raise ValueError('Indica el límite de bienes para cada tipo de persona.')
 
-        cantidades = {
-            tipo: validar_entero(cantidad, 'Límite de bienes')
-            for tipo, cantidad in cantidades.items()
-        }
+        limites = [LimiteArticulosPrestamo(tipo, validar_entero(cantidad, 'Límite de bienes'))
+                   for tipo, cantidad in cantidades.items()]
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR'
@@ -106,8 +105,8 @@ class ServicioAplicacionPoliticaPrestamo:
                 raise PermissionError(
                     'Solo el administrador puede modificar el límite de bienes.'
                 )
-            for tipo, cantidad in cantidades.items():
-                operacion.guardar_limite_articulos(tipo, cantidad)
+            for limite in limites:
+                operacion.guardar_limite_articulos(limite.tipo_persona, limite.maximo_articulos)
 
     def eliminar_politica_prestamo(self, identificador, actor):
         with self.repositorio.transaccion() as operacion:

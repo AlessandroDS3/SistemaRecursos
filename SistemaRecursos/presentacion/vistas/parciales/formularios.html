@@ -61,7 +61,7 @@
               →
               {{ h.estado_nuevo }}
             </td>
-            <td>{{ h.observacion or '' }}</td>
+            <td>{{ h.observacion or '' }}{% if h.entregado_a %}<small>Entregado a: {{ h.entregado_a }}</small>{% endif %}</td>
             <td>{{ h.responsable or 'Sistema' }}</td>
           </tr>
         {% else %}

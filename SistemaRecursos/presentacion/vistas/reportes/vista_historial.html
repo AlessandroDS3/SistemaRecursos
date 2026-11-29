@@ -83,7 +83,9 @@
             <td>{{ d.fecha_devolucion|fecha }}</td>
             <td>{{ d.recibido_por or ('No registrado' if d.fecha_devolucion else 'Pendiente') }}{% if d.dni_encargado_devolucion %}<small>DNI: {{ d.dni_encargado_devolucion }}</small>{% endif %}</td>
             <td>Entrega: {{ d.condicion_entrega|etiqueta_reporte }}{% if d.observaciones_entrega %}<small>{{ d.observaciones_entrega }}</small>{% endif %}
-              {% if d.condicion_devolucion %}<small>Devolución: {{ d.condicion_devolucion|etiqueta_reporte }}</small>{% endif %}{% if d.observaciones_devolucion %}<small>{{ d.observaciones_devolucion }}</small>{% endif %}</td>
+              {% if d.condicion_devolucion %}<small>Devolución: {{ d.condicion_devolucion|etiqueta_reporte }}</small>{% endif %}
+              {% if d.evaluacion_danio %}<small>{{ d.evaluacion_danio|etiqueta_reporte }}</small>{% endif %}
+              {% if d.observaciones_devolucion %}<small>{{ d.observaciones_devolucion }}</small>{% endif %}</td>
           </tr>{% endfor %}</tbody>
         </table></div>
       </div>
@@ -101,11 +103,11 @@
         <td>{{ s.fecha|fecha }}</td>
         <td>{{ insignia_de_estado(s.estado) }}</td>
         <td>
-          {% for texto in s|textos_de_incidencia %}{% if loop.first %}{{ texto }}{% else %}<small>{{ texto }}</small>{% endif %}{% endfor %}
+          {{ s.motivo }}
           {% set cierre = s|etiqueta_cierre_sancion %}
           {% if cierre %}
-            <small>{{ cierre }}: {{ s.fecha_levantamiento|fecha }}{% if s.levantada_por %} · {{ s.levantada_por }}{% endif %}</small>
-            {% if s.justificacion_levantamiento %}<small>{{ s.justificacion_levantamiento }}</small>{% endif %}
+            <small>{{ cierre }}: {{ s.fecha_cierre|fecha }}{% if s.cerrada_por %} · {{ s.cerrada_por }}{% endif %}</small>
+            {% if s.justificacion_cierre %}<small>{{ s.justificacion_cierre }}</small>{% endif %}
           {% endif %}
         </td>
       </tr>
@@ -117,7 +119,7 @@
   <section id="reservas-historial"><h2>Solicitudes y reservas</h2>
     {% if filtro.tipo == 'historial_bien' %}<p class="suave">Solicitudes que conservan una asignación registrada a este bien.</p>{% endif %}
     <div class="tabla panel"><table><thead><tr><th>Solicitud</th><th>Recurso</th><th>Solicitante</th><th>Registrada</th><th>Retiro solicitado</th><th>Estado actual</th></tr></thead><tbody>
-    {% for r in reservas %}<tr><td>#{{ r.id_reserva }}<small>{{ r.tipo_gestion|etiqueta_reporte }}</small></td><td>{% for bien in r.bienes %}{{ bien.recurso }}<small>{{ bien.codigo_inventario or 'Sin bien asignado' }}</small>{% endfor %}</td><td>{{ r.solicitante }}<small>DNI: {{ r.dni_persona }}</small></td><td>{{ r.fecha_solicitud|fecha }}</td><td>{{ r.fecha_requerida|fecha }}</td><td>{{ insignia_de_estado(r.estado) }}</td></tr>{% endfor %}
+    {% for r in reservas %}<tr><td>#{{ r.id_reserva }}</td><td>{% for bien in r.bienes %}{{ bien.recurso }}<small>{{ bien.codigo_inventario or 'Sin bien asignado' }}</small>{% endfor %}</td><td>{{ r.solicitante }}<small>DNI: {{ r.dni_persona }}</small></td><td>{{ r.fecha_solicitud|fecha }}</td><td>{{ r.fecha_requerida|fecha }}</td><td>{{ insignia_de_estado(r.estado) }}</td></tr>{% endfor %}
     </tbody></table></div>
   </section>
   {% endif %}

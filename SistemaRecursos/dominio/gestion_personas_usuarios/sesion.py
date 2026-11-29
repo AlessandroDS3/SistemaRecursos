@@ -1,5 +1,6 @@
 """Reglas de vigencia de sesiones y de intentos de acceso; sin Flask ni base de datos."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -26,14 +27,21 @@ def calcular_huella_del_token_de_sesion(token: str) -> str:
     return sha256(token.encode()).hexdigest()
 
 
-def sesion_vigente(fila: dict | None, id_usuario: int, ahora: datetime) -> bool:
-    return bool(
-        fila
-        and fila['id_usuario'] == id_usuario
-        and fila['fecha_cierre'] is None
-        and ahora - fila['ultima_actividad'] <= INACTIVIDAD_MAXIMA
-        and ahora - fila['fecha_inicio'] <= DURACION_MAXIMA
-    )
+@dataclass(frozen=True, kw_only=True)
+class SesionUsuario:
+    id_sesion: str
+    id_usuario: int
+    fecha_inicio: datetime
+    ultima_actividad: datetime
+    fecha_cierre: datetime | None = None
+
+    def esta_vigente(self, id_usuario: int, ahora: datetime) -> bool:
+        return (
+            self.id_usuario == id_usuario
+            and self.fecha_cierre is None
+            and ahora - self.ultima_actividad <= INACTIVIDAD_MAXIMA
+            and ahora - self.fecha_inicio <= DURACION_MAXIMA
+        )
 
 
 @dataclass
@@ -47,7 +55,7 @@ class LimitadorIntentos:
     maximo: int = 5
     ventana: timedelta = timedelta(minutes=15)
     bloqueo: timedelta = timedelta(minutes=15)
-    reloj: object = lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    reloj: Callable[[], datetime] = lambda: datetime.now(timezone.utc).replace(tzinfo=None)
     _fallos: dict = field(default_factory=dict, repr=False)
     _bloqueos: dict = field(default_factory=dict, repr=False)
     _cerrojo: Lock = field(default_factory=Lock, repr=False)

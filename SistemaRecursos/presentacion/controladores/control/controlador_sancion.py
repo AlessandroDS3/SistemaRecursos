@@ -122,6 +122,8 @@ class ControladorSancion:
     @requiere_permiso('USUARIOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_sancion(identificador))
     def registrar_recuperacion_del_bien_original(self, identificador):
-        self.servicio.registrar_recuperacion_del_bien_original(identificador, request.form.get('motivo'), g.usuario.id_usuario)
+        self.servicio.registrar_recuperacion_del_bien_original(
+            identificador, request.form.get('motivo'), g.usuario.id_usuario, entregado_a=request.form.get('entregado_a'),
+        )
         flash('Original recuperado y enviado a revisión. El bien de reposición se conserva.')
         return redirect(url_for('sanciones.consultar_sancion', identificador=identificador))

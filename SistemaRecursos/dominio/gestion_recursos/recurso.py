@@ -14,6 +14,17 @@ def version_categoria(datos: dict) -> str:
 
 
 @dataclass(kw_only=True)
+class CategoriaRecurso:
+    nombre: str
+    descripcion: str | None = None
+    id_categoria: int | None = None
+
+    def __post_init__(self):
+        self.nombre = validar_texto(self.nombre, 'Nombre de categoría', 80, True)
+        self.descripcion = validar_texto(self.descripcion, 'Descripción', 255) or None
+
+
+@dataclass(kw_only=True)
 class Recurso:
     nombre: str
     id_categoria: int

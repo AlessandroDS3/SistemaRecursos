@@ -17,7 +17,6 @@ class FiltroReporte:
     id_categoria: str | int = ''
     ubicacion: str = ''
     cumplimiento: str = ''
-    tipo_gestion: str = ''
     codigo_inventario: str = ''
     dni_persona: str = ''
 

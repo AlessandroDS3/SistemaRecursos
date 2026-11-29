@@ -40,7 +40,7 @@ class PermisosFijosTest(unittest.TestCase):
             with self.subTest(rol=rol):
                 acceso = crear_cuenta_de_prueba(rol)
                 fila = dict(
-                    id_usuario=acceso.id_usuario, dni=acceso.dni,
+                    id_usuario=acceso.id_usuario, dni_persona=acceso.dni,
                     nombre_usuario=acceso.nombre_usuario, nombres=acceso.nombres,
                     apellidos=acceso.apellidos, rol=rol, contrasena_hash='pruebas',
                     estado_cuenta='ACTIVA', estado_persona='ACTIVA', debe_cambiar_clave=False,
@@ -49,6 +49,7 @@ class PermisosFijosTest(unittest.TestCase):
                 with patch.object(repo, 'consultar_sql', side_effect=[fila]) as consulta:
                     resultado = repo.consultar_cuenta_por_id(1)
                 self.assertEqual(resultado.permisos, acceso.permisos)
+                self.assertEqual(resultado.version_credenciales, acceso.version_credenciales)
                 consulta.assert_called_once()
 
     def test_operaciones_usan_los_mismos_permisos_que_la_sesion(self):

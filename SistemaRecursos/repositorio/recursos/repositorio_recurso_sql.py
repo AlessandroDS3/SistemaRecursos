@@ -81,7 +81,7 @@ class RepositorioRecursoSQL(RepositorioSQL):
     def consultar_relaciones_recurso(self, identificador: int) -> dict:
         consultas = {
             'bienes': 'SELECT id_bien FROM bien_material WHERE id_recurso=%s LIMIT 1 FOR UPDATE',
-            'reservas': 'SELECT id_reserva FROM reserva WHERE id_recurso=%s LIMIT 1 FOR UPDATE',
+            'reservas': 'SELECT id_reserva FROM detalle_reserva WHERE id_recurso=%s LIMIT 1 FOR UPDATE',
         }
         return {
             relacion: self.consultar_sql(sql, (identificador,), una=True) is not None

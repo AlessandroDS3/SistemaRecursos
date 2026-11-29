@@ -148,9 +148,9 @@
 {% else %}
   <a class="regreso-vista" href="{{ url_for('reservas.consultar_reservas') }}">{{ 'Volver a reservas' if gestionar else 'Volver a mis reservas' }}</a>
   <div class="cabecera">
-    {% set bienes = reserva.bienes|default([reserva]) %}
+    {% set bienes = reserva.bienes %}
     {% set integrantes = reserva.participantes|default([]) %}
-    <div><p class="etiqueta">Reserva #{{ reserva.id_reserva }}</p><h1>{{ reserva.recurso if bienes|length == 1 else 'Reserva de ' ~ bienes|length ~ ' bienes' }}</h1></div>
+    <div><p class="etiqueta">Reserva #{{ reserva.id_reserva }}</p><h1>{{ bienes[0].recurso if bienes|length == 1 else 'Reserva de ' ~ bienes|length ~ ' bienes' }}</h1></div>
     {{ etiqueta_estado(reserva.estado) }}
   </div>
   {% set pendiente = reserva.estado in estados_por_accion.cancelar %}
@@ -173,6 +173,9 @@
               <input type="checkbox" name="acepta_condiciones" value="1" required>
               He comunicado las condiciones del préstamo al solicitante.
             </label>
+            {% for bien in bienes if bien.id_bien %}
+              {{ campo_de_formulario('observacion_entrega_'~bien.id_bien, 'Observación de entrega · '~bien.codigo_inventario) }}
+            {% endfor %}
             {% if g.usuario.dni == reserva.dni_persona or g.usuario.dni in integrantes %}
               {{ campo_de_formulario('autorizacion','N.º de autorización de otro administrador',tipo='number',requerido=true) }}
             {% endif %}

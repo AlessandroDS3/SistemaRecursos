@@ -176,8 +176,6 @@ CREATE TABLE IF NOT EXISTS participante_prestamo (
   id_participante   INT AUTO_INCREMENT PRIMARY KEY,
   id_prestamo       INT NOT NULL,
   dni_persona    VARCHAR(8) NOT NULL,
-  rol_participacion VARCHAR(60),
-  responsable       BOOLEAN NOT NULL DEFAULT FALSE,
   UNIQUE (id_prestamo, dni_persona),
   INDEX idx_participante_persona_prestamo (dni_persona, id_prestamo),
   FOREIGN KEY (id_prestamo)     REFERENCES prestamo(id_prestamo) ON DELETE CASCADE,
@@ -186,52 +184,42 @@ CREATE TABLE IF NOT EXISTS participante_prestamo (
 CREATE TABLE IF NOT EXISTS reserva (
   id_reserva        INT AUTO_INCREMENT PRIMARY KEY,
   dni_persona    VARCHAR(8) NOT NULL,
-  id_recurso    INT NOT NULL,
   fecha_solicitud   DATETIME NOT NULL,
   fecha_requerida   DATETIME NOT NULL,
   fecha_preparacion DATETIME NULL,
   fecha_limite_vencimiento DATETIME NULL,
-  tipo_gestion      ENUM('PRESTAMO','RESERVA') NOT NULL DEFAULT 'RESERVA',
   observaciones     VARCHAR(220) NOT NULL DEFAULT '',
   salida_solicitada BOOLEAN NOT NULL DEFAULT FALSE,
-  id_bien       INT NULL,
   id_prestamo_ref   INT NULL,
-  id_reserva_principal INT NULL,
   participantes JSON NULL,
   estado            ENUM('EN_ESPERA','LISTA_PARA_RETIRO','ATENDIDA','CANCELADA','EXPIRADA','RECHAZADA') NOT NULL DEFAULT 'EN_ESPERA',
-  INDEX idx_reserva_cola (id_recurso,estado,fecha_solicitud,id_reserva),
   INDEX idx_reserva_persona_estado (dni_persona,estado),
   INDEX idx_reserva_vencimiento (estado,fecha_limite_vencimiento,id_reserva),
   FOREIGN KEY (dni_persona) REFERENCES persona(dni) ON UPDATE CASCADE,
-  FOREIGN KEY (id_recurso) REFERENCES recurso(id_recurso),
-  CONSTRAINT fk_reserva_bien FOREIGN KEY (id_bien) REFERENCES bien_material(id_bien),
-  CONSTRAINT fk_reserva_principal FOREIGN KEY (id_reserva_principal) REFERENCES reserva(id_reserva),
   CONSTRAINT fk_reserva_prestamo FOREIGN KEY (id_prestamo_ref) REFERENCES prestamo(id_prestamo)
 ) ENGINE=InnoDB;
--- 5. CONTROL: INCIDENCIAS Y SANCIONES
-CREATE TABLE IF NOT EXISTS incidencia (
-  id_incidencia   INT AUTO_INCREMENT PRIMARY KEY,
-  id_detalle  INT NOT NULL,
-  tipo ENUM('RETRASO','DANIO','PERDIDA','SALIDA_NO_AUTORIZADA','CUSTODIA') NOT NULL,
-  dni_registrador VARCHAR(8) NULL,
-  retraso_unico TINYINT GENERATED ALWAYS AS (CASE WHEN tipo='RETRASO' THEN 1 ELSE NULL END) STORED,
-  UNIQUE (id_detalle,retraso_unico),
-  descripcion     VARCHAR(255),
-  fecha           DATETIME NOT NULL,
-  estado          ENUM('REGISTRADA','EN_REVISION','RESUELTA') NOT NULL DEFAULT 'REGISTRADA',
-  FOREIGN KEY (id_detalle) REFERENCES detalle_prestamo(id_detalle) ON DELETE CASCADE,
-  FOREIGN KEY (dni_registrador) REFERENCES persona(dni) ON UPDATE CASCADE
+
+CREATE TABLE IF NOT EXISTS detalle_reserva (
+  id_detalle_reserva INT AUTO_INCREMENT PRIMARY KEY,
+  id_reserva         INT NOT NULL,
+  id_recurso         INT NOT NULL,
+  id_bien            INT NULL,
+  INDEX idx_detalle_reserva_recurso (id_recurso,id_reserva),
+  FOREIGN KEY (id_reserva) REFERENCES reserva(id_reserva) ON DELETE CASCADE,
+  FOREIGN KEY (id_recurso) REFERENCES recurso(id_recurso),
+  FOREIGN KEY (id_bien) REFERENCES bien_material(id_bien)
 ) ENGINE=InnoDB;
+-- 5. CONTROL: SANCIONES
 CREATE TABLE IF NOT EXISTS sancion (
   id_sancion         INT AUTO_INCREMENT PRIMARY KEY,
-  id_incidencia_ref  INT NOT NULL UNIQUE,
+  id_detalle         INT NOT NULL,
+  causa              ENUM('RETRASO','DANIO','PERDIDA','SALIDA_NO_AUTORIZADA','CUSTODIA') NOT NULL,
   motivo             VARCHAR(255) NOT NULL,
   fecha              DATETIME NOT NULL,
-  descripcion        VARCHAR(255),
   estado             ENUM('ACTIVA','CUMPLIDA','LEVANTADA','ANULADA') NOT NULL DEFAULT 'ACTIVA',
-  fecha_levantamiento          DATETIME NULL,
-  dni_levantamiento            VARCHAR(8) NULL,
-  justificacion_levantamiento  VARCHAR(255) NULL,
+  fecha_cierre          DATETIME NULL,
+  dni_cierre            VARCHAR(8) NULL,
+  justificacion_cierre  VARCHAR(255) NULL,
   gravedad ENUM('LEVE','GRAVE','MUY_GRAVE') NOT NULL DEFAULT 'LEVE',
   dias_leve INT NOT NULL DEFAULT 14,
   dias_grave INT NOT NULL DEFAULT 180,
@@ -247,13 +235,15 @@ CREATE TABLE IF NOT EXISTS sancion (
   fecha_recuperacion_original DATETIME NULL,
   FOREIGN KEY (dni_regularizacion) REFERENCES persona(dni) ON UPDATE CASCADE,
   FOREIGN KEY (id_bien_reposicion) REFERENCES bien_material(id_bien),
-  FOREIGN KEY (dni_levantamiento) REFERENCES persona(dni) ON UPDATE CASCADE,
-  FOREIGN KEY (id_incidencia_ref) REFERENCES incidencia(id_incidencia)
+  FOREIGN KEY (dni_cierre) REFERENCES persona(dni) ON UPDATE CASCADE,
+  FOREIGN KEY (id_detalle) REFERENCES detalle_prestamo(id_detalle),
+  activa_unica TINYINT GENERATED ALWAYS AS (CASE WHEN estado='ACTIVA' THEN 1 ELSE NULL END) STORED,
+  UNIQUE KEY uq_sancion_activa_detalle (id_detalle,activa_unica)
 ) ENGINE=InnoDB;
 -- 6. HISTORIALES
 CREATE TABLE IF NOT EXISTS historial_estado (
   id_historial_estado  INT AUTO_INCREMENT PRIMARY KEY,
-  entidad              ENUM('BIEN_MATERIAL','RESERVA','SANCION','PRESTAMO','CONFIGURACION_SANCIONES','TIPO_PERSONA','AUTORIZACION_PROPIA','RECTIFICACION_DEVOLUCION','CUENTA') NOT NULL,
+  entidad              ENUM('BIEN_MATERIAL','RESERVA','SANCION','PRESTAMO','CONFIGURACION_SANCIONES','TIPO_PERSONA','AUTORIZACION_PROPIA','RECTIFICACION_DEVOLUCION','CUENTA','INCIDENCIA_HISTORICA') NOT NULL,
   id_entidad           INT NULL,
   estado_anterior      VARCHAR(30),
   estado_nuevo         VARCHAR(30) NOT NULL,
@@ -278,28 +268,6 @@ CREATE TABLE IF NOT EXISTS sesion_usuario (
   fecha_cierre      DATETIME NULL,
   INDEX idx_sesion_usuario (id_usuario, fecha_cierre),
   FOREIGN KEY (id_usuario) REFERENCES usuario_sistema(id_usuario) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS mantenimiento_bien (
-  id_mantenimiento    INT AUTO_INCREMENT PRIMARY KEY,
-  id_bien             INT NOT NULL,
-  tipo                ENUM('PREVENTIVO','CORRECTIVO') NOT NULL,
-  motivo              VARCHAR(255) NOT NULL,
-  estado_previo       VARCHAR(30) NOT NULL,
-  fecha_inicio        DATETIME NOT NULL,
-  fecha_fin_estimada  DATE NULL,
-  dni_apertura        VARCHAR(8) NOT NULL,
-  fecha_fin_real      DATETIME NULL,
-  dni_cierre          VARCHAR(8) NULL,
-  resultado           ENUM('DISPONIBLE','DANADO') NULL,
-  observacion_cierre  VARCHAR(255) NULL,
-  abierto             TINYINT GENERATED ALWAYS AS (IF(fecha_fin_real IS NULL, 1, NULL)) STORED,
-  UNIQUE KEY uq_mantenimiento_abierto (id_bien, abierto),
-  INDEX idx_mantenimiento_bien (id_bien, fecha_inicio),
-  FOREIGN KEY (id_bien) REFERENCES bien_material(id_bien),
-  FOREIGN KEY (dni_apertura) REFERENCES persona(dni) ON UPDATE CASCADE,
-  FOREIGN KEY (dni_cierre) REFERENCES persona(dni) ON UPDATE CASCADE,
-  CHECK (fecha_fin_real IS NULL OR resultado IS NOT NULL)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS solicitud_ampliacion (
@@ -715,35 +683,38 @@ INSERT INTO detalle_prestamo (id_detalle, id_prestamo, id_bien, id_politica, fec
 (23, 21, 200, 147, '2026-05-04 21:00:00', @fecha_reposicion);
 
 -- PRESTAMO GRUPAL: UNA RESPONSABLE Y DOS PARTICIPANTES ADICIONALES.
-INSERT INTO `participante_prestamo` (`id_participante`, `id_prestamo`, `dni_persona`, `rol_participacion`, `responsable`) VALUES
-(1, 16, '99000006', 'Responsable del equipo', 1),
-(2, 16, '99000009', 'Integrante', 0),
-(3, 16, '99000010', 'Integrante', 0);
+INSERT INTO `participante_prestamo` (`id_participante`, `id_prestamo`, `dni_persona`) VALUES
+(2, 16, '99000009'),
+(3, 16, '99000010');
 
 -- SOLICITUDES Y RESERVAS: TODOS LOS ESTADOS REPRESENTADOS.
-INSERT INTO `reserva` (`id_reserva`, `id_recurso`, `fecha_solicitud`, `fecha_requerida`, `fecha_preparacion`, `fecha_limite_vencimiento`, `tipo_gestion`, `observaciones`, `salida_solicitada`, `id_bien`, `id_prestamo_ref`, `estado`, `dni_persona`) VALUES
-(1, 2, '2026-10-30 18:38:04', '2026-10-30 18:38:04', NULL, '2026-11-01 18:38:04', 'PRESTAMO', 'Solicitud sin atender, expirada', 0, NULL, NULL, 'EXPIRADA', '99000001'),
-(2, 3, '2026-10-30 18:38:04', '2026-11-01 10:00:00', NULL, '2026-11-01 18:38:04', 'RESERVA', 'Cancelada por la estudiante', 0, NULL, NULL, 'CANCELADA', '99000002'),
-(3, 33, '2026-11-08 09:00:00', '2026-11-11 09:00:00', NULL, '2026-11-13 09:00:00', 'RESERVA', 'Rechazada al atenderla por una sanción posterior a la solicitud', 0, NULL, NULL, 'RECHAZADA', '99000001'),
-(4, 34, @solicitud_visor, @preparacion_visor, @preparacion_visor, @preparacion_visor + INTERVAL 24 HOUR, 'RESERVA', 'Visor preparado para retirar; plazo de 24 h', 0, 181, NULL, 'LISTA_PARA_RETIRO', '99000002'),
-(5, 4, '2026-11-09 12:00:00', '2026-11-10 10:00:00', NULL, '2026-11-11 12:00:00', 'RESERVA', 'Cancelada antes de preparación', 0, NULL, NULL, 'CANCELADA', '99000003'),
-(6, 38, @solicitud_reserva, @fecha_reserva, NULL, @fecha_reserva + INTERVAL 2 DAY, 'RESERVA', 'Impresora 3D solicitada para una práctica', 0, NULL, NULL, 'EN_ESPERA', '99000006'),
-(7, 2, '2026-11-03 09:00:00', '2026-11-05 09:00:00', '2026-11-05 09:00:00', '2026-11-06 09:00:00', 'RESERVA', 'No retiró libro antes del vencimiento', 1, 54, NULL, 'EXPIRADA', '99000005'),
-(8, 25, '2026-11-04 09:00:00', '2026-11-05 09:00:00', '2026-11-05 08:30:00', '2026-11-06 08:30:00', 'PRESTAMO', 'Solicitud atendida mediante préstamo 12', 0, 12, 12, 'ATENDIDA', '99000006'),
-(9, 34, @solicitud_reserva, @fecha_reserva, NULL, @fecha_reserva + INTERVAL 2 DAY, 'RESERVA', 'En cola mientras un visor está reservado y el otro está dañado', 0, NULL, NULL, 'EN_ESPERA', '99000008'),
-(10, 9, '2026-11-05 09:00:00', '2026-11-06 07:55:00', '2026-11-06 07:55:00', '2026-11-07 07:55:00', 'PRESTAMO', 'Solicitud atendida mediante préstamo 13', 0, 151, 13, 'ATENDIDA', '99000007'),
-(11, 32, '2026-11-11 10:00:00', '2026-11-13 10:00:00', NULL, '2026-11-13 10:00:00', 'PRESTAMO', 'Rechazada: matrícula no vigente', 0, NULL, NULL, 'RECHAZADA', '99000012'),
-(12, 33, @solicitud_reserva, @fecha_reserva, NULL, @fecha_reserva + INTERVAL 2 DAY, 'RESERVA', 'Reserva de dron pendiente de preparación', 0, NULL, NULL, 'EN_ESPERA', '99000005');
+INSERT INTO `reserva` (`id_reserva`, `fecha_solicitud`, `fecha_requerida`, `fecha_preparacion`, `fecha_limite_vencimiento`, `observaciones`, `salida_solicitada`, `id_prestamo_ref`, `estado`, `dni_persona`) VALUES
+(1, '2026-10-30 18:38:04', '2026-10-30 18:38:04', NULL, '2026-11-01 18:38:04', 'Solicitud sin atender, expirada', 0, NULL, 'EXPIRADA', '99000001'),
+(2, '2026-10-30 18:38:04', '2026-11-01 10:00:00', NULL, '2026-11-01 18:38:04', 'Cancelada por la estudiante', 0, NULL, 'CANCELADA', '99000002'),
+(3, '2026-11-08 09:00:00', '2026-11-11 09:00:00', NULL, '2026-11-13 09:00:00', 'Rechazada al atenderla por una sanción posterior a la solicitud', 0, NULL, 'RECHAZADA', '99000001'),
+(4, @solicitud_visor, @preparacion_visor, @preparacion_visor, @preparacion_visor + INTERVAL 24 HOUR, 'Visor preparado para retirar; plazo de 24 h', 0, NULL, 'LISTA_PARA_RETIRO', '99000002'),
+(5, '2026-11-09 12:00:00', '2026-11-10 10:00:00', NULL, '2026-11-11 12:00:00', 'Cancelada antes de preparación', 0, NULL, 'CANCELADA', '99000003'),
+(6, @solicitud_reserva, @fecha_reserva, NULL, @fecha_reserva + INTERVAL 2 DAY, 'Impresora 3D solicitada para una práctica', 0, NULL, 'EN_ESPERA', '99000006'),
+(7, '2026-11-03 09:00:00', '2026-11-05 09:00:00', '2026-11-05 09:00:00', '2026-11-06 09:00:00', 'No retiró libro antes del vencimiento', 1, NULL, 'EXPIRADA', '99000005'),
+(8, '2026-11-04 09:00:00', '2026-11-05 09:00:00', '2026-11-05 08:30:00', '2026-11-06 08:30:00', 'Solicitud atendida mediante préstamo 12', 0, 12, 'ATENDIDA', '99000006'),
+(9, @solicitud_reserva, @fecha_reserva, NULL, @fecha_reserva + INTERVAL 2 DAY, 'En cola mientras un visor está reservado y el otro está dañado', 0, NULL, 'EN_ESPERA', '99000008'),
+(10, '2026-11-05 09:00:00', '2026-11-06 07:55:00', '2026-11-06 07:55:00', '2026-11-07 07:55:00', 'Solicitud atendida mediante préstamo 13', 0, 13, 'ATENDIDA', '99000007'),
+(11, '2026-11-11 10:00:00', '2026-11-13 10:00:00', NULL, '2026-11-13 10:00:00', 'Rechazada: matrícula no vigente', 0, NULL, 'RECHAZADA', '99000012'),
+(12, @solicitud_reserva, @fecha_reserva, NULL, @fecha_reserva + INTERVAL 2 DAY, 'Reserva de dron pendiente de preparación', 0, NULL, 'EN_ESPERA', '99000005');
 
--- El estado del libro y las ampliaciones descritas tienen sus registros de operación.
-INSERT INTO mantenimiento_bien (id_bien, tipo, motivo, estado_previo, fecha_inicio, dni_apertura)
-VALUES (5, 'CORRECTIVO', 'Reparación de encuadernación', 'DISPONIBLE', '2026-10-28 18:38:04', '98000001');
-
-INSERT INTO mantenimiento_bien (id_bien, tipo, motivo, estado_previo, fecha_inicio, dni_apertura,
-  fecha_fin_real, dni_cierre, resultado, observacion_cierre) VALUES
-(200, 'CORRECTIVO', 'Revisión del original recuperado después de la reposición', 'PERDIDO',
- @fecha_recuperacion_original, '98000001', @fecha_recuperacion_original + INTERVAL 3 HOUR,
- '98000001', 'DISPONIBLE', 'Prueba de carga satisfactoria.');
+INSERT INTO detalle_reserva (id_detalle_reserva,id_reserva,id_recurso,id_bien) VALUES
+(1, 1, 2, NULL),
+(2, 2, 3, NULL),
+(3, 3, 33, NULL),
+(4, 4, 34, 181),
+(5, 5, 4, NULL),
+(6, 6, 38, NULL),
+(7, 7, 2, 54),
+(8, 8, 25, 12),
+(9, 9, 34, NULL),
+(10, 10, 9, 151),
+(11, 11, 32, NULL),
+(12, 12, 33, NULL);
 
 INSERT INTO solicitud_ampliacion (id_solicitud, id_prestamo, id_detalle, dni_solicitante, cantidad, unidad, motivo,
   fecha_solicitud, fecha_limite_anterior, estado, fecha_resolucion, dni_resolucion,
@@ -757,36 +728,18 @@ INSERT INTO solicitud_ampliacion (id_solicitud, id_prestamo, id_detalle, dni_sol
 UPDATE detalle_prestamo SET ampliado=TRUE WHERE id_detalle=19;
 
 -- CASOS DE PRUEBA DE SANCIONES POR GRAVEDAD, PLAZO Y REGULARIZACIÓN.
-INSERT INTO `incidencia` (`id_incidencia`, `id_detalle`, `tipo`, `dni_registrador`, `descripcion`, `fecha`, `estado`) VALUES
-(1, 1, 'RETRASO', NULL, 'Préstamo #1 vencido sin devolución', '2026-10-30 16:00:00', 'REGISTRADA'),
-(2, 4, 'RETRASO', NULL, 'Laptop pendiente de devolución', '2026-11-09 16:00:00', 'REGISTRADA'),
-(3, 7, 'DANIO', '98000002', 'Visor devuelto con el lente derecho dañado', @incidencia_visor, 'REGISTRADA'),
-(4, 9, 'RETRASO', NULL, 'Jorge devolvió el juego después del plazo', '2026-10-29 12:00:00', 'RESUELTA'),
-(5, 11, 'RETRASO', NULL, 'Valeria no devolvió la cámara web a tiempo', '2026-11-08 14:00:00', 'REGISTRADA'),
-(6, 14, 'DANIO', '98000002', 'Daño del conector reportado al recibir el cargador', '2026-11-06 12:00:00', 'RESUELTA'),
-(7, 21, 'PERDIDA', '98000001', 'Pérdida del cargador confirmada por el administrador', '2026-11-10 10:00:00', 'REGISTRADA'),
-(8, 3, 'RETRASO', NULL, 'Libro devuelto fuera de plazo y recibido en buen estado', '2026-10-29 09:00:00', 'RESUELTA'),
-(9, 23, 'PERDIDA', '98000001', 'Pérdida confirmada del cargador del préstamo #21', @inicio_sancion_reposicion, 'RESUELTA');
+INSERT INTO sancion (id_sancion, id_detalle, causa, motivo, fecha, estado, fecha_cierre, dni_cierre, justificacion_cierre, gravedad, dias_leve, dias_grave, dias_espera_perdida, fecha_inicio_nivel, fecha_fin, fecha_revision, fecha_regularizacion, tipo_regularizacion, dni_regularizacion) VALUES
+(1, 4, 'RETRASO', 'Retraso en la devolución de laptop', '2026-11-09 16:00:00', 'ACTIVA', NULL, NULL, NULL, 'LEVE', 14, 180, 7, '2026-11-09 16:00:00', '2026-11-23 16:00:00', '2026-11-30 16:00:00', NULL, NULL, NULL),
+(2, 7, 'DANIO', 'Daño en visor de realidad virtual', @incidencia_visor, 'ACTIVA', NULL, NULL, NULL, 'GRAVE', 14, 180, 7, @incidencia_visor, @incidencia_visor + INTERVAL 180 DAY, NULL, NULL, NULL, NULL),
+(3, 9, 'RETRASO', 'Retraso en la devolución de ajedrez', '2026-10-29 12:00:00', 'LEVANTADA', '2026-11-08 11:00:00', '98000002', 'El encargado verificó la devolución y aceptó la justificación del retraso.', 'LEVE', 14, 180, 7, '2026-10-29 12:00:00', '2026-11-12 12:00:00', '2026-11-19 12:00:00', '2026-10-30 10:00:00', 'DEVOLUCION', '98000002'),
+(4, 14, 'DANIO', 'Daño atribuido al préstamo de un cargador', '2026-11-06 12:00:00', 'ANULADA', '2026-11-09 10:00:00', '98000001', 'El defecto del conector ya existía antes del préstamo.', 'GRAVE', 14, 180, 7, '2026-11-06 12:00:00', '2027-05-05 12:00:00', NULL, NULL, NULL, NULL),
+(5, 21, 'PERDIDA', 'Pérdida confirmada de cargador', '2026-11-10 10:00:00', 'ACTIVA', NULL, NULL, NULL, 'MUY_GRAVE', 14, 180, 7, '2026-11-10 10:00:00', NULL, NULL, NULL, NULL, NULL),
+(6, 3, 'RETRASO', 'Retraso en la devolución de un libro', '2026-10-29 09:00:00', 'CUMPLIDA', '2026-11-12 09:00:00', NULL, 'Plazo cumplido y devolución aceptada.', 'LEVE', 14, 180, 7, '2026-10-29 09:00:00', '2026-11-12 09:00:00', '2026-11-19 09:00:00', '2026-10-30 10:00:00', 'DEVOLUCION', '98000002'),
+(7, 1, 'RETRASO', 'Laptop vencida sin devolución', '2026-10-30 16:00:00', 'ACTIVA', NULL, NULL, NULL, 'LEVE', 14, 180, 7, '2026-10-30 16:00:00', '2026-11-13 16:00:00', '2026-11-20 16:00:00', NULL, NULL, NULL),
+(8, 11, 'RETRASO', 'Cámara web vencida sin devolución', '2026-11-08 14:00:00', 'ACTIVA', NULL, NULL, NULL, 'LEVE', 14, 180, 7, '2026-11-08 14:00:00', '2026-11-22 14:00:00', '2026-11-29 14:00:00', NULL, NULL, NULL);
 
-INSERT INTO `sancion` (`id_sancion`, `id_incidencia_ref`, `motivo`, `fecha`, `descripcion`, `estado`, `fecha_levantamiento`, `dni_levantamiento`, `justificacion_levantamiento`, `gravedad`, `dias_leve`, `dias_grave`, `dias_espera_perdida`, `fecha_inicio_nivel`, `fecha_fin`, `fecha_revision`, `fecha_regularizacion`, `tipo_regularizacion`, `dni_regularizacion`) VALUES
-(1, 2, 'Retraso en la devolución de laptop', '2026-11-09 16:00:00', 'El plazo de sanción terminó y la laptop sigue pendiente de devolución.', 'ACTIVA', NULL, NULL, NULL, 'LEVE', 14, 180, 7, '2026-11-09 16:00:00', '2026-11-23 16:00:00', '2026-11-30 16:00:00', NULL, NULL, NULL),
-(2, 3, 'Daño en visor de realidad virtual', @incidencia_visor, 'El visor se recibió con el lente dañado y está pendiente de reparación.', 'ACTIVA', NULL, NULL, NULL, 'GRAVE', 14, 180, 7, @incidencia_visor, @incidencia_visor + INTERVAL 180 DAY, NULL, NULL, NULL, NULL),
-(3, 4, 'Retraso en la devolución de ajedrez', '2026-10-29 12:00:00', 'Juego recibido completo y en buen estado.', 'LEVANTADA', '2026-11-08 11:00:00', '98000002', 'El encargado verificó la devolución y aceptó la justificación del retraso.', 'LEVE', 14, 180, 7, '2026-10-29 12:00:00', '2026-11-12 12:00:00', '2026-11-19 12:00:00', '2026-10-30 10:00:00', 'DEVOLUCION', '98000002'),
-(4, 6, 'Daño atribuido al préstamo de un cargador', '2026-11-06 12:00:00', 'La revisión del inventario confirmó que el daño era previo a la entrega.', 'ANULADA', '2026-11-09 10:00:00', '98000001', 'El defecto del conector ya existía antes del préstamo.', 'GRAVE', 14, 180, 7, '2026-11-06 12:00:00', '2027-05-05 12:00:00', NULL, NULL, NULL, NULL),
-(5, 7, 'Pérdida confirmada de cargador', '2026-11-10 10:00:00', 'El administrador aplicó una sanción muy grave. Queda pendiente la reposición.', 'ACTIVA', NULL, NULL, NULL, 'MUY_GRAVE', 14, 180, 7, '2026-11-10 10:00:00', NULL, NULL, NULL, NULL, NULL),
-(6, 8, 'Retraso en la devolución de un libro', '2026-10-29 09:00:00', 'Se recibió el libro en buen estado y se cumplió el plazo de sanción.', 'CUMPLIDA', '2026-11-12 09:00:00', NULL, 'Plazo cumplido y devolución aceptada.', 'LEVE', 14, 180, 7, '2026-10-29 09:00:00', '2026-11-12 09:00:00', '2026-11-19 09:00:00', '2026-10-30 10:00:00', 'DEVOLUCION', '98000002'),
-(7, 1, 'Laptop vencida sin devolución', '2026-10-30 16:00:00', 'La laptop sigue pendiente de devolución.', 'ACTIVA', NULL, NULL, NULL, 'LEVE', 14, 180, 7, '2026-10-30 16:00:00', '2026-11-13 16:00:00', '2026-11-20 16:00:00', NULL, NULL, NULL),
-(8, 5, 'Cámara web vencida sin devolución', '2026-11-08 14:00:00', 'La cámara sigue pendiente de devolución.', 'ACTIVA', NULL, NULL, NULL, 'LEVE', 14, 180, 7, '2026-11-08 14:00:00', '2026-11-22 14:00:00', '2026-11-29 14:00:00', NULL, NULL, NULL);
-
-INSERT INTO sancion (id_sancion, id_incidencia_ref, motivo, fecha, descripcion, estado,
-  fecha_levantamiento, justificacion_levantamiento, gravedad, fecha_inicio_nivel, fecha_fin,
-  fecha_regularizacion, tipo_regularizacion, dni_regularizacion, observacion_regularizacion,
-  id_bien_reposicion, fecha_recuperacion_original) VALUES
-(9, 9, 'Pérdida de cargador', @inicio_sancion_reposicion,
- 'El bien fue repuesto y el original se recuperó después.', 'CUMPLIDA',
- @fin_sancion_reposicion, 'Plazo cumplido y regularización aceptada.', 'GRAVE',
- @inicio_sancion_reposicion, @fin_sancion_reposicion, @fecha_reposicion, 'REPOSICION',
- '98000001', 'Se verificó un cargador equivalente en buen estado.', 201, @fecha_recuperacion_original);
+INSERT INTO sancion (id_sancion, id_detalle, causa, motivo, fecha, estado, fecha_cierre, justificacion_cierre, gravedad, fecha_inicio_nivel, fecha_fin, fecha_regularizacion, tipo_regularizacion, dni_regularizacion, observacion_regularizacion, id_bien_reposicion, fecha_recuperacion_original) VALUES
+(9, 23, 'PERDIDA', 'Pérdida de cargador', @inicio_sancion_reposicion, 'CUMPLIDA', @fin_sancion_reposicion, 'Plazo cumplido y regularización aceptada.', 'GRAVE', @inicio_sancion_reposicion, @fin_sancion_reposicion, @fecha_reposicion, 'REPOSICION', '98000001', 'Se verificó un cargador equivalente en buen estado.', 201, @fecha_recuperacion_original);
 
 -- AUDITORIA DE TRANSICIONES (ESTADOS ANTERIOR Y NUEVO).
 INSERT INTO `historial_estado` (`id_historial_estado`, `entidad`, `id_entidad`, `estado_anterior`, `estado_nuevo`, `fecha`, `observacion`, `dni_responsable`) VALUES
@@ -944,11 +897,32 @@ INSERT INTO historial_estado (entidad, id_entidad, estado_anterior, estado_nuevo
 ('BIEN_MATERIAL', 200, 'MANTENIMIENTO', 'DISPONIBLE', @fecha_recuperacion_original + INTERVAL 3 HOUR, 'Mantenimiento cerrado con prueba de carga satisfactoria.', '98000001'),
 ('SANCION', 9, 'ACTIVA', 'CUMPLIDA', @fin_sancion_reposicion, 'Plazo cumplido y regularización aceptada.', NULL);
 
+UPDATE historial_estado SET datos=JSON_OBJECT('tipo_mantenimiento', 'CORRECTIVO')
+WHERE id_historial_estado=9 AND entidad='BIEN_MATERIAL' AND id_entidad=5;
+UPDATE historial_estado SET datos=JSON_OBJECT('tipo_mantenimiento', 'CORRECTIVO',
+  'motivo_mantenimiento', 'Revisión del original recuperado después de la reposición')
+WHERE entidad='BIEN_MATERIAL' AND id_entidad=200 AND estado_nuevo='MANTENIMIENTO'
+  AND fecha=@fecha_recuperacion_original;
+UPDATE historial_estado SET datos=JSON_OBJECT('observacion_cierre', 'Prueba de carga satisfactoria.')
+WHERE entidad='BIEN_MATERIAL' AND id_entidad=200 AND estado_anterior='MANTENIMIENTO'
+  AND estado_nuevo='DISPONIBLE' AND fecha=(@fecha_recuperacion_original + INTERVAL 3 HOUR);
+
 INSERT INTO historial_estado (entidad, id_entidad, estado_anterior, estado_nuevo,
   fecha, observacion, dni_responsable)
 SELECT 'CUENTA', id_usuario, 'PENDIENTE', 'ACTIVADA', '2026-11-04 13:50:00',
        'Contraseña establecida.', dni_persona
 FROM usuario_sistema WHERE nombre_usuario='encargado2';
+
+INSERT INTO historial_estado (entidad,id_entidad,estado_nuevo,fecha,dni_responsable,observacion,datos) VALUES
+('INCIDENCIA_HISTORICA', 1, 'REGISTRADA', '2026-10-30 16:00:00', NULL, 'Préstamo #1 vencido sin devolución', JSON_OBJECT('id_incidencia',1,'id_sancion',7,'causa','RETRASO','descripcion_sancion','La laptop sigue pendiente de devolución.')),
+('INCIDENCIA_HISTORICA', 4, 'REGISTRADA', '2026-11-09 16:00:00', NULL, 'Laptop pendiente de devolución', JSON_OBJECT('id_incidencia',2,'id_sancion',1,'causa','RETRASO','descripcion_sancion','El plazo de sanción terminó y la laptop sigue pendiente de devolución.')),
+('INCIDENCIA_HISTORICA', 7, 'REGISTRADA', @incidencia_visor, '98000002', 'Visor devuelto con el lente derecho dañado', JSON_OBJECT('id_incidencia',3,'id_sancion',2,'causa','DANIO','descripcion_sancion','El visor se recibió con el lente dañado y está pendiente de reparación.')),
+('INCIDENCIA_HISTORICA', 9, 'RESUELTA', '2026-10-29 12:00:00', NULL, 'Jorge devolvió el juego después del plazo', JSON_OBJECT('id_incidencia',4,'id_sancion',3,'causa','RETRASO','descripcion_sancion','Juego recibido completo y en buen estado.')),
+('INCIDENCIA_HISTORICA', 11, 'REGISTRADA', '2026-11-08 14:00:00', NULL, 'Valeria no devolvió la cámara web a tiempo', JSON_OBJECT('id_incidencia',5,'id_sancion',8,'causa','RETRASO','descripcion_sancion','La cámara sigue pendiente de devolución.')),
+('INCIDENCIA_HISTORICA', 14, 'RESUELTA', '2026-11-06 12:00:00', '98000002', 'Daño del conector reportado al recibir el cargador', JSON_OBJECT('id_incidencia',6,'id_sancion',4,'causa','DANIO','descripcion_sancion','La revisión del inventario confirmó que el daño era previo a la entrega.')),
+('INCIDENCIA_HISTORICA', 21, 'REGISTRADA', '2026-11-10 10:00:00', '98000001', 'Pérdida del cargador confirmada por el administrador', JSON_OBJECT('id_incidencia',7,'id_sancion',5,'causa','PERDIDA','descripcion_sancion','El administrador aplicó una sanción muy grave. Queda pendiente la reposición.')),
+('INCIDENCIA_HISTORICA', 3, 'RESUELTA', '2026-10-29 09:00:00', NULL, 'Libro devuelto fuera de plazo y recibido en buen estado', JSON_OBJECT('id_incidencia',8,'id_sancion',6,'causa','RETRASO','descripcion_sancion','Se recibió el libro en buen estado y se cumplió el plazo de sanción.')),
+('INCIDENCIA_HISTORICA', 23, 'RESUELTA', @inicio_sancion_reposicion, '98000001', 'Pérdida confirmada del cargador del préstamo #21', JSON_OBJECT('id_incidencia',9,'id_sancion',9,'causa','PERDIDA','descripcion_sancion','El bien fue repuesto y el original se recuperó después.'));
 
 COMMIT;
 
@@ -974,7 +948,7 @@ GROUP BY d.id_bien HAVING COUNT(*)>1;
 
 -- Comprobar que toda reserva con bien asignado corresponde al recurso.
 SELECT rv.id_reserva,rv.id_recurso,b.id_recurso AS recurso_del_bien
-FROM reserva rv JOIN bien_material b ON b.id_bien=rv.id_bien
+FROM detalle_reserva rv JOIN bien_material b ON b.id_bien=rv.id_bien
 WHERE rv.id_recurso<>b.id_recurso;
 
 -- Resumen de la carga para verificar la instalación antes de iniciar la aplicación.

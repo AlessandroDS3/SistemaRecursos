@@ -129,61 +129,31 @@
         {{ campo_de_formulario('motivo','Motivo',requerido=true) }}
         <button>Guardar</button>
       </form>{% endif %}
-      <h2>Mantenimiento</h2>
-      {% if mantenimiento_abierto %}
-        <p class="aviso">Mantenimiento {{ mantenimiento_abierto.tipo|lower }} abierto desde {{ mantenimiento_abierto.fecha_inicio|fecha }}{% if mantenimiento_abierto.fecha_fin_estimada %}, fin estimado {{ mantenimiento_abierto.fecha_fin_estimada }}{% endif %}. El bien no se puede prestar ni reservar.</p>
-        <form method="post"
-              class="formulario panel"
-              action="{{ url_for('bienes.cerrar_mantenimiento',identificador=bien.id_bien) }}">
-          {{ campo_oculto_csrf() }}
-          <input type="hidden" name="_formulario" value="cerrar-mantenimiento">
-          <div class="rejilla">
-            {{ selector_de_opciones('resultado','Resultado',('DISPONIBLE','DANADO'),formulario='cerrar-mantenimiento') }}
-            {{ campo_de_formulario('observacion','Observación de cierre',requerido=true,formulario='cerrar-mantenimiento') }}
-          </div>
-          <button>Cerrar mantenimiento</button>
-        </form>
+      {% if bien.estado == 'MANTENIMIENTO' %}
+        <p class="aviso">El bien est? en mantenimiento y no se puede prestar ni reservar.</p>
+        {% if not prestamo_pendiente %}
+          <form method="post" class="formulario panel"
+                action="{{ url_for('bienes.cambiar_estado_bien_material',identificador=bien.id_bien) }}">
+            {{ campo_oculto_csrf() }}
+            <input type="hidden" name="_formulario" value="recibir-mantenimiento">
+            <input type="hidden" name="estado_esperado" value="MANTENIMIENTO">
+            {{ selector_de_opciones('estado','Resultado',('DANADO',) if danio_pendiente else ('DISPONIBLE','DANADO'),formulario='recibir-mantenimiento') }}
+            {{ campo_de_formulario('motivo','Observación de la recepción',requerido=true,formulario='recibir-mantenimiento') }}
+            <button>Recibir de mantenimiento</button>
+          </form>
+        {% endif %}
       {% elif permite_mantenimiento %}
-        <form method="post"
-              class="formulario panel"
-              action="{{ url_for('bienes.abrir_mantenimiento',identificador=bien.id_bien) }}">
+        <form method="post" class="formulario panel"
+              action="{{ url_for('bienes.cambiar_estado_bien_material',identificador=bien.id_bien) }}">
           {{ campo_oculto_csrf() }}
-          <input type="hidden" name="_formulario" value="abrir-mantenimiento">
-          <div class="rejilla">
-            {{ selector_de_opciones('tipo','Tipo',('PREVENTIVO','CORRECTIVO'),formulario='abrir-mantenimiento') }}
-            {{ campo_de_formulario('motivo','Motivo del mantenimiento',requerido=true,formulario='abrir-mantenimiento') }}
-            {{ campo_de_formulario('fecha_fin_estimada','Fin estimado (opcional)',tipo='date',formulario='abrir-mantenimiento') }}
-          </div>
-          <button class="secundario">Abrir mantenimiento</button>
+          <input type="hidden" name="_formulario" value="enviar-mantenimiento">
+          <input type="hidden" name="estado_esperado" value="{{ bien.estado }}">
+          <input type="hidden" name="estado" value="MANTENIMIENTO">
+          {{ campo_de_formulario('motivo','Motivo del mantenimiento',requerido=true,formulario='enviar-mantenimiento') }}
+          {{ campo_de_formulario('entregado_a','Entregado a',requerido=true,maximo=120,formulario='enviar-mantenimiento') }}
+          <button class="secundario">Enviar a mantenimiento</button>
         </form>
-      {% else %}
-        <p class="suave">Solo un bien disponible o dañado, sin entregas pendientes, puede pasar a mantenimiento.</p>
       {% endif %}
-    {% endif %}
-    {% if mantenimientos %}
-      <section class="panel panel-tabla">
-        <h2>Registro de mantenimientos</h2>
-        <div class="tabla">
-          <table>
-            <thead>
-              <tr><th>Tipo</th><th>Motivo</th><th>Inicio</th><th>Fin estimado</th><th>Fin real</th><th>Resultado</th><th>Responsables</th></tr>
-            </thead>
-            <tbody>
-              {% for m in mantenimientos %}
-                <tr>
-                  <td>{{ m.tipo|capitalize }}</td>
-                  <td>{{ m.motivo }}{% if m.observacion_cierre %}<small>Cierre: {{ m.observacion_cierre }}</small>{% endif %}</td>
-                  <td>{{ m.fecha_inicio|fecha }}</td>
-                  <td>{{ m.fecha_fin_estimada or '—' }}</td>
-                  <td>{{ m.fecha_fin_real|fecha if m.fecha_fin_real else 'Abierto' }}</td>
-                  <td>{{ insignia_de_estado(m.resultado) if m.resultado else insignia_de_estado('MANTENIMIENTO') }}</td>
-                  <td>{{ m.responsable_apertura or '—' }}{% if m.responsable_cierre %}<small>Cerró: {{ m.responsable_cierre }}</small>{% endif %}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </section>
     {% endif %}
     {{ tabla_historial(historial) }}
   {% else %}

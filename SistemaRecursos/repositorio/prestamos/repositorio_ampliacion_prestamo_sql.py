@@ -3,11 +3,10 @@ from datetime import datetime
 from dominio.compartido.validacion import Conflicto
 from dominio.gestion_control.politica_prestamo import HorarioAtencion, PoliticaPrestamo
 from dominio.gestion_prestamos.ampliacion_prestamo import (
-    DatosParaValidarAmpliacion, DetalleParaAmpliar, PrestamoParaAmpliar, RestriccionesAmpliacion,
+    DatosParaValidarAmpliacion, RestriccionesAmpliacion,
 )
-from dominio.gestion_prestamos.prestamo import EstadoPrestamo
-from dominio.gestion_prestamos.solicitud_ampliacion import EstadoSolicitudAmpliacion, SolicitudAmpliacion
-from dominio.gestion_recursos.bien_material import EstadoBien
+from dominio.gestion_prestamos.prestamo import DetallePrestamo, Prestamo
+from dominio.gestion_prestamos.solicitud_ampliacion import SolicitudAmpliacion
 from repositorio.base_datos.base_sql import RepositorioSQL
 from repositorio.personas_usuarios.repositorio_persona_sql import CONSULTA_PARA_PRESTAMO
 from repositorio.prestamos.repositorio_prestamo_sql import RepositorioPrestamoSQL
@@ -28,10 +27,9 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
         )
         if cabecera is None:
             return DatosParaValidarAmpliacion()
-        cabecera = PrestamoParaAmpliar(cabecera['id_prestamo'], cabecera['dni_persona'], EstadoPrestamo(cabecera['estado']))
+        cabecera = Prestamo.desde_diccionario(cabecera)
         fila = self.consultar_sql(
-            '''SELECT d.id_politica,d.fecha_limite_devolucion,d.fecha_devolucion,d.fecha_regularizacion,
-            d.ampliado,b.estado AS estado_bien,b.id_recurso FROM detalle_prestamo d
+            '''SELECT d.*,b.estado AS estado_bien,b.id_recurso FROM detalle_prestamo d
             JOIN bien_material b ON b.id_bien=d.id_bien WHERE d.id_prestamo=%s AND d.id_detalle=%s FOR UPDATE''',
             (prestamo, detalle),
             una=True,
@@ -48,19 +46,14 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
             'WHERE id_configuracion=1 FOR UPDATE',
             una=True,
         )
-        bien = DetalleParaAmpliar(
-            id_recurso=fila['id_recurso'], fecha_limite_devolucion=fila['fecha_limite_devolucion'],
-            prestado_pendiente=(fila['fecha_devolucion'] is None and fila['fecha_regularizacion'] is None
-                                and fila['estado_bien'] == EstadoBien.PRESTADO),
-            ampliado=bool(fila['ampliado']),
-        )
+        bien = DetallePrestamo.desde_diccionario(fila)
         return DatosParaValidarAmpliacion(
             prestamo=cabecera, detalle=bien, politica=PoliticaPrestamo.desde_diccionario(politica) if politica else None,
             horario=HorarioAtencion.desde_diccionario(horario) if horario else None,
         )
 
     def consultar_restricciones_ampliacion(
-        self, prestamo: PrestamoParaAmpliar, recurso: int,
+        self, prestamo: Prestamo, recurso: int,
     ) -> RestriccionesAmpliacion:
         documentos = {prestamo.dni_persona}
         documentos.update(fila['dni_persona'] for fila in self.consultar_sql(
@@ -123,23 +116,59 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
             sql + " ORDER BY s.estado<>'PENDIENTE', s.fecha_solicitud DESC LIMIT 200", parametros
         )
 
-    def resolver_solicitud_ampliacion(self, identificador: int, estado: EstadoSolicitudAmpliacion,
-                                      actor: str, nueva: datetime | None, observacion: str | None) -> None:
+    def resolver_solicitud_ampliacion(self, solicitud: SolicitudAmpliacion) -> None:
         self.ejecutar_escritura_sql(
-            """UPDATE solicitud_ampliacion SET estado=%s,fecha_resolucion=UTC_TIMESTAMP(),
+            """UPDATE solicitud_ampliacion SET estado=%s,fecha_resolucion=%s,
             dni_resolucion=%s,fecha_limite_nueva=%s,observacion_resolucion=%s
             WHERE id_solicitud=%s AND estado='PENDIENTE'""",
-            (estado, actor, nueva, observacion, identificador),
+            (solicitud.estado, solicitud.fecha_resolucion, solicitud.dni_resolucion,
+             solicitud.fecha_limite_nueva, solicitud.observacion_resolucion, solicitud.id_solicitud),
         )
         if self._cursor.rowcount != 1:
             raise Conflicto('La solicitud ya fue resuelta. Recarga la lista.')
 
-    def guardar_ampliacion_detalle(self, detalle: int, anterior: datetime, nueva: datetime) -> None:
+    def consultar_detalles_con_solicitudes_improcedentes(self, prestamo: int | None = None) -> list[int]:
+        sql = '''SELECT s.id_detalle FROM solicitud_ampliacion s
+            JOIN detalle_prestamo d ON d.id_detalle=s.id_detalle WHERE s.estado='PENDIENTE' AND (
+            d.fecha_limite_devolucion<=UTC_TIMESTAMP() OR d.ampliado OR d.fecha_devolucion IS NOT NULL
+            OR d.fecha_regularizacion IS NOT NULL)'''
+        parametros = ()
+        if prestamo is not None:
+            sql += ' AND s.id_prestamo=%s'
+            parametros = (prestamo,)
+        filas = self.consultar_sql(sql + ' ORDER BY s.id_solicitud LIMIT 200', parametros)
+        return [fila['id_detalle'] for fila in filas]
+
+    def rechazar_pendiente_del_detalle(self, identificador: int, actor: str | None = None) -> bool:
+        detalle = self.consultar_sql('SELECT * FROM detalle_prestamo WHERE id_detalle=%s FOR UPDATE',
+                                    (identificador,), una=True)
+        if detalle is None:
+            return False
+        fila = self.consultar_sql('''SELECT * FROM solicitud_ampliacion
+            WHERE id_detalle=%s AND pendiente=1 FOR UPDATE''', (identificador,), una=True)
+        if fila is None:
+            return False
+        solicitud = SolicitudAmpliacion.desde_diccionario(fila)
+        ahora = self.consultar_fecha_actual()
+        motivo = solicitud.causa_de_rechazo(DetallePrestamo.desde_diccionario(detalle), ahora)
+        if motivo is None:
+            return False
+        self.resolver_solicitud_ampliacion(solicitud.rechazar(ahora, motivo, actor))
+        self.registrar_historial_estado(
+            'PRESTAMO', solicitud.id_prestamo, None, 'SOLICITUD_RECHAZADA', actor,
+            f'Solicitud #{solicitud.id_solicitud} rechazada automáticamente. {motivo}',
+            datos=dict(evento='RECHAZO_AUTOMATICO_AMPLIACION', id_solicitud=solicitud.id_solicitud,
+                       id_detalle=identificador, motivo=motivo),
+        )
+        return True
+
+    def guardar_ampliacion_detalle(self, detalle: DetallePrestamo, anterior: datetime) -> None:
         self.ejecutar_escritura_sql(
-            '''UPDATE detalle_prestamo SET fecha_limite_devolucion=%s,ampliado=TRUE
+            '''UPDATE detalle_prestamo SET fecha_limite_devolucion=%s,ampliado=%s
             WHERE id_detalle=%s AND fecha_limite_devolucion=%s
+            AND fecha_limite_devolucion>UTC_TIMESTAMP()
             AND fecha_devolucion IS NULL AND fecha_regularizacion IS NULL AND ampliado=FALSE''',
-            (nueva, detalle, anterior),
+            (detalle.fecha_limite_devolucion, detalle.ampliado, detalle.id_detalle, anterior),
         )
         if self._cursor.rowcount != 1:
             raise Conflicto('El plazo cambió. Recarga el préstamo.')

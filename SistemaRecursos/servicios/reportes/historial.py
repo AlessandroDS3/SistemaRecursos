@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from dominio.compartido.validacion import LIMA
 from dominio.gestion_prestamos.ampliacion_prestamo import EVENTO_AMPLIACION_PLAZO
+from dominio.gestion_prestamos.devolucion import EVALUACIONES_DANIO
 from servicios.reportes.catalogo_reportes import COLUMNAS_HISTORIAL
 
 AMPLIACION_HISTORICA = re.compile(r'^(?:Solicitud #[0-9]+ aprobada\.\s+)?Detalle #([0-9]+):')
@@ -16,20 +17,18 @@ CIERRES_SANCION = {
 }
 
 
-def textos_de_incidencia(sancion: dict) -> list[str]:
-    textos = ((sancion.get(campo) or '').strip() for campo in ('motivo', 'descripcion'))
-    return list(dict.fromkeys(texto for texto in textos if texto))
-
-
-def _identificar_detalle_de_ampliacion(movimiento: dict) -> tuple[bool, int | None]:
+def _identificar_evento_de_ampliacion(movimiento: dict) -> tuple[str | None, int | None]:
     datos = movimiento.get('datos')
     if isinstance(datos, str):
         datos = json.loads(datos)
+    if movimiento['estado_nuevo'] == 'SOLICITUD_RECHAZADA':
+        detalle_id = datos.get('id_detalle') if isinstance(datos, dict) else None
+        return 'Solicitud de ampliación rechazada', detalle_id or movimiento.get('id_detalle_solicitud')
     if isinstance(datos, dict) and datos.get('evento') == EVENTO_AMPLIACION_PLAZO:
         detalle_id = datos.get('id_detalle')
-        return True, detalle_id if type(detalle_id) is int else None
+        return 'Ampliación de plazo', detalle_id if type(detalle_id) is int else None
     antigua = AMPLIACION_HISTORICA.match(movimiento.get('observacion') or '')
-    return (True, int(antigua[1])) if antigua else (False, None)
+    return ('Ampliación de plazo', int(antigua[1])) if antigua else (None, None)
 
 
 def _etiquetar_cierre_de_sancion(movimiento: dict) -> str | None:
@@ -85,6 +84,7 @@ def construir_cronologia_historial(datos):
             observacion=observacion,
         )
         if d['fecha_devolucion']:
+            evaluacion = EVALUACIONES_DANIO.get(d.get('evaluacion_danio'))
             agregar_evento_a_cronologia(
                 d,
                 d['fecha_devolucion'],
@@ -93,7 +93,7 @@ def construir_cronologia_historial(datos):
                 registrador=d.get('recibido_por'),
                 dni_registrador=d.get('dni_encargado_devolucion'),
                 estado_nuevo=d['condicion_devolucion'],
-                observacion=d.get('observaciones_devolucion'),
+                observacion=' · '.join(filter(None, (evaluacion, d.get('observaciones_devolucion')))) or None,
             )
         if d.get('fecha_regularizacion'):
             agregar_evento_a_cronologia(d, d['fecha_regularizacion'], 'Regularización por reposición', ref,
@@ -103,15 +103,15 @@ def construir_cronologia_historial(datos):
     for h in datos['historial_prestamos']:
         prestamo_id = h['id_prestamo']
         detalles = por_prestamo[prestamo_id]
-        ampliacion, detalle_id = _identificar_detalle_de_ampliacion(h)
+        evento, detalle_id = _identificar_evento_de_ampliacion(h)
         referencia = f'Préstamo #{prestamo_id}'
-        if ampliacion:
+        if evento:
             afectados = [d for d in detalles if d['id_detalle'] == detalle_id]
-            # Solo se registran las ampliaciones del bien consultado.
             if not afectados:
-                continue
-            evento = 'Ampliación de plazo'
-            referencia += f' / detalle #{detalle_id}'
+                if detalle_id is not None or 'id_bien' in (datos.get('sujeto') or {}):
+                    continue
+            else:
+                referencia += f' / detalle #{detalle_id}'
         else:
             afectados = detalles
             evento = (
@@ -130,55 +130,62 @@ def construir_cronologia_historial(datos):
         )
 
     for h in datos['historial_bienes']:
+        observacion = h.get('observacion')
+        if h.get('entregado_a'):
+            observacion = ' · '.join(filter(None, (observacion, f'Entregado a: {h["entregado_a"]}')))
         agregar_evento_a_cronologia(
             h,
             h['fecha'],
             'Estado del bien',
             f'Bien {h["codigo_inventario"]}',
+            observacion=observacion,
             dni_registrador=h.get('dni_responsable'),
         )
-    for i in datos['incidencias']:
+    for i in datos['incidencias_historicas']:
+        metadatos = json.loads(i['datos']) if isinstance(i['datos'], str) else (i['datos'] or {})
+        textos = dict.fromkeys(filter(None, (i['observacion'], metadatos.get('descripcion_sancion'))))
         agregar_evento_a_cronologia(
             i,
             i['fecha'],
-            'Incidencia: ' + i['tipo'],
+            'Incidencia histórica: ' + i['causa'],
             f'Incidencia #{i["id_incidencia"]}',
-            dni_registrador=i.get('dni_registrador'),
-            estado_nuevo='REGISTRADA',
-            observacion=f'{i.get("descripcion") or ""} Estado actual: {i["estado"]}.',
+            dni_registrador=i.get('dni_responsable'),
+            observacion=' · '.join(textos),
         )
+    aplicaciones_auditadas = {
+        h['id_sancion'] for h in datos['historial_sanciones']
+        if h['estado_anterior'] is None and h['estado_nuevo'] == 'ACTIVA'
+    }
     cierres_auditados = {
         (h['id_sancion'], h['estado_nuevo']) for h in datos['historial_sanciones'] if _etiquetar_cierre_de_sancion(h)
     }
     for s in datos['sanciones']:
-        agregar_evento_a_cronologia(
-            s,
-            s['fecha'],
-            'Sanción aplicada',
-            f'Sanción #{s["id_sancion"]}',
-            registrador=None,
-            estado_nuevo='ACTIVA',
-            observacion=' '.join([*textos_de_incidencia(s), f'Estado actual: {s["estado"]}.']),
-        )
+        if s['id_sancion'] not in aplicaciones_auditadas:
+            agregar_evento_a_cronologia(
+                s, s['fecha'], 'Sanción aplicada', f'Sanción #{s["id_sancion"]}',
+                registrador=None, estado_nuevo='ACTIVA', observacion=s['motivo'],
+            )
         # El último cierre de datos antiguos puede existir solo en la fila de la sanción.
         estado = s['estado']
         cierre = CIERRES_SANCION.get(estado)
-        if cierre and s.get('fecha_levantamiento') and (s['id_sancion'], estado) not in cierres_auditados:
+        if cierre and s.get('fecha_cierre') and (s['id_sancion'], estado) not in cierres_auditados:
             agregar_evento_a_cronologia(
                 s,
-                s['fecha_levantamiento'],
+                s['fecha_cierre'],
                 cierre,
                 f'Sanción #{s["id_sancion"]}',
-                registrador=s.get('levantada_por'),
-                dni_registrador=s.get('dni_levantamiento'),
+                registrador=s.get('cerrada_por'),
+                dni_registrador=s.get('dni_cierre'),
                 estado_nuevo=estado,
-                observacion=s.get('justificacion_levantamiento'),
+                observacion=s.get('justificacion_cierre'),
             )
     for h in datos['historial_sanciones']:
+        evento = ('Sanción aplicada' if h['estado_anterior'] is None and h['estado_nuevo'] == 'ACTIVA'
+                  else _etiquetar_cierre_de_sancion(h) or 'Estado de sanción')
         agregar_evento_a_cronologia(
             h,
             h['fecha'],
-            _etiquetar_cierre_de_sancion(h) or 'Estado de sanción',
+            evento,
             f'Sanción #{h["id_sancion"]}',
             dni_registrador=h.get('dni_responsable'),
         )
@@ -197,12 +204,17 @@ def construir_cronologia_historial(datos):
             observacion=f'{r.get("observaciones") or ""} Estado actual: {r["estado"]}.',
         )
     for h in datos['historial_reservas']:
+        lineas = reservas_por_id.get(h['id_reserva'], {}).get('bienes', ())
+        codigos = dict.fromkeys(linea['codigo_inventario'] for linea in lineas if linea['codigo_inventario'])
+        recursos = dict.fromkeys(linea['recurso'] for linea in lineas)
         agregar_evento_a_cronologia(
             h,
             h['fecha'],
             'Estado de solicitud',
             f'Solicitud #{h["id_reserva"]}',
             dni_registrador=h.get('dni_responsable'),
+            codigo_inventario=', '.join(codigos) or None,
+            recurso=', '.join(recursos) or None,
         )
 
     filas.sort(key=lambda fila: fila['fecha'] or datetime.min, reverse=True)

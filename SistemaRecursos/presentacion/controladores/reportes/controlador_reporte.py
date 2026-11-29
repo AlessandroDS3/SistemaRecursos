@@ -15,7 +15,6 @@ from presentacion.reportes.pdf_reportes import generar_pdf_historial, generar_pd
 from presentacion.reportes.graficos_reportes import preparar_graficos
 from presentacion.seguridad import requiere_permiso
 from servicios.reportes.catalogo_reportes import OPCIONES_FILTROS, REPORTES
-from servicios.reportes.historial import textos_de_incidencia
 
 
 def svg_como_data_uri(svg):
@@ -30,7 +29,6 @@ class ControladorReporte:
         self.blueprint.add_app_template_filter(etiqueta_reporte, 'etiqueta_reporte')
         self.blueprint.add_app_template_filter(valor_reporte, 'valor_reporte')
         self.blueprint.add_app_template_filter(etiqueta_cierre_sancion, 'etiqueta_cierre_sancion')
-        self.blueprint.add_app_template_filter(textos_de_incidencia, 'textos_de_incidencia')
         self.blueprint.add_url_rule('', 'consultar_reportes', self.consultar_reportes)
         self.blueprint.add_url_rule(
             '/exportar.csv', 'exportar_reportes_csv', self.exportar_reportes_csv

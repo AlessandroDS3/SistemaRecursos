@@ -15,6 +15,7 @@ if (formularioPrestamo) {
   const grupo = document.getElementById("grupo");
   const participantes = new Map();
   const bienesElegidos = new Map();
+  const observacionesEntrega = new Map();
   const reglas = document.getElementById("reglas").content.querySelectorAll("[data-persona]");
   const bienInicial = JSON.parse(formularioPrestamo.dataset.bien || "null");
   if (bienInicial) {
@@ -299,6 +300,15 @@ if (formularioPrestamo) {
     }
     identidad.append(resumenPolitica);
     if (bien.estado && bien.estado !== 'DISPONIBLE') resumenPolitica.textContent = 'Bien no disponible. Selecciona otro.';
+    const nombreObservacion = `observacion_entrega_${bien.id_bien}`;
+    const etiquetaObservacion = document.createElement("label");
+    const observacion = document.createElement("input");
+    observacion.name = nombreObservacion;
+    observacion.maxLength = 255;
+    observacion.value = observacionesEntrega.get(nombreObservacion) ?? previos?.[nombreObservacion]?.[0] ?? "";
+    observacion.addEventListener("input", () => observacionesEntrega.set(nombreObservacion, observacion.value));
+    etiquetaObservacion.append("Observación de entrega", observacion);
+    identidad.append(etiquetaObservacion);
 
     const devolucion = document.createElement("div");
     devolucion.className = "prestamo-bien-fecha";

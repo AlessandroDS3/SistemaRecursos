@@ -1,7 +1,8 @@
 from unittest.mock import patch
 
 from dominio.gestion_personas_usuarios.acceso import CuentaAcceso
-from dominio.gestion_personas_usuarios.rol import obtener_permisos_del_rol
+from dominio.gestion_personas_usuarios.cuenta import EstadoCuenta, UsuarioSistema
+from dominio.gestion_personas_usuarios.rol import Rol, obtener_permisos_del_rol
 
 
 def crear_cliente_con_sesion_simulada(prueba, app, acceso, identificador=None):
@@ -20,10 +21,12 @@ def crear_cliente_con_sesion_simulada(prueba, app, acceso, identificador=None):
     return cliente
 
 
-def crear_cuenta_de_prueba(rol):
+def crear_cuenta_de_prueba(rol, *, identificador=1, dni='20000001', nombres='Ana', apellidos='Prueba'):
     return CuentaAcceso(
-        id_usuario=1, dni='20000001', nombre_usuario='prueba',
-        nombres='Ana', apellidos='Prueba', rol=rol,
-        estado_cuenta='ACTIVA', estado_persona='ACTIVA',
-        contrasena_hash='pruebas', permisos=obtener_permisos_del_rol(rol),
+        usuario=UsuarioSistema(
+            id_usuario=identificador, dni_persona=dni, nombre_usuario='prueba',
+            rol=Rol(rol), estado_cuenta=EstadoCuenta.ACTIVA, contrasena_hash='pruebas',
+        ),
+        nombres=nombres, apellidos=apellidos,
+        estado_persona='ACTIVA', permisos=obtener_permisos_del_rol(rol),
     )

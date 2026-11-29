@@ -103,7 +103,7 @@ class FormatosReportesTest(unittest.TestCase):
 
     def test_cierre_de_sancion_solo_si_fue_levantada(self):
         self.assertIsNone(etiqueta_cierre_sancion({'estado': 'ACTIVA'}))
-        self.assertIsNone(etiqueta_cierre_sancion({'estado': 'ACTIVA', 'fecha_levantamiento': datetime(2026, 1, 1)}))
+        self.assertIsNone(etiqueta_cierre_sancion({'estado': 'ACTIVA', 'fecha_cierre': datetime(2026, 1, 1)}))
 
     def test_presentar_reporte_oculta_columnas_internas(self):
         for tipo in REPORTES:

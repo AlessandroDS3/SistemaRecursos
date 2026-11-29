@@ -24,7 +24,7 @@
       <dl>
         <dt>Préstamo</dt><dd><a href="{{ prestamo_url }}">#{{ sancion.id_prestamo }}</a></dd>
         <dt>Bien original</dt><dd>{{ sancion.codigo_inventario }} · {{ sancion.recurso }}</dd>
-        <dt>Tipo de incidencia</dt><dd>{{ texto_estado(sancion.tipo) }}</dd>
+        <dt>Causa</dt><dd>{{ texto_estado(sancion.causa) }}</dd>
         <dt>Motivo</dt><dd>{{ sancion.motivo }}</dd>
         <dt>Fecha de aplicación</dt><dd>{{ sancion.fecha|fecha }}</dd>
         {% if sancion.fecha_inicio_nivel and sancion.fecha_inicio_nivel != sancion.fecha %}
@@ -42,27 +42,27 @@
     </section>
     {% if sancion.estado == 'ACTIVA' %}
       {% if caso_propio %}<p class="aviso">Otro responsable autorizado debe revisar esta sanción.</p>{% endif %}
-      {% if not sancion.fecha_regularizacion and sancion.tipo != 'RETRASO' and (not caso_propio or sancion.tipo in ('PERDIDA', 'DANIO')) %}
+      {% if not sancion.fecha_regularizacion and sancion.causa != 'RETRASO' and (not caso_propio or sancion.causa in ('PERDIDA', 'DANIO')) %}
         <section class="panel">
           <h2>Aceptar regularización</h2>
           <form method="post" class="formulario" action="{{ url_for('sanciones.regularizar_sancion', identificador=sancion.id_sancion) }}">
             {{ campo_oculto_csrf() }}
             <label>Tipo de regularización
               <select name="tipo_regularizacion" required>
-                {% if sancion.tipo == 'PERDIDA' %}<option value="RECUPERACION">Recuperación del original en buen estado</option>{% endif %}
-                {% if sancion.tipo == 'DANIO' and not caso_propio %}<option value="REPARACION">Reparación aceptada</option>{% endif %}
-                {% if sancion.tipo in ('DANIO', 'PERDIDA') %}<option value="REPOSICION">Reposición equivalente aceptada</option>{% endif %}
-                {% if sancion.tipo in ('CUSTODIA', 'SALIDA_NO_AUTORIZADA') %}<option value="VERIFICACION">Devolución y custodia verificadas</option>{% endif %}
+                {% if sancion.causa == 'PERDIDA' %}<option value="RECUPERACION">Recuperación del original en buen estado</option>{% endif %}
+                {% if sancion.causa == 'DANIO' and not caso_propio %}<option value="REPARACION">Reparación aceptada</option>{% endif %}
+                {% if sancion.causa in ('DANIO', 'PERDIDA') %}<option value="REPOSICION">Reposición equivalente aceptada</option>{% endif %}
+                {% if sancion.causa in ('CUSTODIA', 'SALIDA_NO_AUTORIZADA') %}<option value="VERIFICACION">Devolución y custodia verificadas</option>{% endif %}
               </select>
             </label>
             <label>Observación<textarea name="observacion" required maxlength="255"></textarea></label>
-            {% if sancion.tipo == 'PERDIDA' %}
+            {% if sancion.causa == 'PERDIDA' %}
               <label>Código de inventario leído en el original (para recuperación)<input name="codigo_recibido" maxlength="40"></label>
             {% endif %}
             {% if caso_propio %}
               <label>N.º de autorización para recibir un bien propio o su reposición<input name="autorizacion" type="number" min="1"></label>
             {% endif %}
-            {% if sancion.tipo in ('DANIO', 'PERDIDA') %}
+            {% if sancion.causa in ('DANIO', 'PERDIDA') %}
               <details>
                 <summary>Datos del bien de reposición</summary>
                 <p>Usa un bien equivalente con otro código de inventario.</p>
@@ -81,7 +81,7 @@
         <h2>Levantar sanción</h2>
         {% if not sancion.fecha_regularizacion %}
           <p>Regulariza el bien antes de levantar la sanción.</p>
-          {% if sancion.tipo == 'PERDIDA' %}<p>Si recuperas el bien dañado, registra la devolución en el préstamo.</p>{% endif %}
+          {% if sancion.causa == 'PERDIDA' %}<p>Si recuperas el bien dañado, registra la devolución en el préstamo.</p>{% endif %}
         {% elif sancion.gravedad == 'MUY_GRAVE' and g.usuario.rol != 'ADMINISTRADOR' %}
           <p>Solo el administrador puede levantar esta sanción.</p>
         {% else %}
@@ -103,11 +103,11 @@
           {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.evaluar_sancion', identificador=sancion.id_sancion)) }}
         </details>
       {% endif %}
-    {% elif sancion.fecha_levantamiento or sancion.justificacion_levantamiento %}
+    {% elif sancion.fecha_cierre or sancion.justificacion_cierre %}
       <section class="panel">
         <h2>Cierre de la sanción</h2>
-        {% if sancion.fecha_levantamiento %}<p>{{ sancion.fecha_levantamiento|fecha }}</p>{% endif %}
-        {% if sancion.justificacion_levantamiento %}<p>{{ sancion.justificacion_levantamiento }}</p>{% endif %}
+        {% if sancion.fecha_cierre %}<p>{{ sancion.fecha_cierre|fecha }}</p>{% endif %}
+        {% if sancion.justificacion_cierre %}<p>{{ sancion.justificacion_cierre }}</p>{% endif %}
       </section>
     {% endif %}
     {% if not caso_propio and g.usuario.rol == 'ADMINISTRADOR' and sancion.estado != 'ANULADA' %}
@@ -120,12 +120,13 @@
         </form>
       </details>
     {% endif %}
-    {% if not caso_propio and g.usuario.rol == 'ADMINISTRADOR' and sancion.tipo == 'PERDIDA' and sancion.id_bien_reposicion and sancion.estado_bien == 'PERDIDO' and not sancion.fecha_recuperacion_original %}
+    {% if not caso_propio and g.usuario.rol == 'ADMINISTRADOR' and sancion.causa == 'PERDIDA' and sancion.id_bien_reposicion and sancion.estado_bien == 'PERDIDO' and not sancion.fecha_recuperacion_original %}
       <details class="panel">
         <summary>Registrar recuperación del original</summary>
         <form method="post" class="formulario" action="{{ url_for('sanciones.registrar_recuperacion_del_bien_original', identificador=sancion.id_sancion) }}">
           {{ campo_oculto_csrf() }}
           <label>Cómo se recuperó el bien<input name="motivo" required maxlength="255"></label>
+          {{ campo_de_formulario('entregado_a','Entregado a',requerido=true,maximo=120) }}
           <button>Enviar original a revisión</button>
         </form>
       </details>

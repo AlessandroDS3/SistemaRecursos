@@ -22,7 +22,7 @@ def crear_bien_de_prueba(**cambios):
 def crear_ficha_de_bien_de_prueba(**cambios):
     return dict(dict(
         bien=crear_bien_de_prueba(), historial=[], prestamo_pendiente=None, danio_pendiente=None,
-        mantenimiento_abierto=None, mantenimientos=[], permite_mantenimiento=True,
+        permite_mantenimiento=True,
         permite_cambio_manual=True, permite_eliminar=False,
     ), **cambios)
 
@@ -54,12 +54,13 @@ def crear_prestamo_de_prueba():
 
 def crear_reserva_de_prueba(**cambios):
     return dict(dict(
-        id_reserva=6, id_recurso=1, recurso='Laptop', dni_persona='20000001',
+        id_reserva=6, dni_persona='20000001',
         solicitante='Ana Prueba', estado='EN_ESPERA', ventana_atencion='FUTURA',
         fecha_solicitud=AHORA, fecha_requerida=AHORA + timedelta(days=1),
         fecha_limite_vencimiento=AHORA + timedelta(days=2), fecha_preparacion=None,
-        codigo_inventario=None, id_prestamo_ref=None, salida_solicitada=False,
-        observaciones='', historial=[],
+        id_prestamo_ref=None, salida_solicitada=False,
+        observaciones='', historial=[], participantes=[],
+        bienes=[dict(id_detalle_reserva=8, id_recurso=1, recurso='Laptop', codigo_inventario=None)],
     ), **cambios)
 
 
@@ -80,17 +81,16 @@ class PantallasCierreTest(unittest.TestCase):
             html = cliente.get('/bienes/5').get_data(as_text=True)
         self.assertIn('SR-2026-7F3K9Q', html)
         self.assertIn('Serie del fabricante', html)
-        self.assertIn('Abrir mantenimiento', html)
-        abierto = dict(id_mantenimiento=1, tipo='CORRECTIVO', fecha_inicio=AHORA, fecha_fin_estimada=None)
-        registro = dict(abierto, motivo='Pantalla', fecha_fin_real=None, resultado=None,
-                        observacion_cierre=None, responsable_apertura='Admin', responsable_cierre=None)
+        self.assertIn('Enviar a mantenimiento', html)
+        registro = dict(fecha=AHORA, observacion='Pantalla', estado_anterior='DISPONIBLE',
+                        estado_nuevo='MANTENIMIENTO', responsable='Admin', entregado_a='Taller escolar')
         with patch.object(self.servicios['bienes'], 'consultar_detalle_bien_material',
-                          return_value=crear_ficha_de_bien_de_prueba(bien=crear_bien_de_prueba(estado='MANTENIMIENTO'), mantenimiento_abierto=abierto,
-                                                    mantenimientos=[registro], permite_mantenimiento=False,
+                          return_value=crear_ficha_de_bien_de_prueba(bien=crear_bien_de_prueba(estado='MANTENIMIENTO'),
+                                                    historial=[registro], permite_mantenimiento=False,
                                                     permite_cambio_manual=False)):
             html = cliente.get('/bienes/5').get_data(as_text=True)
-        self.assertIn('Cerrar mantenimiento', html)
-        self.assertIn('Registro de mantenimientos', html)
+        self.assertIn('Recibir de mantenimiento', html)
+        self.assertIn('Entregado a: Taller escolar', html)
 
     def test_lista_de_solicitudes_para_el_encargado(self):
         cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
@@ -130,7 +130,7 @@ class PantallasCierreTest(unittest.TestCase):
         prestamo = crear_prestamo_de_prueba()
         bien = prestamo['detalles'][0]
         paneles = ('<summary>Ampliar plazo</summary>', '<summary>Reportar pérdida</summary>',
-                   '<summary>Evaluar incidencia</summary>')
+                   '<summary>Evaluar falta</summary>')
         with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=prestamo), \
                 patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_de_ampliacion_del_prestamo',
                              return_value=[]):

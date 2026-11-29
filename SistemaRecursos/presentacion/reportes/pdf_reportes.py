@@ -19,7 +19,6 @@ from presentacion.reportes.dibujos_reportes import dibujar_graficos_de_reporte
 from presentacion.reportes.formatos_reportes import (
     CampoVistaReporte, etiqueta_cierre_sancion, etiqueta_reporte, presentar_reporte, valor_reporte,
 )
-from servicios.reportes.historial import textos_de_incidencia
 
 
 CUERPO = ParagraphStyle(
@@ -89,7 +88,8 @@ def _calcular_peso_de_columna_pdf(columna):
         return 1.8
     if columna.formato in ('fecha', 'dia'):
         return 1.3
-    if columna.nombre in ('motivo', 'observacion', 'justificacion_levantamiento', 'condiciones', 'incidencia_cierre'):
+    if columna.nombre in ('motivo', 'observacion', 'observaciones_devolucion',
+                          'justificacion_cierre', 'condiciones', 'incidencia_cierre'):
         return 2.3
     if columna.nombre in ('recurso', 'registrador', 'marca', 'modelo'):
         return 1.5
@@ -234,6 +234,8 @@ def _detalle_prestamo_pdf(detalle):
         condiciones.append(detalle['observaciones_entrega'])
     if detalle['condicion_devolucion']:
         condiciones.append(f"Devolución: {etiqueta_reporte(detalle['condicion_devolucion'])}")
+    if detalle.get('evaluacion_danio'):
+        condiciones.append(etiqueta_reporte(detalle['evaluacion_danio']))
     if detalle['observaciones_devolucion']:
         condiciones.append(detalle['observaciones_devolucion'])
     return dict(detalle, recibido=recibido, condiciones='\n'.join(condiciones))
@@ -276,18 +278,18 @@ def _tabla_sanciones_pdf(sanciones, ancho):
         CampoVistaReporte('prestamo_bien', 'Préstamo y bien'),
         CampoVistaReporte('fecha', 'Fecha', 'fecha'),
         CampoVistaReporte('estado', 'Estado actual', 'estado'),
-        CampoVistaReporte('incidencia_cierre', 'Incidencia y cierre'),
+        CampoVistaReporte('incidencia_cierre', 'Motivo y cierre'),
     )
     filas = []
     for sancion in sanciones:
-        textos = textos_de_incidencia(sancion)
+        textos = [sancion['motivo']] if sancion.get('motivo') else []
         cierre = etiqueta_cierre_sancion(sancion)
         if cierre:
-            fecha = _formatear_fecha_pdf_en_lima(sancion['fecha_levantamiento'])
-            operador = sancion.get('levantada_por')
+            fecha = _formatear_fecha_pdf_en_lima(sancion['fecha_cierre'])
+            operador = sancion.get('cerrada_por')
             textos.append(f'{cierre}: {fecha}' + (f' · {operador}' if operador else ''))
-            if sancion.get('justificacion_levantamiento'):
-                textos.append(sancion['justificacion_levantamiento'])
+            if sancion.get('justificacion_cierre'):
+                textos.append(sancion['justificacion_cierre'])
         filas.append(dict(
             sancion,
             sancion=f"#{sancion['id_sancion']}",
@@ -309,7 +311,7 @@ def _tabla_reservas_pdf(reservas, ancho):
     filas = [
         dict(
             reserva,
-            solicitud=f"#{reserva['id_reserva']}\n{etiqueta_reporte(reserva['tipo_gestion'])}",
+            solicitud=f"#{reserva['id_reserva']}",
             recurso_asignado='\n'.join(
                 f"{bien['recurso']} · {bien['codigo_inventario'] or 'Sin bien asignado'}"
                 for bien in reserva['bienes']

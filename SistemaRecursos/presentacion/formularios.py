@@ -62,6 +62,7 @@ def _asociar_mensaje_al_campo_del_formulario(mensaje):
         'nombres': 'nombres',
         'apellidos': 'apellidos',
         'correo': 'correo',
+        'entregado_a': 'entregado a',
         'telefono': 'telefono',
         'ciclo': 'ciclo',
         'id_categoria': 'categoria',

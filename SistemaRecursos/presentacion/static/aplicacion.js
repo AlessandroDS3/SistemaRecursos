@@ -69,31 +69,41 @@ document.querySelectorAll('[data-fila-devolucion]').forEach(fila => {
   const seleccionar = fila.querySelector('[name="detalles"]');
   const condicion = fila.querySelector('select[name^="condicion_"]');
   const observacion = fila.querySelector('input[name^="observacion_"]');
-  const avisoDanio = fila.querySelector('[data-aviso-danio]');
+  const campoDanio = fila.querySelector('[data-evaluacion-danio]');
+  const evaluacion = campoDanio?.querySelector('select');
   if (!seleccionar || !condicion || !observacion) return;
   const aviso = document.createElement('small');
   aviso.className = 'suave';
   aviso.textContent = 'Obligatoria para recibir un bien dañado.';
   observacion.closest('label').append(aviso);
-  if (avisoDanio) {
-    condicion.setAttribute('aria-describedby', [condicion.getAttribute('aria-describedby'), avisoDanio.id].filter(Boolean).join(' '));
-  }
   function actualizarCamposDeDevolucion() {
-    observacion.required = seleccionar.checked && condicion.value === 'DANADO';
+    const danado = condicion.value === 'DANADO';
+    observacion.required = seleccionar.checked && danado;
     observacion.setAttribute('aria-required', String(observacion.required));
     observacion.placeholder = condicion.value === 'DANADO' ? 'Describe el daño del bien' : 'Opcional';
     aviso.hidden = !observacion.required;
-    if (avisoDanio) {
-      avisoDanio.hidden = condicion.value !== 'DANADO';
-      avisoDanio.textContent = avisoDanio.hidden ? '' : fila.dataset.condicionEntrega === 'BUENO'
-        ? 'Al registrar un daño nuevo se aplica una sanción grave. Describe el daño observado.'
-        : 'Este bien se entregó con daño registrado. Describe su condición al recibirlo.';
+    if (evaluacion) {
+      campoDanio.hidden = !danado;
+      evaluacion.disabled = !danado;
+      evaluacion.required = observacion.required;
     }
     if (!observacion.required && !observacion.value) mostrarErrorCampo(observacion, '');
   }
   seleccionar.addEventListener('change', actualizarCamposDeDevolucion);
   condicion.addEventListener('change', actualizarCamposDeDevolucion);
   actualizarCamposDeDevolucion();
+});
+
+document.querySelectorAll('[data-confirmacion-danio]').forEach(campo => {
+  const confirmacion = campo.querySelector('input');
+  const causa = confirmacion.form.elements.causa;
+  function actualizarConfirmacion() {
+    const esDanio = causa.value === 'DANIO';
+    campo.hidden = !esDanio;
+    confirmacion.required = esDanio;
+  }
+  causa.addEventListener('change', actualizarConfirmacion);
+  actualizarConfirmacion();
 });
 
 document.querySelectorAll('[data-ampliacion-previa]').forEach(formulario => {

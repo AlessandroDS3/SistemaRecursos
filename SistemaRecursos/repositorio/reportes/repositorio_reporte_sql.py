@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from repositorio.base_datos.base_sql import RepositorioSQL
-from repositorio.prestamos.repositorio_prestamo_sql import ESTADO_SQL, SITUACION_BIEN_SQL
+from repositorio.prestamos.repositorio_prestamo_sql import ESTADO_SQL, EVALUACION_DANIO_SQL, SITUACION_BIEN_SQL
 from repositorio.personas_usuarios.repositorio_persona_sql import TABLAS_TIPO
 from repositorio.reportes.repositorio_historial_sql import RepositorioHistorialSQL
 
@@ -164,6 +164,7 @@ class RepositorioReporteSQL(RepositorioSQL):
                 r.nombre AS recurso, c.nombre AS categoria,
                 p.fecha_entrega, d.fecha_limite_devolucion,
                 d.fecha_devolucion, d.condicion_devolucion,
+                {EVALUACION_DANIO_SQL} AS evaluacion_danio, d.observaciones_devolucion,
                 CASE
                     WHEN d.fecha_devolucion <= d.fecha_limite_devolucion THEN 'A_TIEMPO'
                     ELSE 'TARDIA'
@@ -265,21 +266,19 @@ class RepositorioReporteSQL(RepositorioSQL):
             filtro, busqueda, 'p.fecha_solicitud', 'p.estado'
         )
         self._agregar_filtros_sql_de_personas(filtro, condiciones, parametros, incluir_modalidad=False)
-        if filtro.tipo_gestion:
-            condiciones.append('p.tipo_gestion = %s')
-            parametros.append(filtro.tipo_gestion)
         where_sql = self._armar_clausula_where(condiciones)
 
         tablas = """
             FROM reserva p
             JOIN persona per ON per.dni = p.dni_persona
-            JOIN recurso r ON r.id_recurso = p.id_recurso
+            JOIN detalle_reserva dr ON dr.id_reserva=p.id_reserva
+            JOIN recurso r ON r.id_recurso = dr.id_recurso
             JOIN categoria_recurso c ON c.id_categoria = r.id_categoria
         """
 
         sql_reporte = f"""
             SELECT
-                COALESCE(p.id_reserva_principal,p.id_reserva) AS id_reserva, p.tipo_gestion, p.dni_persona,
+                p.id_reserva, p.dni_persona,
                 CONCAT(per.nombres, ' ', per.apellidos) AS solicitante,
                 r.nombre AS recurso, c.nombre AS categoria,
                 p.fecha_solicitud, p.fecha_requerida,
@@ -303,8 +302,7 @@ class RepositorioReporteSQL(RepositorioSQL):
         where_sql = self._armar_clausula_where(condiciones)
 
         tablas = JOINS_PRESTAMO + """
-            JOIN incidencia i ON i.id_detalle = d.id_detalle
-            JOIN sancion s ON s.id_incidencia_ref = i.id_incidencia
+            JOIN sancion s ON s.id_detalle = d.id_detalle
         """
 
         sql_reporte = f"""
@@ -314,8 +312,8 @@ class RepositorioReporteSQL(RepositorioSQL):
                 CONCAT(per.nombres, ' ', per.apellidos) AS solicitante,
                 p.tipo_prestamo, b.codigo_inventario,
                 r.nombre AS recurso, c.nombre AS categoria,
-                s.fecha, s.motivo, s.descripcion, s.estado,
-                s.fecha_levantamiento, s.justificacion_levantamiento
+                s.fecha, s.causa, s.motivo, s.estado,
+                s.fecha_cierre, s.justificacion_cierre
             {tablas}
             {where_sql}
             ORDER BY s.fecha DESC, s.id_sancion DESC
@@ -340,6 +338,7 @@ class RepositorioReporteSQL(RepositorioSQL):
         )
         condiciones.append("h.entidad = 'BIEN_MATERIAL'")
         condiciones.append("h.estado_nuevo IN ('DANADO', 'PERDIDO')")
+        condiciones.append('NOT (h.estado_anterior <=> h.estado_nuevo)')
         where_sql = self._armar_clausula_where(condiciones)
 
         tablas = """
@@ -430,7 +429,7 @@ class RepositorioReporteSQL(RepositorioSQL):
             FROM participante_prestamo pp
             JOIN persona p ON p.dni = pp.dni_persona
             WHERE pp.id_prestamo IN ({marcas})
-            ORDER BY pp.id_prestamo, pp.responsable DESC, pp.id_participante
+            ORDER BY pp.id_prestamo, pp.id_participante
         """
         integrantes = self.consultar_sql(sql, identificadores)
 

@@ -186,8 +186,6 @@ CREATE TABLE IF NOT EXISTS participante_prestamo (
   id_participante   INT AUTO_INCREMENT PRIMARY KEY,
   id_prestamo       INT NOT NULL,
   dni_persona    VARCHAR(8) NOT NULL,
-  rol_participacion VARCHAR(60),
-  responsable       BOOLEAN NOT NULL DEFAULT FALSE,
   UNIQUE (id_prestamo, dni_persona),
   INDEX idx_participante_persona_prestamo (dni_persona, id_prestamo),
   FOREIGN KEY (id_prestamo)     REFERENCES prestamo(id_prestamo) ON DELETE CASCADE,
@@ -197,55 +195,44 @@ CREATE TABLE IF NOT EXISTS participante_prestamo (
 CREATE TABLE IF NOT EXISTS reserva (
   id_reserva        INT AUTO_INCREMENT PRIMARY KEY,
   dni_persona    VARCHAR(8) NOT NULL,
-  id_recurso    INT NOT NULL,
   fecha_solicitud   DATETIME NOT NULL,
   fecha_requerida   DATETIME NOT NULL,
   fecha_preparacion DATETIME NULL,
   fecha_limite_vencimiento DATETIME NULL,
-  tipo_gestion      ENUM('PRESTAMO','RESERVA') NOT NULL DEFAULT 'RESERVA',
   observaciones     VARCHAR(220) NOT NULL DEFAULT '',
   salida_solicitada BOOLEAN NOT NULL DEFAULT FALSE,
-  id_bien       INT NULL,
   id_prestamo_ref   INT NULL,
-  id_reserva_principal INT NULL,
   participantes JSON NULL,
   estado            ENUM('EN_ESPERA','LISTA_PARA_RETIRO','ATENDIDA','CANCELADA','EXPIRADA','RECHAZADA') NOT NULL DEFAULT 'EN_ESPERA',
-  INDEX idx_reserva_cola (id_recurso,estado,fecha_solicitud,id_reserva),
   INDEX idx_reserva_persona_estado (dni_persona,estado),
   INDEX idx_reserva_vencimiento (estado,fecha_limite_vencimiento,id_reserva),
   FOREIGN KEY (dni_persona) REFERENCES persona(dni) ON UPDATE CASCADE,
-  FOREIGN KEY (id_recurso) REFERENCES recurso(id_recurso),
-  CONSTRAINT fk_reserva_bien FOREIGN KEY (id_bien) REFERENCES bien_material(id_bien),
-  CONSTRAINT fk_reserva_principal FOREIGN KEY (id_reserva_principal) REFERENCES reserva(id_reserva),
   CONSTRAINT fk_reserva_prestamo FOREIGN KEY (id_prestamo_ref) REFERENCES prestamo(id_prestamo)
 ) ENGINE=InnoDB;
 
--- 5. CONTROL: INCIDENCIAS Y SANCIONES
-
-CREATE TABLE IF NOT EXISTS incidencia (
-  id_incidencia   INT AUTO_INCREMENT PRIMARY KEY,
-  id_detalle  INT NOT NULL,
-  tipo ENUM('RETRASO','DANIO','PERDIDA','SALIDA_NO_AUTORIZADA','CUSTODIA') NOT NULL,
-  dni_registrador VARCHAR(8) NULL,
-  retraso_unico TINYINT GENERATED ALWAYS AS (CASE WHEN tipo='RETRASO' THEN 1 ELSE NULL END) STORED,
-  UNIQUE (id_detalle,retraso_unico),
-  descripcion     VARCHAR(255),
-  fecha           DATETIME NOT NULL,
-  estado          ENUM('REGISTRADA','EN_REVISION','RESUELTA') NOT NULL DEFAULT 'REGISTRADA',
-  FOREIGN KEY (id_detalle) REFERENCES detalle_prestamo(id_detalle) ON DELETE CASCADE,
-  FOREIGN KEY (dni_registrador) REFERENCES persona(dni) ON UPDATE CASCADE
+CREATE TABLE IF NOT EXISTS detalle_reserva (
+  id_detalle_reserva INT AUTO_INCREMENT PRIMARY KEY,
+  id_reserva         INT NOT NULL,
+  id_recurso         INT NOT NULL,
+  id_bien            INT NULL,
+  INDEX idx_detalle_reserva_recurso (id_recurso,id_reserva),
+  FOREIGN KEY (id_reserva) REFERENCES reserva(id_reserva) ON DELETE CASCADE,
+  FOREIGN KEY (id_recurso) REFERENCES recurso(id_recurso),
+  FOREIGN KEY (id_bien) REFERENCES bien_material(id_bien)
 ) ENGINE=InnoDB;
+
+-- 5. CONTROL: SANCIONES
 
 CREATE TABLE IF NOT EXISTS sancion (
   id_sancion         INT AUTO_INCREMENT PRIMARY KEY,
-  id_incidencia_ref  INT NOT NULL UNIQUE,
+  id_detalle         INT NOT NULL,
+  causa              ENUM('RETRASO','DANIO','PERDIDA','SALIDA_NO_AUTORIZADA','CUSTODIA') NOT NULL,
   motivo             VARCHAR(255) NOT NULL,
   fecha              DATETIME NOT NULL,
-  descripcion        VARCHAR(255),
   estado             ENUM('ACTIVA','CUMPLIDA','LEVANTADA','ANULADA') NOT NULL DEFAULT 'ACTIVA',
-  fecha_levantamiento          DATETIME NULL,
-  dni_levantamiento            VARCHAR(8) NULL,
-  justificacion_levantamiento  VARCHAR(255) NULL,
+  fecha_cierre          DATETIME NULL,
+  dni_cierre            VARCHAR(8) NULL,
+  justificacion_cierre  VARCHAR(255) NULL,
   gravedad ENUM('LEVE','GRAVE','MUY_GRAVE') NOT NULL DEFAULT 'LEVE',
   dias_leve INT NOT NULL DEFAULT 14,
   dias_grave INT NOT NULL DEFAULT 180,
@@ -261,15 +248,17 @@ CREATE TABLE IF NOT EXISTS sancion (
   fecha_recuperacion_original DATETIME NULL,
   FOREIGN KEY (dni_regularizacion) REFERENCES persona(dni) ON UPDATE CASCADE,
   FOREIGN KEY (id_bien_reposicion) REFERENCES bien_material(id_bien),
-  FOREIGN KEY (dni_levantamiento) REFERENCES persona(dni) ON UPDATE CASCADE,
-  FOREIGN KEY (id_incidencia_ref) REFERENCES incidencia(id_incidencia)
+  FOREIGN KEY (dni_cierre) REFERENCES persona(dni) ON UPDATE CASCADE,
+  FOREIGN KEY (id_detalle) REFERENCES detalle_prestamo(id_detalle),
+  activa_unica TINYINT GENERATED ALWAYS AS (CASE WHEN estado='ACTIVA' THEN 1 ELSE NULL END) STORED,
+  UNIQUE KEY uq_sancion_activa_detalle (id_detalle,activa_unica)
 ) ENGINE=InnoDB;
 
 -- 6. HISTORIALES
 
 CREATE TABLE IF NOT EXISTS historial_estado (
   id_historial_estado  INT AUTO_INCREMENT PRIMARY KEY,
-  entidad              ENUM('BIEN_MATERIAL','RESERVA','SANCION','PRESTAMO','CONFIGURACION_SANCIONES','TIPO_PERSONA','AUTORIZACION_PROPIA','RECTIFICACION_DEVOLUCION','CUENTA') NOT NULL,
+  entidad              ENUM('BIEN_MATERIAL','RESERVA','SANCION','PRESTAMO','CONFIGURACION_SANCIONES','TIPO_PERSONA','AUTORIZACION_PROPIA','RECTIFICACION_DEVOLUCION','CUENTA','INCIDENCIA_HISTORICA') NOT NULL,
   id_entidad           INT NULL,
   estado_anterior      VARCHAR(30),
   estado_nuevo         VARCHAR(30) NOT NULL,
@@ -284,7 +273,7 @@ CREATE TABLE IF NOT EXISTS historial_estado (
   CONSTRAINT fk_historial_dni_objetivo FOREIGN KEY (dni_objetivo) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
--- 7. SESIONES, MANTENIMIENTOS, SOLICITUDES DE AMPLIACION Y PROCESADOR
+-- 7. SESIONES Y SOLICITUDES DE AMPLIACION
 
 CREATE TABLE IF NOT EXISTS sesion_usuario (
   id_sesion         CHAR(64) PRIMARY KEY,
@@ -294,28 +283,6 @@ CREATE TABLE IF NOT EXISTS sesion_usuario (
   fecha_cierre      DATETIME NULL,
   INDEX idx_sesion_usuario (id_usuario, fecha_cierre),
   FOREIGN KEY (id_usuario) REFERENCES usuario_sistema(id_usuario) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS mantenimiento_bien (
-  id_mantenimiento    INT AUTO_INCREMENT PRIMARY KEY,
-  id_bien             INT NOT NULL,
-  tipo                ENUM('PREVENTIVO','CORRECTIVO') NOT NULL,
-  motivo              VARCHAR(255) NOT NULL,
-  estado_previo       VARCHAR(30) NOT NULL,
-  fecha_inicio        DATETIME NOT NULL,
-  fecha_fin_estimada  DATE NULL,
-  dni_apertura        VARCHAR(8) NOT NULL,
-  fecha_fin_real      DATETIME NULL,
-  dni_cierre          VARCHAR(8) NULL,
-  resultado           ENUM('DISPONIBLE','DANADO') NULL,
-  observacion_cierre  VARCHAR(255) NULL,
-  abierto             TINYINT GENERATED ALWAYS AS (IF(fecha_fin_real IS NULL, 1, NULL)) STORED,
-  UNIQUE KEY uq_mantenimiento_abierto (id_bien, abierto),
-  INDEX idx_mantenimiento_bien (id_bien, fecha_inicio),
-  FOREIGN KEY (id_bien) REFERENCES bien_material(id_bien),
-  FOREIGN KEY (dni_apertura) REFERENCES persona(dni) ON UPDATE CASCADE,
-  FOREIGN KEY (dni_cierre) REFERENCES persona(dni) ON UPDATE CASCADE,
-  CHECK (fecha_fin_real IS NULL OR resultado IS NOT NULL)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS solicitud_ampliacion (

@@ -9,11 +9,12 @@ from dominio.gestion_personas_usuarios.acceso import exigir_permiso
 from dominio.gestion_recursos.contratos_recursos import IRepositorioRecurso
 from dominio.gestion_recursos.recurso import (
     CAMPOS_RECURSO,
+    CategoriaRecurso,
     Recurso,
     version_categoria,
     version_recurso,
 )
-from dominio.gestion_recursos.bien_material import BienMaterial, validar_filtros_inventario
+from dominio.gestion_recursos.bien_material import BienMaterial, CAMPOS_DESCRIPTIVOS_BIEN, validar_filtros_inventario
 
 
 class ServicioAplicacionRecurso:
@@ -84,7 +85,8 @@ class ServicioAplicacionRecurso:
             if identificador is None and validar_texto(
                 datos.get('codigo_inventario'), 'Código de inventario', 40
             ):
-                bien = BienMaterial.desde_diccionario(datos, id_recurso=id_recurso_guardado)
+                descriptivos = {campo: datos[campo] for campo in CAMPOS_DESCRIPTIVOS_BIEN if campo in datos}
+                bien = BienMaterial.desde_diccionario(descriptivos, id_recurso=id_recurso_guardado)
                 operacion.guardar_bien_material(bien)
         return id_recurso_guardado
 
@@ -133,9 +135,10 @@ class ServicioAplicacionRecurso:
                 exigir_version_vigente(datos.get('version'), version_categoria(actual))
             valores = dict(actual or {})
             valores.update(datos)
-            nombre = validar_texto(valores.get('nombre'), 'Nombre de categoría', 80, True)
-            descripcion = validar_texto(valores.get('descripcion'), 'Descripción', 255)
-            return operacion.guardar_categoria(nombre, descripcion, identificador)
+            categoria = CategoriaRecurso(
+                nombre=valores.get('nombre'), descripcion=valores.get('descripcion'), id_categoria=identificador,
+            )
+            return operacion.guardar_categoria(categoria.nombre, categoria.descripcion or '', categoria.id_categoria)
 
     def eliminar_categoria(self, identificador: int, actor: int) -> None:
         identificador, actor = validar_entero(identificador), validar_entero(actor)

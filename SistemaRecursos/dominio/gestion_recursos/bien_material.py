@@ -1,4 +1,4 @@
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from datetime import date, datetime
 from secrets import choice
 
@@ -36,6 +36,9 @@ class CondicionBien(Codigo):
 
 ESTADOS_BIEN = tuple(EstadoBien)
 ESTADOS_MANUALES = ('DISPONIBLE', 'DANADO', 'MANTENIMIENTO', 'PERDIDO')
+ESTADOS_ENVIO_MANTENIMIENTO = (EstadoBien.DISPONIBLE, EstadoBien.DANADO)
+RESULTADOS_MANTENIMIENTO = (EstadoBien.DISPONIBLE, EstadoBien.DANADO)
+CAMPOS_DESCRIPTIVOS_BIEN = ('codigo_inventario', 'numero_serie', 'fecha_adquisicion', 'ubicacion', 'descripcion_bien')
 
 
 @dataclass(kw_only=True)
@@ -47,21 +50,25 @@ class BienMaterial:
     ubicacion: str = ''
     descripcion_bien: str | None = None
     id_bien: int | None = None
+    estado: EstadoBien = EstadoBien.DISPONIBLE
+    identificador_sistema: str | None = None
+    fecha_registro: datetime | None = None
 
     @classmethod
     def desde_diccionario(
         cls, datos: dict, *, id_recurso: int, id_bien: int | None = None
     ) -> 'BienMaterial':
         valores = {
-            campo.name: datos[campo.name]
-            for campo in fields(cls)
-            if campo.name in datos and campo.name not in ('id_recurso', 'id_bien')
+            campo: datos[campo]
+            for campo in (*CAMPOS_DESCRIPTIVOS_BIEN, 'estado', 'identificador_sistema', 'fecha_registro')
+            if campo in datos
         }
         valores.setdefault('codigo_inventario', None)
         return cls(**valores, id_recurso=id_recurso, id_bien=id_bien)
 
     def __post_init__(self):
         self.id_recurso = validar_entero(self.id_recurso, 'Recurso')
+        self.estado = EstadoBien(self.estado)
         self.codigo_inventario = validar_texto(self.codigo_inventario, 'Código de inventario', 40, True)
         self.numero_serie = validar_texto(self.numero_serie, 'Serie del fabricante', 60)
         self.ubicacion = validar_texto(self.ubicacion, 'Ubicación', 120)
@@ -83,7 +90,9 @@ class BienMaterial:
 
 def calcular_version_bien_material(datos: dict) -> str:
     """La edición descriptiva no depende del estado ni de los nombres de otras tablas."""
-    return calcular_version_de_registro({campo.name: datos[campo.name] for campo in fields(BienMaterial)})
+    return calcular_version_de_registro({
+        campo: datos[campo] for campo in ('id_bien', 'id_recurso', *CAMPOS_DESCRIPTIVOS_BIEN)
+    })
 
 
 def validar_filtros_inventario(filtros) -> dict:
@@ -105,3 +114,7 @@ def validar_cambio_estado_bien_material(actual, nuevo, esperado) -> None:
         raise Conflicto('Los estados de préstamo y reserva se cambian desde su operación.')
     if actual == nuevo:
         raise ValueError('Selecciona un estado diferente.')
+    if nuevo == EstadoBien.MANTENIMIENTO and actual not in ESTADOS_ENVIO_MANTENIMIENTO:
+        raise Conflicto('Solo un bien disponible o dañado puede pasar a mantenimiento.')
+    if actual == EstadoBien.MANTENIMIENTO and nuevo not in RESULTADOS_MANTENIMIENTO:
+        raise Conflicto('Indica si el bien queda disponible o sigue dañado.')

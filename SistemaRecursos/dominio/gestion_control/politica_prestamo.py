@@ -87,6 +87,7 @@ class PoliticaPrestamo:
     unidad_plazo: UnidadPlazo
     permite_salida: bool = False
     id_politica: int | None = None
+    vigente: bool = True
 
     def __post_init__(self):
         if self.tipo_persona not in TIPOS_PERSONA or self.unidad_plazo not in tuple(UnidadPlazo):
@@ -119,6 +120,18 @@ class PoliticaPrestamo:
             min(fin, horario.obtener_cierre_si_hay_atencion(entrega)) if self.unidad_plazo is UnidadPlazo.HORAS
             else horario.calcular_proximo_dia_de_atencion(fin)
         )
+
+
+@dataclass(frozen=True)
+class LimiteArticulosPrestamo:
+    tipo_persona: str
+    maximo_articulos: int | None
+
+    def __post_init__(self):
+        if self.tipo_persona not in TIPOS_PERSONA:
+            raise ValueError('Tipo de persona inválido.')
+        if self.maximo_articulos is not None:
+            object.__setattr__(self, 'maximo_articulos', validar_entero(self.maximo_articulos, 'Límite de bienes'))
 
 
 @dataclass(kw_only=True)

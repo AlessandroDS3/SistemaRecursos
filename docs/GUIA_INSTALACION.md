@@ -84,6 +84,16 @@ El comando muestra un código de un solo uso. Inicia el sistema con
 **Activar cuenta** dentro de las próximas 24 horas para elegir la contraseña.
 Esta opción solo está disponible mientras la base no tenga cuentas.
 
+### Migrar el mantenimiento de una base existente
+
+Si la base todavía tiene `mantenimiento_bien`, detén la aplicación y guarda un respaldo antes de actualizar. Con la conexión configurada y `DB_NAME` apuntando a la base existente, ejecuta desde `SistemaRecursos`:
+
+```powershell
+..\.venv\Scripts\python.exe -m herramientas.migrar_mantenimiento
+```
+
+El comando incorpora los envíos y las recepciones al historial de cada bien. Puede repetirse y conserva la tabla anterior. Antes de retirarla, comprueba en la ficha de inventario los registros abiertos y cerrados, las fechas y los responsables. Mantén la tabla si necesitas poder volver a ejecutar una versión anterior. Las instalaciones nuevas guardan el mantenimiento directamente en el historial.
+
 ### 2.4 Iniciar el sistema
 
 ```powershell
@@ -98,22 +108,39 @@ Con el entorno y MySQL ya configurados, `python app.py` también inicia la web
 y el procesador juntos. El procesador revisa cada 30 segundos y coordina la ejecución
 por base. Si un ciclo falla, registra el error en la consola y reintenta en el siguiente.
 
-### Actualizar una base que ya tiene reservas
+### Actualizar una base que ya tiene préstamos y reservas
 
-Si instalaste el sistema antes de que admitiera reservas de varios bienes, selecciona
-tu base en MySQL Workbench y ejecuta una sola vez este ajuste de la tabla existente
-antes de iniciar la aplicación actualizada.
+Detén la aplicación y el procesador, y exporta un respaldo completo de MySQL.
+Con las variables de conexión configuradas y `DB_NAME` apuntando a la base a
+actualizar, ejecuta desde `SistemaRecursos`:
 
-```sql
-ALTER TABLE reserva
-  ADD COLUMN id_reserva_principal INT NULL,
-  ADD COLUMN participantes JSON NULL,
-  ADD CONSTRAINT fk_reserva_principal
-    FOREIGN KEY (id_reserva_principal) REFERENCES reserva(id_reserva);
+```powershell
+..\.venv\Scripts\python.exe -m herramientas.migrar_prestamos
 ```
 
-Las reservas existentes siguen disponibles como reservas individuales de un bien.
-Las instalaciones nuevas con `schema.sql` o `datos_prueba.sql` ya incluyen estas columnas.
+El comando se aplica al esquema anterior que ya admite reservas de varios
+bienes. Conserva la cabecera, las unidades, las asignaciones y el historial
+de las reservas. Guarda las filas anteriores en `reserva_legacy` y
+`participante_prestamo_legacy`. Si informa una inconsistencia, revisa la fila
+indicada en una copia de la base antes de volver a ejecutar.
+
+Las instalaciones nuevas con `schema.sql` o `datos_prueba.sql` ya incluyen
+la estructura actualizada.
+
+### Actualizar una base que ya tiene incidencias y sanciones
+
+Con el respaldo hecho y la aplicación detenida, usa la misma configuración de
+conexión desde `SistemaRecursos`:
+
+```powershell
+..\.venv\Scripts\python.exe -m herramientas.migrar_sanciones
+```
+
+La migración mantiene los números de sanción, sus cierres y los plazos históricos.
+Cada incidencia se conserva en el historial, incluso si nunca tuvo una sanción.
+Las tablas anteriores quedan como `sancion_legacy` e `incidencia_legacy`.
+Si el comando encuentra dos sanciones activas para un mismo detalle, se detiene
+para que se revise el caso antes de continuar.
 
 ## 3. Pruebas automáticas
 

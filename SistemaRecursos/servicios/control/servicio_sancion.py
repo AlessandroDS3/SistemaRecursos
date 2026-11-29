@@ -14,19 +14,18 @@ from dominio.compartido.validacion import (
 from dominio.gestion_control.contratos_control import IRepositorioSancion
 from dominio.gestion_personas_usuarios.acceso import exigir_permiso
 from dominio.gestion_recursos.bien_material import BienMaterial, CondicionBien
-from dominio.gestion_recursos.mantenimiento import AperturaMantenimiento
 from dominio.gestion_prestamos.contratos_prestamos import IRepositorioPrestamo
 from dominio.gestion_prestamos.devolucion import Devolucion
-from dominio.gestion_prestamos.prestamo import calcular_estado_prestamo
+from dominio.gestion_prestamos.prestamo import DetallePrestamo, Prestamo
 from dominio.gestion_control.sancion import (
-    ConfiguracionSanciones, ESTADOS_SANCION, EstadoSancion, calcular_alertas_de_sancion,
-    exigir_administrador, validar_levantamiento_de_sancion, validar_regularizacion_sancion,
+    ConfiguracionSanciones, ESTADOS_SANCION, EstadoSancion, GravedadSancion, Sancion, calcular_alertas_de_sancion,
+    validar_regularizacion_sancion,
     validar_aceptacion_de_reparacion, validar_devolucion_para_verificacion,
 )
 
 from servicios.control.operaciones_sancion import (
     registrar_regularizacion_sancion, registrar_cierre_sancion, marcar_sancion_cumplida_si_corresponde, aplicar_o_reevaluar_sancion,
-    registrar_sancion_por_retraso,
+    exigir_administrador, registrar_sancion_por_retraso,
 )
 from servicios.prestamos.servicio_prestamo import ServicioAplicacionPrestamo
 
@@ -72,8 +71,10 @@ class ServicioAplicacionSancion:
                     creadas += registrar_sancion_por_retraso(op, detalle, op.consultar_fecha_actual())
         for fila in self.repositorio.consultar_sanciones_activas_para_revision():
             with self.repositorio.transaccion() as op:
-                sancion, _ = self._bloquear_sancion_y_prestamo(op, fila['id_sancion'])
-                marcar_sancion_cumplida_si_corresponde(op, sancion, op.consultar_fecha_actual())
+                prestamo = op.prestamos.consultar_prestamo_operativo_con_bloqueo(fila['id_prestamo'])
+                if prestamo is not None:
+                    sancion = op.consultar_sancion(fila['id_sancion'], bloquear=True)
+                    marcar_sancion_cumplida_si_corresponde(op, sancion, op.consultar_fecha_actual())
         return creadas
 
     def consultar_sanciones(self, filtros=None):
@@ -96,11 +97,11 @@ class ServicioAplicacionSancion:
 
     @staticmethod
     def _bloquear_sancion_y_prestamo(op, identificador):
-        inicial = op.consultar_sancion(identificador)
+        inicial = op.consultar_detalle_sancion(identificador)
         if inicial is None:
             raise NoEncontrado('Sanción inexistente.')
         prestamo = op.prestamos.consultar_prestamo_operativo_con_bloqueo(inicial['id_prestamo'])
-        return op.consultar_sancion(identificador, bloquear=True), prestamo
+        return op.consultar_detalle_sancion(identificador, bloquear=True), prestamo
 
     def levantar_sancion(self, identificador, justificacion, actor):
         with self.repositorio.transaccion() as op:
@@ -108,8 +109,12 @@ class ServicioAplicacionSancion:
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
             ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
             ahora = op.consultar_fecha_actual()
-            nota = validar_levantamiento_de_sancion(sancion, justificacion, ahora, cuenta)
-            registrar_cierre_sancion(op, sancion, EstadoSancion.LEVANTADA, nota, cuenta['dni_persona'], ahora)
+            actual = Sancion.desde_diccionario(sancion)
+            nota = validar_texto(justificacion, 'Justificación', 255, True)
+            if actual.gravedad == GravedadSancion.MUY_GRAVE:
+                exigir_administrador(cuenta)
+            registrar_cierre_sancion(op, actual, EstadoSancion.LEVANTADA,
+                                    nota, cuenta['dni_persona'], ahora)
 
     def anular_sancion(self, identificador, motivo, actor):
         motivo = validar_texto(motivo, 'Motivo de anulación', 255, True)
@@ -118,35 +123,41 @@ class ServicioAplicacionSancion:
             exigir_administrador(cuenta)
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
             ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
-            if sancion['estado'] == EstadoSancion.ANULADA:
-                raise Conflicto('La sanción ya fue anulada.')
-            registrar_cierre_sancion(op, sancion, EstadoSancion.ANULADA, motivo, cuenta['dni_persona'], op.consultar_fecha_actual())
+            registrar_cierre_sancion(op, Sancion.desde_diccionario(sancion), EstadoSancion.ANULADA,
+                                    motivo, cuenta['dni_persona'], op.consultar_fecha_actual())
 
-    def registrar_recuperacion_del_bien_original(self, identificador, motivo, actor):
-        apertura = AperturaMantenimiento(tipo='CORRECTIVO', motivo=motivo)
+    def registrar_recuperacion_del_bien_original(self, identificador, motivo, actor, *, entregado_a):
+        motivo = validar_texto(motivo, 'Motivo del mantenimiento', 255, True)
+        entregado_a = validar_texto(entregado_a, 'Entregado a', 120, True)
         with self.repositorio.transaccion() as op:
             cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             exigir_administrador(cuenta)
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
             ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
-            if (sancion['tipo'] != 'PERDIDA' or not sancion['id_bien_reposicion']
+            if (sancion['causa'] != 'PERDIDA' or not sancion['id_bien_reposicion']
                     or sancion['estado_bien'] != 'PERDIDO' or sancion['fecha_recuperacion_original']):
                 raise Conflicto('Solo se registra aquí la recuperación de un bien perdido que ya fue repuesto.')
             bien = sancion['id_bien']
-            if op.bienes.consultar_prestamo_pendiente(bien) or op.bienes.consultar_mantenimiento_abierto(bien):
+            if op.bienes.consultar_prestamo_pendiente(bien):
                 raise Conflicto('Resuelve primero los pendientes abiertos del bien original.')
             dni_actor = cuenta['dni_persona']
-            op.bienes.abrir_mantenimiento(bien, apertura, 'PERDIDO', dni_actor)
-            op.bienes.cambiar_estado_bien_material(bien, 'PERDIDO', 'MANTENIMIENTO', apertura.motivo, dni_actor)
+            op.bienes.cambiar_estado_bien_material(
+                bien, 'PERDIDO', 'MANTENIMIENTO', motivo, dni_actor, datos={'entregado_a': entregado_a},
+            )
             op.guardar_cambios_sancion(sancion['id_sancion'], dict(fecha_recuperacion_original=op.consultar_fecha_actual()))
             op.registrar_historial_estado('SANCION', sancion['id_sancion'], sancion['estado'], sancion['estado'],
-                                         dni_actor, f'Original recuperado. {apertura.motivo}'[:255])
+                                         dni_actor, f'Original recuperado. {motivo}'[:255])
 
     @staticmethod
     def _evaluar_falta_del_bien_prestado(op: IRepositorioSancion, prestamo, detalle, datos, cuenta):
         prestamos: IRepositorioPrestamo = op.prestamos
         ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(prestamos, prestamo, cuenta['dni_persona'])
         causa = datos.get('causa')
+        if causa == 'DANIO':
+            if datos.get('confirma_danio_atribuible') != '1':
+                raise ValueError('Confirma qué daño es atribuible al usuario y justifícalo.')
+            if detalle.get('fecha_devolucion') and prestamos.consultar_evaluacion_danio(detalle) == 'NO_ATRIBUIBLE':
+                raise Conflicto('La devolución registra un daño no atribuible al usuario.')
         politica = None
         if causa in ('SALIDA_NO_AUTORIZADA', 'CUSTODIA'):
             politica = prestamos.consultar_politica_aplicada(detalle['id_politica'])
@@ -158,12 +169,14 @@ class ServicioAplicacionSancion:
             prestamos.registrar_perdida_bien_material(
                 prestamo, detalle, cuenta['dni_persona'], datos['motivo'],
             )
-        return sancion['id_sancion']
+        return sancion.id_sancion
 
     def evaluar_sancion(self, identificador, datos, actor):
         with self.repositorio.transaccion() as op:
             cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
+            if sancion['estado'] != EstadoSancion.ACTIVA:
+                raise Conflicto('La sanción ya está cerrada y no puede volver a evaluarse.')
             detalle = next(d for d in prestamo['detalles'] if d['id_detalle'] == sancion['id_detalle'])
             self._evaluar_falta_del_bien_prestado(op, prestamo, detalle, datos, cuenta)
 
@@ -205,8 +218,8 @@ class ServicioAplicacionSancion:
                 self._regularizar_por_reparacion(op, sancion['id_bien'], detalle, documento, nota)
             else:
                 validar_devolucion_para_verificacion(detalle)
-            registrar_regularizacion_sancion(op, sancion, tipo, nota, documento, ahora, reposicion)
-            estado = calcular_estado_prestamo(prestamo['detalles'], ahora)
+            registrar_regularizacion_sancion(op, Sancion.desde_diccionario(sancion), tipo, nota, documento, ahora, reposicion)
+            estado = Prestamo.desde_diccionario(prestamo).calcular_estado(ahora)
             op.prestamos.guardar_estado_prestamo(
                 prestamo, estado, documento,
                 f'Regularización {tipo} del detalle #{detalle["id_detalle"]}.',
@@ -232,9 +245,11 @@ class ServicioAplicacionSancion:
             'BIEN_MATERIAL', sancion['id_bien'], sancion['estado_bien'], sancion['estado_bien'],
             documento, f'Repuesto por bien #{nuevo}. {nota}'[:255],
         )
-        if not detalle['fecha_devolucion']:
-            op.prestamos.cerrar_detalle_por_reposicion(detalle['id_detalle'], ahora)
-            detalle['fecha_regularizacion'] = ahora
+        pendiente = DetallePrestamo.desde_diccionario(detalle)
+        if pendiente.esta_pendiente():
+            regularizado = pendiente.regularizar_por_reposicion(ahora)
+            op.prestamos.cerrar_detalle_por_reposicion(regularizado.id_detalle, regularizado.fecha_regularizacion, documento)
+            detalle['fecha_regularizacion'] = regularizado.fecha_regularizacion
         return nuevo
 
     @staticmethod
@@ -243,10 +258,12 @@ class ServicioAplicacionSancion:
         documento: str, nota: str, ahora: datetime,
     ) -> None:
         devolucion = Devolucion(id_detalle=detalle['id_detalle'], condicion=CondicionBien.BUENO, observacion=nota)
-        devolucion.validar_bien_pendiente_de_devolucion(detalle)
+        pendiente = DetallePrestamo.desde_diccionario(detalle)
+        recibido = pendiente.registrar_devolucion(ahora, devolucion.condicion, documento, nota)
+        devolucion.validar_estado_del_bien(pendiente.estado_bien)
         devolucion.validar_codigo_recibido(detalle, codigo)
-        prestamos.guardar_devolucion(detalle, devolucion, ahora, documento)
-        detalle['fecha_devolucion'] = ahora
+        prestamos.guardar_devolucion(recibido, devolucion.estado_bien)
+        detalle['fecha_devolucion'] = recibido.fecha_devolucion
 
     @staticmethod
     def _regularizar_por_reparacion(

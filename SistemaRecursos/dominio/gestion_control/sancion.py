@@ -2,19 +2,41 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields, replace
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 from dominio.compartido.codigos import Codigo
 from dominio.compartido.validacion import Conflicto, LIMA, validar_entero, validar_texto
-from dominio.gestion_control.incidencia import TipoIncidencia, hay_danio_nuevo, hay_retraso
+from dominio.gestion_prestamos.prestamo import DetallePrestamo
 from dominio.gestion_recursos.bien_material import CondicionBien
 
 if TYPE_CHECKING:
     from dominio.gestion_prestamos.prestamo import PlazoDetallePrestamo
 
-GRAVEDADES = ('LEVE', 'GRAVE', 'MUY_GRAVE')
+class CausaSancion(Codigo):
+    RETRASO = 'RETRASO'
+    DANIO = 'DANIO'
+    PERDIDA = 'PERDIDA'
+    SALIDA_NO_AUTORIZADA = 'SALIDA_NO_AUTORIZADA'
+    CUSTODIA = 'CUSTODIA'
+
+
+class GravedadSancion(Codigo):
+    LEVE = 'LEVE'
+    GRAVE = 'GRAVE'
+    MUY_GRAVE = 'MUY_GRAVE'
+
+
+class TipoRegularizacionSancion(Codigo):
+    DEVOLUCION = 'DEVOLUCION'
+    RECUPERACION = 'RECUPERACION'
+    REPARACION = 'REPARACION'
+    REPOSICION = 'REPOSICION'
+    VERIFICACION = 'VERIFICACION'
+
+
+GRAVEDADES = tuple(GravedadSancion)
 CAUSAS_GRAVES = ('DANIO', 'PERDIDA', 'SALIDA_NO_AUTORIZADA', 'CUSTODIA')
 
 
@@ -35,45 +57,39 @@ class VigenciaSancion(TypedDict, total=False):
     fecha_regularizacion: datetime | None
 
 
-class SancionPorIncidencia(VigenciaSancion):
-    tipo: str
-
-
 @dataclass(frozen=True)
 class FaltaAutomatica:
-    causa: TipoIncidencia
+    causa: CausaSancion
     gravedad: Literal['LEVE', 'GRAVE']
     motivo: str
     inicio: datetime
 
 
 def calcular_falta_por_retraso(detalle: PlazoDetallePrestamo, ahora: datetime) -> FaltaAutomatica | None:
-    if detalle.get('fecha_regularizacion') or not hay_retraso(detalle, ahora):
+    if not DetallePrestamo.desde_diccionario(detalle).hay_retraso(ahora):
         return None
-    return FaltaAutomatica(TipoIncidencia.RETRASO, 'LEVE', 'Devolución fuera de plazo', detalle['fecha_limite_devolucion'])
+    return FaltaAutomatica(CausaSancion.RETRASO, 'LEVE', 'Devolución fuera de plazo', detalle['fecha_limite_devolucion'])
 
 
 def evaluar_danio_nuevo(
-    sancion: SancionPorIncidencia | None, observacion: str, ahora: datetime,
+    sancion: Sancion | None, observacion: str, ahora: datetime,
 ) -> FaltaAutomatica | Literal['CONSERVAR_GRAVEDAD_Y_PLAZO'] | None:
     if sancion is not None:
-        if sancion['estado'] == EstadoSancion.ANULADA:
-            if sancion['tipo'] == TipoIncidencia.DANIO:
-                return None
-        elif sancion['gravedad'] != 'LEVE':
+        if sancion.estado != EstadoSancion.ACTIVA and sancion.causa == CausaSancion.DANIO:
+            return None
+        if sancion.estado == EstadoSancion.ACTIVA and sancion.gravedad != GravedadSancion.LEVE:
             return 'CONSERVAR_GRAVEDAD_Y_PLAZO'
-    return FaltaAutomatica(TipoIncidencia.DANIO, 'GRAVE', observacion, ahora)
+    return FaltaAutomatica(CausaSancion.DANIO, 'GRAVE', observacion, ahora)
 
 
 def calcular_regularizacion_por_devolucion(
-    sancion: SancionPorIncidencia, condicion: str,
+    sancion: Sancion, condicion: str,
 ) -> Literal['DEVOLUCION', 'RECUPERACION'] | None:
-    if (sancion['estado'] != EstadoSancion.ACTIVA or sancion_tiene_regularizacion(sancion)
-            or condicion != CondicionBien.BUENO):
+    if sancion.estado != EstadoSancion.ACTIVA or sancion.esta_regularizada():
         return None
-    if sancion['tipo'] == TipoIncidencia.RETRASO:
+    if sancion.causa == CausaSancion.RETRASO:
         return 'DEVOLUCION'
-    if sancion['tipo'] == TipoIncidencia.PERDIDA:
+    if sancion.causa == CausaSancion.PERDIDA and condicion == CondicionBien.BUENO:
         return 'RECUPERACION'
     return None
 
@@ -114,75 +130,109 @@ class ConfiguracionSanciones:
         return inicio + timedelta(days=self.dias_leve + self.dias_espera_perdida)
 
 
-def exigir_administrador(cuenta):
-    if cuenta['rol'] != 'ADMINISTRADOR':
-        raise PermissionError('Esta operación requiere un administrador.')
+@dataclass(frozen=True, kw_only=True)
+class Sancion:
+    id_detalle: int
+    causa: CausaSancion
+    gravedad: GravedadSancion
+    motivo: str
+    fecha: datetime
+    configuracion: ConfiguracionSanciones
+    id_sancion: int | None = None
+    estado: EstadoSancion = EstadoSancion.ACTIVA
+    fecha_inicio_nivel: datetime | None = None
+    fecha_fin: datetime | None = None
+    fecha_revision: datetime | None = None
+    fecha_regularizacion: datetime | None = None
+    tipo_regularizacion: TipoRegularizacionSancion | None = None
+    dni_regularizacion: str | None = None
+    observacion_regularizacion: str | None = None
+    id_bien_reposicion: int | None = None
+    fecha_recuperacion_original: datetime | None = None
+    fecha_cierre: datetime | None = None
+    dni_cierre: str | None = None
+    justificacion_cierre: str | None = None
+
+    @classmethod
+    def desde_diccionario(cls, fila: dict) -> Sancion:
+        valores = {campo.name: fila[campo.name] for campo in fields(cls)
+                   if campo.name in fila and campo.name != 'configuracion'}
+        valores.update(causa=CausaSancion(fila['causa']), gravedad=GravedadSancion(fila['gravedad']),
+                       estado=EstadoSancion(fila['estado']))
+        if fila.get('tipo_regularizacion'):
+            valores['tipo_regularizacion'] = TipoRegularizacionSancion(fila['tipo_regularizacion'])
+        return cls(**valores, configuracion=ConfiguracionSanciones.desde_diccionario(fila))
+
+    @classmethod
+    def crear(cls, detalle, causa, gravedad, motivo, inicio, configuracion) -> Sancion:
+        gravedad = GravedadSancion(gravedad)
+        return cls(id_detalle=detalle, causa=CausaSancion(causa), motivo=motivo, fecha=inicio,
+                   configuracion=configuracion, fecha_revision=configuracion.calcular_fecha_revision_por_perdida(inicio),
+                   **configuracion.calcular_periodo_por_gravedad(gravedad, inicio))
+
+    def esta_regularizada(self) -> bool:
+        return self.fecha_regularizacion is not None
+
+    def puede_cumplirse(self, ahora: datetime) -> bool:
+        return (self.estado == EstadoSancion.ACTIVA and self.gravedad != GravedadSancion.MUY_GRAVE
+                and self.fecha_fin is not None and self.fecha_fin <= ahora and self.esta_regularizada())
+
+    def evaluar(self, gravedad, causa, motivo, ahora, *, por_recepcion=False) -> Sancion:
+        gravedad, causa = GravedadSancion(gravedad), CausaSancion(causa)
+        if self.estado != EstadoSancion.ACTIVA:
+            raise Conflicto('La sanción ya está cerrada y no puede volver a evaluarse.')
+        if GRAVEDADES.index(gravedad) < GRAVEDADES.index(self.gravedad):
+            raise Conflicto('No se puede reducir la gravedad de una sanción.')
+        if self.gravedad == gravedad and self.causa == causa and not por_recepcion:
+            raise Conflicto('Este hecho ya está sancionado; no se reinicia su plazo.')
+        cambios = dict(causa=causa, motivo=motivo)
+        if causa != self.causa or por_recepcion:
+            cambios.update(fecha_regularizacion=None, tipo_regularizacion=None, dni_regularizacion=None,
+                           observacion_regularizacion=None, id_bien_reposicion=None)
+        if gravedad != self.gravedad:
+            cambios.update(self.configuracion.calcular_periodo_por_gravedad(gravedad, ahora))
+        return replace(self, **cambios)
+
+    def regularizar(self, tipo, observacion, responsable, ahora, id_bien_reposicion=None) -> Sancion:
+        _validar_forma_de_regularizacion(self.estado, self.esta_regularizada(), self.causa, tipo)
+        return replace(self, tipo_regularizacion=TipoRegularizacionSancion(tipo), fecha_regularizacion=ahora,
+                       dni_regularizacion=responsable, observacion_regularizacion=observacion,
+                       id_bien_reposicion=id_bien_reposicion)
+
+    def cerrar(self, estado, justificacion, responsable, ahora) -> Sancion:
+        if estado not in (EstadoSancion.CUMPLIDA, EstadoSancion.LEVANTADA, EstadoSancion.ANULADA):
+            raise ValueError('Estado de cierre inválido.')
+        if estado == EstadoSancion.CUMPLIDA and not self.puede_cumplirse(ahora):
+            raise Conflicto('La sanción todavía no puede cumplirse.')
+        if estado == EstadoSancion.LEVANTADA:
+            if self.estado != EstadoSancion.ACTIVA:
+                raise Conflicto('La sanción ya no está activa.')
+            if not self.esta_regularizada():
+                raise Conflicto('Primero debe aceptarse la devolución, reparación o reposición.')
+            if self.gravedad == GravedadSancion.GRAVE and not self.puede_cumplirse(ahora):
+                raise Conflicto('La sanción grave debe cumplir su duración.')
+        if estado == EstadoSancion.ANULADA and self.estado == EstadoSancion.ANULADA:
+            raise Conflicto('La sanción ya fue anulada.')
+        return replace(self, estado=EstadoSancion(estado), fecha_cierre=ahora,
+                       dni_cierre=responsable, justificacion_cierre=justificacion)
 
 
 def sancion_tiene_regularizacion(sancion: VigenciaSancion) -> bool:
     return sancion.get('fecha_regularizacion') is not None
 
 
-def puede_marcarse_sancion_cumplida(sancion: VigenciaSancion, ahora: datetime) -> bool:
-    fecha_fin = sancion.get('fecha_fin')
-    return (
-        sancion['estado'] == EstadoSancion.ACTIVA
-        and sancion['gravedad'] != 'MUY_GRAVE'
-        and fecha_fin is not None
-        and fecha_fin <= ahora
-        and sancion_tiene_regularizacion(sancion)
-    )
-
-
-def validar_levantamiento_de_sancion(sancion, justificacion, ahora, cuenta):
-    if sancion['estado'] != EstadoSancion.ACTIVA:
-        raise Conflicto('La sanción ya no está activa.')
-    nota = validar_texto(justificacion, 'Justificación', 255, True)
-    if not sancion_tiene_regularizacion(sancion):
-        raise Conflicto('Primero debe aceptarse la devolución, reparación o reposición.')
-    if sancion['gravedad'] == 'MUY_GRAVE':
-        exigir_administrador(cuenta)
-    elif not puede_marcarse_sancion_cumplida(sancion, ahora):
-        if sancion['gravedad'] != 'LEVE':
-            raise Conflicto('La sanción grave debe cumplir su duración.')
-    return nota
-
-
-def validar_gravedad_y_motivo_de_sancion(sancion, gravedad, causa, motivo, cuenta):
+def validar_gravedad_y_motivo_de_sancion(gravedad, causa, motivo):
     if gravedad not in ('GRAVE', 'MUY_GRAVE') or causa not in CAUSAS_GRAVES:
         raise ValueError('Selecciona una gravedad y una causa válidas.')
-    if sancion and sancion['estado'] != EstadoSancion.ACTIVA:
-        raise Conflicto('La sanción ya está cerrada y no puede volver a evaluarse.')
-    if sancion and GRAVEDADES.index(gravedad) < GRAVEDADES.index(sancion['gravedad']):
-        raise Conflicto('No se puede reducir la gravedad de una sanción.')
-    if gravedad == 'MUY_GRAVE' or (sancion and sancion['gravedad'] == 'MUY_GRAVE'):
-        exigir_administrador(cuenta)
     return validar_texto(motivo, 'Motivo de evaluación', 255, True)
 
 
-def calcular_cambios_de_sancion(sancion, gravedad, causa, motivo, ahora):
-    if sancion['gravedad'] == gravedad and sancion['tipo'] == causa:
-        raise Conflicto('Este hecho ya está sancionado; no se reinicia su plazo.')
-    cambios = dict(
-        motivo=motivo, descripcion=motivo, estado=EstadoSancion.ACTIVA,
-        fecha_levantamiento=None, dni_levantamiento=None, justificacion_levantamiento=None,
-    )
-    if sancion['tipo'] != causa:
-        cambios.update(
-            fecha_regularizacion=None, tipo_regularizacion=None, dni_regularizacion=None,
-            observacion_regularizacion=None, id_bien_reposicion=None,
-        )
-    if sancion['gravedad'] != gravedad:
-        cambios.update(ConfiguracionSanciones.desde_diccionario(sancion).calcular_periodo_por_gravedad(gravedad, ahora))
-    return cambios
-
-
 def validar_falta_en_bien_prestado(detalle, causa, sancion=None, politica=None):
-    if causa == TipoIncidencia.DANIO and not hay_danio_nuevo(
-        detalle.get('condicion_entrega'), detalle.get('condicion_devolucion'),
+    if causa == CausaSancion.DANIO and (
+        not detalle.get('fecha_devolucion') or detalle.get('condicion_devolucion') != CondicionBien.DANADO
     ):
-        raise Conflicto('Debe existir una recepción con daño nuevo; el daño preexistente no se sanciona.')
-    if causa == 'PERDIDA' and not (sancion and sancion['tipo'] == 'PERDIDA'):
+        raise Conflicto('Registra primero la recepción del bien dañado.')
+    if causa == 'PERDIDA' and not (sancion and sancion.causa == CausaSancion.PERDIDA):
         if detalle.get('fecha_devolucion') or detalle.get('fecha_regularizacion'):
             raise Conflicto('No puede confirmarse la pérdida de un bien ya devuelto o repuesto.')
     if causa in ('SALIDA_NO_AUTORIZADA', 'CUSTODIA') and (politica is None or politica['permite_salida']):
@@ -202,17 +252,21 @@ def validar_devolucion_para_verificacion(detalle):
 
 
 def validar_regularizacion_sancion(sancion, tipo, observacion):
-    if sancion['estado'] != EstadoSancion.ACTIVA or sancion_tiene_regularizacion(sancion):
+    _validar_forma_de_regularizacion(sancion['estado'], sancion_tiene_regularizacion(sancion), sancion['causa'], tipo, manual=True)
+    return validar_texto(observacion, 'Observación de regularización', 255, True)
+
+
+def _validar_forma_de_regularizacion(estado, regularizada, causa, tipo, *, manual=False):
+    if estado != EstadoSancion.ACTIVA or regularizada:
         raise Conflicto('El incidente ya fue regularizado o la sanción ya no está activa.')
     permitidos = {
         'PERDIDA': ('RECUPERACION', 'REPOSICION'),
         'DANIO': ('REPARACION', 'REPOSICION'),
         'SALIDA_NO_AUTORIZADA': ('VERIFICACION',),
-        'CUSTODIA': ('VERIFICACION',), 'RETRASO': (),
+        'CUSTODIA': ('VERIFICACION',), 'RETRASO': () if manual else ('DEVOLUCION',),
     }
-    if tipo not in permitidos[sancion['tipo']]:
+    if tipo not in permitidos[causa]:
         raise ValueError('La forma de regularización no corresponde a la causa del incidente.')
-    return validar_texto(observacion, 'Observación de regularización', 255, True)
 
 
 def calcular_alertas_de_sancion(sancion, ahora):
@@ -227,7 +281,7 @@ def calcular_alertas_de_sancion(sancion, ahora):
                          and pendiente and fecha_revision is not None and fecha_revision <= ahora),
         revisar_custodia=(sancion['estado'] == 'ACTIVA' and not sancion.get('fecha_cierre_regularizacion')
                          and not sancion.get('permite_salida', True)
-                         and sancion.get('tipo') not in ('CUSTODIA', 'SALIDA_NO_AUTORIZADA')
+                         and sancion.get('causa') not in ('CUSTODIA', 'SALIDA_NO_AUTORIZADA')
                          and limite_local.date() < revision_local.date()),
         revision_administrador=(sancion['estado'] == 'ACTIVA' and sancion['gravedad'] == 'GRAVE'
                                and not sancion_tiene_regularizacion(sancion)

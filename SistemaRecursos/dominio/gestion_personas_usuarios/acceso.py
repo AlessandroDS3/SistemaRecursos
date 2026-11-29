@@ -3,22 +3,45 @@
 from dataclasses import dataclass, field
 from hashlib import sha256
 
+from dominio.gestion_personas_usuarios.cuenta import EstadoCuenta, UsuarioSistema
 from dominio.gestion_personas_usuarios.rol import Rol
 
 
 @dataclass(frozen=True, kw_only=True)
 class CuentaAcceso:
-    id_usuario: int
-    dni: str
-    nombre_usuario: str
+    usuario: UsuarioSistema = field(repr=False)
     nombres: str
     apellidos: str
-    rol: Rol
-    estado_cuenta: str
     estado_persona: str
-    contrasena_hash: str = field(repr=False)
-    debe_cambiar_clave: bool = False
     permisos: frozenset[str] = frozenset()
+
+    @property
+    def id_usuario(self) -> int:
+        return self.usuario.id_usuario
+
+    @property
+    def dni(self) -> str:
+        return self.usuario.dni_persona
+
+    @property
+    def nombre_usuario(self) -> str:
+        return self.usuario.nombre_usuario
+
+    @property
+    def rol(self) -> Rol:
+        return self.usuario.rol
+
+    @property
+    def estado_cuenta(self) -> EstadoCuenta:
+        return self.usuario.estado_cuenta
+
+    @property
+    def contrasena_hash(self) -> str:
+        return self.usuario.contrasena_hash
+
+    @property
+    def debe_cambiar_clave(self) -> bool:
+        return self.usuario.debe_cambiar_clave
 
     @property
     def nombre_completo(self):
@@ -30,7 +53,7 @@ class CuentaAcceso:
         return sha256(datos.encode()).hexdigest()
 
     def puede_acceder(self):
-        return self.estado_cuenta == self.estado_persona == 'ACTIVA'
+        return self.estado_cuenta == EstadoCuenta.ACTIVA and self.estado_persona == 'ACTIVA'
 
     def tiene_permiso(self, codigo):
         return not self.debe_cambiar_clave and codigo in self.permisos

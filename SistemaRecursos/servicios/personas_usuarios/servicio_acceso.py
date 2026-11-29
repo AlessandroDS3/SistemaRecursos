@@ -11,7 +11,6 @@ from dominio.gestion_personas_usuarios.sesion import (
     AccesoBloqueado,
     LimitadorIntentos,
     calcular_huella_del_token_de_sesion,
-    sesion_vigente,
 )
 
 registro = logging.getLogger(__name__)
@@ -89,13 +88,13 @@ class ServicioAplicacionAcceso:
         except ValueError:
             return False
         huella = calcular_huella_del_token_de_sesion(token)
-        fila = self.repositorio.consultar_sesion(huella)
+        sesion = self.repositorio.consultar_sesion(huella)
         ahora = self.repositorio.consultar_fecha_actual()
-        if not sesion_vigente(fila, id_usuario, ahora):
-            if fila and fila['fecha_cierre'] is None:
+        if sesion is None or not sesion.esta_vigente(id_usuario, ahora):
+            if sesion is not None and sesion.fecha_cierre is None:
                 self.repositorio.cerrar_sesion(huella)
             return False
-        if ahora - fila['ultima_actividad'] >= INTERVALO_ACTIVIDAD:
+        if ahora - sesion.ultima_actividad >= INTERVALO_ACTIVIDAD:
             self.repositorio.registrar_actividad_sesion(huella)
         return True
 

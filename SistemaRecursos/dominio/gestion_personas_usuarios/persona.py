@@ -88,9 +88,6 @@ class Persona(ABC):
 
     @property
     def nombre_completo(self) -> str:
-        return self.calcular_nombre_completo()
-
-    def calcular_nombre_completo(self) -> str:
         return f'{self.nombres} {self.apellidos}'
 
     def validar_elegibilidad(self) -> None:

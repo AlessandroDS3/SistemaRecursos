@@ -2,12 +2,19 @@ from dataclasses import dataclass
 from dominio.compartido.validacion import Conflicto, validar_entero, validar_texto
 from dominio.gestion_recursos.bien_material import CondicionBien, EstadoBien
 
+EVALUACIONES_DANIO = {
+    'NO_ATRIBUIBLE': 'Daño no atribuible al usuario',
+    'SIN_DETERMINAR': 'Responsabilidad por determinar',
+    'ATRIBUIBLE': 'Daño atribuible al usuario',
+}
+
 
 @dataclass(kw_only=True)
 class Devolucion:
     id_detalle: int
     condicion: CondicionBien
     observacion: str = ''
+    evaluacion_danio: str | None = None
 
     def __post_init__(self):
         self.id_detalle = validar_entero(self.id_detalle, 'Detalle')
@@ -15,15 +22,22 @@ class Devolucion:
             raise ValueError('La recepción física debe indicar BUENO o DANADO.')
         self.condicion = CondicionBien(self.condicion)
         self.observacion = validar_texto(self.observacion, 'Observación', 255, self.condicion == 'DANADO')
+        if self.condicion is CondicionBien.DANADO:
+            self.evaluacion_danio = self.evaluacion_danio or 'SIN_DETERMINAR'
+            if self.evaluacion_danio not in tuple(EVALUACIONES_DANIO):
+                raise ValueError('Selecciona una evaluación de daño válida.')
+        elif self.evaluacion_danio:
+            raise ValueError('Solo se evalúa el daño al recibir un bien dañado.')
+        else:
+            self.evaluacion_danio = None
 
     @property
     def estado_bien(self) -> EstadoBien:
         return EstadoBien.DISPONIBLE if self.condicion is CondicionBien.BUENO else EstadoBien.DANADO
 
-    def validar_bien_pendiente_de_devolucion(self, detalle):
-        if detalle['fecha_devolucion'] is not None or detalle.get('fecha_regularizacion'):
-            raise Conflicto('El bien ya fue recibido.')
-        if detalle['estado_bien'] not in (EstadoBien.PRESTADO, EstadoBien.PERDIDO):
+    @staticmethod
+    def validar_estado_del_bien(estado: EstadoBien):
+        if estado not in (EstadoBien.PRESTADO, EstadoBien.PERDIDO):
             raise Conflicto('El inventario no corresponde a una entrega pendiente.')
 
     @staticmethod

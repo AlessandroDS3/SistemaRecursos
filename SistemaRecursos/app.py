@@ -5,6 +5,7 @@ from secrets import token_hex
 from threading import Event, Thread
 
 from flask import Flask
+from mysql.connector import Error as ErrorMySQL
 from werkzeug.serving import WSGIRequestHandler
 
 from repositorio.base_datos.conexion_mysql import MySQLConnection
@@ -69,6 +70,8 @@ def crear_servicios_de_vencimientos(conexion):
     return {
         'reservas': ServicioAplicacionReserva(RepositorioReservaSQL(conexion)),
         'sanciones': ServicioAplicacionSancion(RepositorioSancionSQL(conexion)),
+        'prestamos': ServicioAplicacionPrestamo(RepositorioPrestamoSQL(conexion)),
+        'ampliaciones': ServicioAplicacionAmpliacionPrestamo(RepositorioAmpliacionPrestamoSQL(conexion)),
     }
 
 def crear_servicios(conexion, dominios_institucionales=None):
@@ -79,8 +82,6 @@ def crear_servicios(conexion, dominios_institucionales=None):
         'recursos': ServicioAplicacionRecurso(RepositorioRecursoSQL(conexion)),
         'bienes': ServicioAplicacionBienMaterial(RepositorioBienMaterialSQL(conexion)),
         'politicas': ServicioAplicacionPoliticaPrestamo(RepositorioPoliticaPrestamoSQL(conexion)),
-        'prestamos': ServicioAplicacionPrestamo(RepositorioPrestamoSQL(conexion)),
-        'ampliaciones': ServicioAplicacionAmpliacionPrestamo(RepositorioAmpliacionPrestamoSQL(conexion)),
         'reportes': ServicioAplicacionReporte(RepositorioReporteSQL(conexion)),
         **crear_servicios_de_vencimientos(conexion),
     }
@@ -148,13 +149,22 @@ def iniciar_servidor_web():
             request_handler=ManejadorSinVersion)
 
 
-def procesar_vencimientos(sanciones, reservas, procesador, detener, intervalo=30):
+def procesar_vencimientos(servicios, procesador, conexion, detener, intervalo=30):
     operaciones = (
-        sanciones.procesar_sanciones_por_vencimiento,
-        reservas.expirar_reservas_vencidas,
+        servicios['prestamos'].sincronizar_vencimientos,
+        servicios['sanciones'].procesar_sanciones_por_vencimiento,
+        servicios['reservas'].expirar_reservas_vencidas,
+        servicios['ampliaciones'].rechazar_solicitudes_improcedentes,
     )
     while not detener.is_set():
-        procesador.procesar_revision_de_vencimientos(operaciones)
+        try:
+            with conexion.abrir_sesion() as cursor:
+                cursor.execute("SELECT GET_LOCK(SHA2(CONCAT(DATABASE(), ':vencimientos'), 256), 0) AS obtenido")
+                if cursor.fetchone()['obtenido'] == 1:
+                    # El bloqueo pertenece a esta conexión y se libera al cerrarla.
+                    procesador.procesar_revision_de_vencimientos(operaciones)
+        except ErrorMySQL:
+            logging.exception('No se pudo iniciar la revisión de vencimientos.')
         detener.wait(intervalo)
 
 
@@ -163,7 +173,7 @@ def ejecutar_procesador(detener):
     servicios = crear_servicios_de_vencimientos(conexion)
     procesador = ServicioAplicacionProcesador()
     logging.info('Procesador de vencimientos iniciado.')
-    procesar_vencimientos(servicios['sanciones'], servicios['reservas'], procesador, detener)
+    procesar_vencimientos(servicios, procesador, conexion, detener)
 
 
 def iniciar_sistema():

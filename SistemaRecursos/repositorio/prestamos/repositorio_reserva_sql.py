@@ -4,7 +4,8 @@ from typing import Mapping
 
 from dominio.gestion_prestamos.reserva import (
     DatosParaValidarReserva,
-    DetalleReserva,
+    LineaReserva,
+    ResumenReserva,
     EN_ESPERA,
     ESTADOS_PENDIENTES,
     FILTRO_PENDIENTES,
@@ -18,14 +19,9 @@ from repositorio.prestamos.repositorio_prestamo_sql import RepositorioPrestamoSQ
 MARCAS_PENDIENTES = ','.join(['%s'] * len(ESTADOS_PENDIENTES))
 RESERVAS_PENDIENTES_SQL = f'''re.estado IN ({MARCAS_PENDIENTES})
     AND (re.fecha_limite_vencimiento IS NULL OR re.fecha_limite_vencimiento>UTC_TIMESTAMP())'''
-ORDEN_DE_PREPARACION = '''(fecha_requerida>{ahora}),
-    CASE WHEN fecha_requerida>{ahora} THEN fecha_requerida ELSE fecha_solicitud END,
-    fecha_solicitud, COALESCE(id_reserva_principal,id_reserva)'''
-DETALLE_DE_RESERVA = '''SELECT re.*,r.nombre AS recurso,b.codigo_inventario,
-    b.estado AS estado_bien,b.id_recurso AS recurso_bien,
-    CONCAT(p.nombres,' ',p.apellidos) AS solicitante FROM reserva re
-    JOIN recurso r ON r.id_recurso=re.id_recurso JOIN persona p ON p.dni=re.dni_persona
-    LEFT JOIN bien_material b ON b.id_bien=re.id_bien'''
+ORDEN_DE_PREPARACION = '''(re.fecha_requerida>{ahora}),
+    CASE WHEN re.fecha_requerida>{ahora} THEN re.fecha_requerida ELSE re.fecha_solicitud END,
+    re.fecha_solicitud, re.id_reserva'''
 
 
 class RepositorioReservaSQL(RepositorioSQL):
@@ -46,8 +42,7 @@ class RepositorioReservaSQL(RepositorioSQL):
         return RepositorioPrestamoSQL(self.conexion, self._cursor)
 
     def contar_reservas_pendientes(self, documento: str | None = None) -> int:
-        sql = ('SELECT COUNT(*) AS total FROM reserva re WHERE re.id_reserva_principal IS NULL AND '
-               + RESERVAS_PENDIENTES_SQL)
+        sql = 'SELECT COUNT(*) AS total FROM reserva re WHERE ' + RESERVAS_PENDIENTES_SQL
         parametros = ESTADOS_PENDIENTES
         if documento is not None:
             sql += ' AND (re.dni_persona=%s OR JSON_CONTAINS(re.participantes,JSON_QUOTE(%s)))'
@@ -60,23 +55,26 @@ class RepositorioReservaSQL(RepositorioSQL):
         filtros = filtros or {}
         orden = ORDEN_DE_PREPARACION.format(ahora='UTC_TIMESTAMP()')
         sql = f'''WITH cola_preparacion AS (
-            SELECT id_reserva, DENSE_RANK() OVER (PARTITION BY id_recurso ORDER BY {orden}) AS posicion
-            FROM reserva WHERE estado=%s
+            SELECT DISTINCT re.id_reserva, linea.id_recurso,
+                DENSE_RANK() OVER (PARTITION BY linea.id_recurso ORDER BY {orden}) AS posicion
+            FROM reserva re JOIN detalle_reserva linea ON linea.id_reserva=re.id_reserva WHERE re.estado=%s
             AND (fecha_limite_vencimiento IS NULL OR fecha_limite_vencimiento>UTC_TIMESTAMP())
             ), contenido AS (
-            SELECT COALESCE(linea.id_reserva_principal,linea.id_reserva) AS id_principal,
+            SELECT linea.id_reserva, MIN(linea.id_detalle_reserva) AS id_primero,
                 COUNT(*) AS cantidad_bienes, GROUP_CONCAT(DISTINCT recurso.nombre ORDER BY recurso.nombre SEPARATOR ', ') AS recursos
-            FROM reserva linea JOIN recurso ON recurso.id_recurso=linea.id_recurso
-            GROUP BY id_principal
+            FROM detalle_reserva linea JOIN recurso ON recurso.id_recurso=linea.id_recurso
+            GROUP BY linea.id_reserva
             )
-            SELECT re.*,r.nombre AS recurso,
+            SELECT re.*, primero.id_recurso, primero.id_bien,r.nombre AS recurso,
             CONCAT(p.nombres,' ',p.apellidos) AS solicitante,
             cola.posicion, contenido.cantidad_bienes, contenido.recursos
-            FROM reserva re JOIN recurso r ON r.id_recurso=re.id_recurso
+            FROM reserva re
             JOIN persona p ON p.dni=re.dni_persona
-            JOIN contenido ON contenido.id_principal=re.id_reserva
-            LEFT JOIN cola_preparacion cola ON cola.id_reserva=re.id_reserva
-            WHERE re.id_reserva_principal IS NULL'''
+            JOIN contenido ON contenido.id_reserva=re.id_reserva
+            JOIN detalle_reserva primero ON primero.id_detalle_reserva=contenido.id_primero
+            JOIN recurso r ON r.id_recurso=primero.id_recurso
+            LEFT JOIN cola_preparacion cola ON cola.id_reserva=re.id_reserva AND cola.id_recurso=primero.id_recurso
+            WHERE 1=1'''
         parametros = [EN_ESPERA]
         if documento:
             sql += ' AND (re.dni_persona=%s OR JSON_CONTAINS(re.participantes,JSON_QUOTE(%s)))'
@@ -88,9 +86,6 @@ class RepositorioReservaSQL(RepositorioSQL):
         elif estado:
             sql += ' AND re.estado=%s'
             parametros.append(estado)
-        if filtros.get('tipo_gestion'):
-            sql += ' AND re.tipo_gestion=%s'
-            parametros.append(filtros['tipo_gestion'])
         if filtros.get('q'):
             sql += " AND (re.dni_persona LIKE %s OR contenido.recursos LIKE %s OR CONCAT(p.nombres,' ',p.apellidos) LIKE %s)"
             parametros += [f"%{filtros['q']}%"] * 3
@@ -100,18 +95,22 @@ class RepositorioReservaSQL(RepositorioSQL):
 
     def consultar_reserva(
         self, identificador: int, bloquear: bool = False
-    ) -> DetalleReserva | None:
+    ) -> ResumenReserva | None:
         return self.consultar_sql(
-            DETALLE_DE_RESERVA + ' WHERE re.id_reserva=%s AND re.id_reserva_principal IS NULL'
+            '''SELECT re.*,CONCAT(p.nombres,' ',p.apellidos) AS solicitante
+            FROM reserva re JOIN persona p ON p.dni=re.dni_persona WHERE re.id_reserva=%s'''
             + (' FOR UPDATE OF re' if bloquear else ''),
             (identificador,),
             una=True,
         )
 
-    def consultar_lineas_de_reserva(self, identificador: int, bloquear: bool = False) -> list[DetalleReserva]:
+    def consultar_lineas_de_reserva(self, identificador: int, bloquear: bool = False) -> list[LineaReserva]:
         return self.consultar_sql(
-            DETALLE_DE_RESERVA + ' WHERE re.id_reserva_principal=%s ORDER BY re.id_reserva'
-            + (' FOR UPDATE OF re' if bloquear else ''),
+            '''SELECT d.*,r.nombre AS recurso,b.codigo_inventario,
+            b.estado AS estado_bien,b.id_recurso AS recurso_bien FROM detalle_reserva d
+            JOIN recurso r ON r.id_recurso=d.id_recurso LEFT JOIN bien_material b ON b.id_bien=d.id_bien
+            WHERE d.id_reserva=%s ORDER BY d.id_detalle_reserva'''
+            + (' FOR UPDATE OF d' if bloquear else ''),
             (identificador,),
         )
 
@@ -137,9 +136,9 @@ class RepositorioReservaSQL(RepositorioSQL):
             (documento, documento),
         )
         duplicada = self.consultar_sql(
-            f'''SELECT id_reserva FROM reserva
-            WHERE dni_persona=%s AND id_recurso=%s AND estado IN ({MARCAS_PENDIENTES})
-            AND (fecha_limite_vencimiento IS NULL OR fecha_limite_vencimiento>%s) FOR UPDATE''',
+            f'''SELECT re.id_reserva FROM reserva re JOIN detalle_reserva d ON d.id_reserva=re.id_reserva
+            WHERE re.dni_persona=%s AND d.id_recurso=%s AND re.estado IN ({MARCAS_PENDIENTES})
+            AND (re.fecha_limite_vencimiento IS NULL OR re.fecha_limite_vencimiento>%s) LIMIT 1''',
             (documento, recurso, *ESTADOS_PENDIENTES, self.consultar_fecha_actual()),
         )
         sancion = self.prestamos.sanciones.existen_sanciones_activas([documento])
@@ -157,22 +156,29 @@ class RepositorioReservaSQL(RepositorioSQL):
         )
 
     def registrar_reserva(self, reserva: Reserva) -> int:
-        return self.insertar_fila_sql('reserva', dict(
-            dni_persona=reserva.dni_persona, id_recurso=reserva.id_recurso,
+        identificador = self.insertar_fila_sql('reserva', dict(
+            dni_persona=reserva.dni_persona,
             fecha_solicitud=reserva.fecha_solicitud, fecha_requerida=reserva.fecha_requerida,
-            tipo_gestion=reserva.tipo_gestion, observaciones=reserva.observaciones,
+            observaciones=reserva.observaciones,
             salida_solicitada=reserva.salida_solicitada, fecha_limite_vencimiento=reserva.fecha_limite_vencimiento,
-            id_reserva_principal=reserva.id_reserva_principal,
             participantes=json.dumps(reserva.participantes) if reserva.participantes else None,
             estado=reserva.estado,
         ))
+        for detalle in reserva.detalles:
+            self.insertar_fila_sql('detalle_reserva', dict(id_reserva=identificador, id_recurso=detalle.id_recurso))
+        return identificador
 
     def guardar_cambios_reserva(self, reserva: Reserva) -> None:
         self.ejecutar_escritura_sql(
-            '''UPDATE reserva SET estado=%s,id_bien=%s,fecha_preparacion=%s,
+            '''UPDATE reserva SET estado=%s,fecha_preparacion=%s,
             fecha_limite_vencimiento=%s,id_prestamo_ref=%s WHERE id_reserva=%s''',
-            (reserva.estado, reserva.id_bien, reserva.fecha_preparacion,
+            (reserva.estado, reserva.fecha_preparacion,
              reserva.fecha_limite_vencimiento, reserva.id_prestamo_ref, reserva.identificador),
+        )
+
+    def asignar_bien_a_detalle(self, identificador: int, bien: int) -> None:
+        self.ejecutar_escritura_sql(
+            'UPDATE detalle_reserva SET id_bien=%s WHERE id_detalle_reserva=%s', (bien, identificador),
         )
 
     def bloquear_recurso(self, identificador):
@@ -189,9 +195,9 @@ class RepositorioReservaSQL(RepositorioSQL):
         # Las líneas de una reserva tienen la misma prioridad y quedan juntas en cada cola.
         orden = ORDEN_DE_PREPARACION.format(ahora='%s')
         fila = self.consultar_sql(
-            f'''SELECT COALESCE(id_reserva_principal,id_reserva) AS id_reserva FROM reserva WHERE id_recurso=%s
-            AND estado=%s
-            AND (fecha_limite_vencimiento IS NULL OR fecha_limite_vencimiento>%s)
+            f'''SELECT re.id_reserva FROM reserva re JOIN detalle_reserva d ON d.id_reserva=re.id_reserva
+            WHERE d.id_recurso=%s AND re.estado=%s
+            AND (re.fecha_limite_vencimiento IS NULL OR re.fecha_limite_vencimiento>%s)
             ORDER BY {orden} LIMIT 1 FOR UPDATE''',
             (recurso, EN_ESPERA, ahora, ahora, ahora),
             una=True,
@@ -225,7 +231,7 @@ class RepositorioReservaSQL(RepositorioSQL):
     def consultar_reservas_vencidas(self) -> list[int]:
         filas = self.consultar_sql(
             f'''SELECT id_reserva FROM reserva WHERE estado IN ({MARCAS_PENDIENTES})
-            AND id_reserva_principal IS NULL AND fecha_limite_vencimiento<=UTC_TIMESTAMP()
+            AND fecha_limite_vencimiento<=UTC_TIMESTAMP()
             ORDER BY id_reserva LIMIT 100''',
             ESTADOS_PENDIENTES,
         )

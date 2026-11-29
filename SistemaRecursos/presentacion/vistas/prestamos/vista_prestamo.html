@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from 'control/parciales/formularios_sancion.html' import formulario_de_evaluacion_de_sancion with context %}
 {% from 'parciales/formularios.html' import campo_oculto_csrf,campo_de_formulario,selector_de_opciones,tabla_de_historial %}
-{% from 'parciales/componentes.html' import insignia_de_estado %}
+{% from 'parciales/componentes.html' import insignia_de_estado,texto_estado %}
 {% block scripts %}
   {% if modo == 'formulario' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='prestamo.css') }}">
@@ -362,7 +362,7 @@
           <summary>Integrantes ({{ prestamo.participantes|length }})</summary>
           <ul>
             {% for p in prestamo.participantes %}
-              <li>{{ p.nombre }} · {{ p.dni_persona }} · {{ p.rol_participacion }}</li>
+              <li>{{ p.nombre }} · {{ p.dni_persona }}</li>
             {% endfor %}
           </ul>
         </details>
@@ -397,7 +397,7 @@
             </thead>
             <tbody>
               {% for d in prestamo.detalles %}
-                <tr data-fila-devolucion data-condicion-entrega="{{ d.condicion_entrega }}">
+                <tr data-fila-devolucion>
                   {% if gestionar %}
                     <td>
                       {% if not d.fecha_devolucion and not d.fecha_regularizacion %}
@@ -411,6 +411,8 @@
                   <td>
                     {{ d.codigo_inventario }}
                     <small>{{ d.recurso }}</small>
+                    {% if d.condicion_entrega %}<small>Al entregar: {{ texto_estado(d.condicion_entrega) }}</small>{% endif %}
+                    {% if d.observaciones_entrega %}<small>{{ d.observaciones_entrega }}</small>{% endif %}
                   </td>
                   <td>{{ d.fecha_limite_devolucion|fecha }}</td>
                   <td>{{ insignia_de_estado('REGULARIZADO' if d.fecha_regularizacion else 'DEVUELTO' if d.fecha_devolucion else d.estado_bien) }}{% if d.fecha_regularizacion %}
@@ -427,7 +429,18 @@
             <td>
               {% if gestionar and not d.fecha_devolucion and not d.fecha_regularizacion %}
                 {{ selector_de_opciones('condicion_'~d.id_detalle,'Condición',('BUENO','DANADO')) }}
-                <small id="aviso-danio-{{ d.id_detalle }}" class="aviso-condicion" data-aviso-danio role="status" hidden></small>
+                {% set campo_danio = 'evaluacion_danio_'~d.id_detalle %}
+                {% set evaluacion = valor_formulario(campo_danio) %}
+                <label data-evaluacion-danio>
+                  Evaluación del daño
+                  <select name="{{ campo_danio }}">
+                    <option value="">Selecciona si el bien está dañado</option>
+                    <option value="NO_ATRIBUIBLE" {% if evaluacion == 'NO_ATRIBUIBLE' %}selected{% endif %}>No atribuible al usuario</option>
+                    <option value="SIN_DETERMINAR" {% if evaluacion == 'SIN_DETERMINAR' %}selected{% endif %}>Por determinar</option>
+                    <option value="ATRIBUIBLE" {% if evaluacion == 'ATRIBUIBLE' %}selected{% endif %}>Atribuible al usuario</option>
+                  </select>
+                  <small>El desgaste, las fallas ajenas al uso y el daño previo no se sancionan.</small>
+                </label>
               {% elif d.condicion_devolucion %}{{ insignia_de_estado(d.condicion_devolucion) }}
               {% else %}{{ 'Repuesto' if d.fecha_regularizacion else 'Pendiente' }}{% endif %}
             </td>
@@ -601,11 +614,16 @@
       {% endfor %}
     </details>
   {% endif %}
-  {% set bienes_para_evaluar_incidencia = prestamo.detalles|rejectattr('fecha_regularizacion')|rejectattr('id_sancion')|list %}
-  {% if gestionar and bienes_para_evaluar_incidencia %}
+  {% set bienes_para_evaluar = namespace(detalles=[]) %}
+  {% for d in prestamo.detalles if not d.fecha_regularizacion %}
+    {% if not d.id_sancion or (d.condicion_devolucion == 'DANADO' and d.estado_sancion != 'ACTIVA' and d.causa_sancion != 'DANIO') %}
+      {% set bienes_para_evaluar.detalles = bienes_para_evaluar.detalles + [d] %}
+    {% endif %}
+  {% endfor %}
+  {% if gestionar and bienes_para_evaluar.detalles %}
     <details class="panel">
-      <summary>Evaluar incidencia</summary>
-      {% for d in bienes_para_evaluar_incidencia %}
+      <summary>Evaluar falta</summary>
+      {% for d in bienes_para_evaluar.detalles %}
         <details class="operacion-bien">
           <summary>{{ d.codigo_inventario }} · {{ d.recurso }}</summary>
           {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.aplicar_sancion_a_bien_prestado', prestamo_id=prestamo.id_prestamo, detalle_id=d.id_detalle)) }}

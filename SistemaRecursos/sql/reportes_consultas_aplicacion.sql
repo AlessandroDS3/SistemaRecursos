@@ -37,6 +37,12 @@ SELECT
     r.nombre AS recurso, c.nombre AS categoria,
     p.fecha_entrega, d.fecha_limite_devolucion,
     d.fecha_devolucion, d.condicion_devolucion,
+    (SELECT h.datos->>'$.evaluacion_danio' FROM historial_estado h
+        WHERE h.entidad='BIEN_MATERIAL' AND h.id_entidad=d.id_bien
+        AND h.datos->>'$.id_detalle'=CAST(d.id_detalle AS CHAR)
+        AND h.datos->>'$.fecha_devolucion'=REPLACE(CAST(d.fecha_devolucion AS CHAR), ' ', 'T')
+        ORDER BY h.id_historial_estado DESC LIMIT 1) AS evaluacion_danio,
+    d.observaciones_devolucion,
     CASE
         WHEN d.fecha_devolucion <= d.fecha_limite_devolucion THEN 'A_TIEMPO'
         ELSE 'TARDIA'
@@ -82,14 +88,15 @@ ORDER BY r.nombre, b.codigo_inventario, b.id_bien;
 
 -- 05. Solicitudes y reservas: filas para pantalla, CSV y PDF.
 SELECT
-    COALESCE(p.id_reserva_principal,p.id_reserva) AS id_reserva, p.tipo_gestion, p.dni_persona,
+    p.id_reserva, p.dni_persona,
     CONCAT(per.nombres, ' ', per.apellidos) AS solicitante,
     r.nombre AS recurso, c.nombre AS categoria,
     p.fecha_solicitud, p.fecha_requerida,
     p.estado, p.fecha_limite_vencimiento
 FROM reserva p
 JOIN persona per ON per.dni = p.dni_persona
-JOIN recurso r ON r.id_recurso = p.id_recurso
+JOIN detalle_reserva dr ON dr.id_reserva = p.id_reserva
+JOIN recurso r ON r.id_recurso = dr.id_recurso
 JOIN categoria_recurso c ON c.id_categoria = r.id_categoria
 ORDER BY p.fecha_solicitud DESC, p.id_reserva DESC;
 
@@ -101,16 +108,15 @@ SELECT
     CONCAT(per.nombres, ' ', per.apellidos) AS solicitante,
     p.tipo_prestamo, b.codigo_inventario,
     r.nombre AS recurso, c.nombre AS categoria,
-    s.fecha, s.motivo, s.descripcion, s.estado,
-    s.fecha_levantamiento, s.justificacion_levantamiento
+    s.fecha, s.causa, s.motivo, s.estado,
+    s.fecha_cierre, s.justificacion_cierre
 FROM prestamo p
 JOIN persona per ON per.dni = p.dni_persona
 JOIN detalle_prestamo d ON d.id_prestamo = p.id_prestamo
 JOIN bien_material b ON b.id_bien = d.id_bien
 JOIN recurso r ON r.id_recurso = b.id_recurso
 JOIN categoria_recurso c ON c.id_categoria = r.id_categoria
-JOIN incidencia i ON i.id_detalle = d.id_detalle
-JOIN sancion s ON s.id_incidencia_ref = i.id_incidencia
+JOIN sancion s ON s.id_detalle = d.id_detalle
 ORDER BY s.fecha DESC, s.id_sancion DESC;
 
 
@@ -129,6 +135,7 @@ JOIN recurso r ON r.id_recurso = b.id_recurso
 JOIN categoria_recurso c ON c.id_categoria = r.id_categoria
 LEFT JOIN persona reg ON reg.dni = h.dni_responsable
 WHERE h.entidad = 'BIEN_MATERIAL' AND h.estado_nuevo IN ('DANADO', 'PERDIDO')
+  AND NOT (h.estado_anterior <=> h.estado_nuevo)
 ORDER BY h.fecha DESC, h.id_historial_estado DESC;
 
 
@@ -156,7 +163,7 @@ SELECT pp.id_prestamo, pp.dni_persona, CONCAT(p.nombres, ' ', p.apellidos) AS no
 FROM participante_prestamo pp
 JOIN persona p ON p.dni = pp.dni_persona
 WHERE pp.id_prestamo IN (1, 2, 3)
-ORDER BY pp.id_prestamo, pp.responsable DESC, pp.id_participante;
+ORDER BY pp.id_prestamo, pp.id_participante;
 
 
 -- 10. Cuenta de la sesion

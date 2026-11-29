@@ -55,36 +55,42 @@ ESTADOS_CIERRE = {
 class ResumenReserva(TypedDict):
     id_reserva: int
     dni_persona: str
-    id_recurso: int
     fecha_solicitud: datetime
     fecha_requerida: datetime
-    tipo_gestion: str
     observaciones: str
     salida_solicitada: bool
     fecha_limite_vencimiento: datetime | None
     estado: str
-    id_bien: int | None
     fecha_preparacion: datetime | None
     id_prestamo_ref: int | None
-    recurso: str
     solicitante: str
-    id_reserva_principal: int | None
     participantes: str | list[str] | None
 
 
 class ReservaEnCola(ResumenReserva):
+    id_recurso: int
+    id_bien: int | None
+    recurso: str
     posicion: int | None
     cantidad_bienes: int
     recursos: str
 
 
-class DetalleReserva(ResumenReserva, total=False):
+class LineaReserva(TypedDict):
+    id_detalle_reserva: int
+    id_reserva: int
+    id_recurso: int
+    id_bien: int | None
+    recurso: str
     codigo_inventario: str | None
     estado_bien: str | None
     recurso_bien: int | None
+
+
+class ReservaConsultada(ResumenReserva, total=False):
     historial: list[FilaHistorialEstado]
     ventana_atencion: VentanaReserva
-    bienes: list['DetalleReserva']
+    bienes: list[LineaReserva]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -122,27 +128,38 @@ def validar_recursos_de_reserva(datos: Mapping) -> list[int]:
 
 
 @dataclass(frozen=True, kw_only=True)
+class DetalleReserva:
+    id_recurso: int
+    id_detalle_reserva: int | None = None
+    id_bien: int | None = None
+
+    @classmethod
+    def desde_diccionario(cls, fila: LineaReserva) -> 'DetalleReserva':
+        return cls(id_detalle_reserva=fila['id_detalle_reserva'], id_recurso=fila['id_recurso'], id_bien=fila['id_bien'])
+
+    def asignar_bien(self, identificador: int) -> 'DetalleReserva':
+        if self.id_bien is not None:
+            raise Conflicto('Esta línea de reserva ya tiene un bien asignado.')
+        return replace(self, id_bien=identificador)
+
+
+@dataclass(frozen=True, kw_only=True)
 class Reserva:
     dni_persona: str
-    id_recurso: int
+    detalles: tuple[DetalleReserva, ...]
     fecha_solicitud: datetime
     fecha_requerida: datetime
-    tipo_gestion: str = 'RESERVA'
     observaciones: str = ''
     salida_solicitada: bool = False
     id_reserva: int | None = None
     estado: EstadoReserva = EN_ESPERA
     fecha_limite_vencimiento: datetime | None = None
-    id_bien: int | None = None
     fecha_preparacion: datetime | None = None
     id_prestamo_ref: int | None = None
-    id_reserva_principal: int | None = None
     participantes: tuple[str, ...] = ()
 
     @classmethod
     def crear(cls, datos: Mapping, documento: str, ahora: datetime) -> 'Reserva':
-        if datos.get('tipo_gestion', 'RESERVA') != 'RESERVA':
-            raise ValueError('El préstamo inmediato se registra presencialmente con el encargado.')
         if datos.get('acepta_condiciones') != '1':
             raise ValueError('Confirma que revisaste el plazo y el permiso de salida del recurso.')
         requerida = convertir_fecha_local_de_lima_a_utc(datos.get('fecha_requerida'))
@@ -155,7 +172,8 @@ class Reserva:
             documento, datos.get('participantes', []), datos.get('tipo_prestamo', 'INDIVIDUAL'),
         )
         return cls(
-            dni_persona=documento, id_recurso=validar_entero(datos.get('id_recurso'), 'Recurso'),
+            dni_persona=documento,
+            detalles=tuple(DetalleReserva(id_recurso=r) for r in validar_recursos_de_reserva(datos)),
             fecha_solicitud=ahora, fecha_requerida=requerida,
             observaciones=validar_texto(datos.get('observaciones'), 'Observaciones', 220),
             salida_solicitada=datos.get('salida_solicitada') == '1',
@@ -163,16 +181,16 @@ class Reserva:
         )
 
     @classmethod
-    def desde_detalle(cls, fila: ResumenReserva) -> 'Reserva':
+    def desde_diccionario(cls, fila: ResumenReserva, lineas: list[LineaReserva]) -> 'Reserva':
         participantes = fila.get('participantes')
         return cls(
-            id_reserva=fila['id_reserva'], dni_persona=fila['dni_persona'], id_recurso=fila['id_recurso'],
+            id_reserva=fila['id_reserva'], dni_persona=fila['dni_persona'],
+            detalles=tuple(DetalleReserva.desde_diccionario(linea) for linea in lineas),
             fecha_solicitud=fila['fecha_solicitud'], fecha_requerida=fila['fecha_requerida'],
-            estado=EstadoReserva(fila['estado']), tipo_gestion=fila['tipo_gestion'],
+            estado=EstadoReserva(fila['estado']),
             observaciones=fila['observaciones'] or '', salida_solicitada=bool(fila['salida_solicitada']),
-            fecha_limite_vencimiento=fila['fecha_limite_vencimiento'], id_bien=fila['id_bien'],
+            fecha_limite_vencimiento=fila['fecha_limite_vencimiento'],
             fecha_preparacion=fila['fecha_preparacion'], id_prestamo_ref=fila['id_prestamo_ref'],
-            id_reserva_principal=fila.get('id_reserva_principal'),
             participantes=tuple(json.loads(participantes) if isinstance(participantes, str) else participantes or ()),
         )
 
@@ -199,14 +217,18 @@ class Reserva:
         if accion in ('preparar', 'entregar') and ventana == 'VENCIDA':
             raise Conflicto('El plazo de la reserva venció.')
 
-    def asignar_bien_para_retiro(self, bien: int, ahora: datetime, limite: datetime) -> 'Reserva':
+    def marcar_lista_para_retiro(
+        self, detalles: tuple[DetalleReserva, ...], ahora: datetime, limite: datetime,
+    ) -> 'Reserva':
         self.validar_accion_reserva('preparar', ahora)
-        return replace(self, estado=LISTA_PARA_RETIRO, id_bien=bien, fecha_preparacion=ahora,
+        if len(detalles) != len(self.detalles) or any(detalle.id_bien is None for detalle in detalles):
+            raise Conflicto('Prepara todos los bienes de la reserva.')
+        return replace(self, estado=LISTA_PARA_RETIRO, detalles=detalles, fecha_preparacion=ahora,
                        fecha_limite_vencimiento=limite)
 
     def marcar_atendida_con_prestamo(self, prestamo: int, ahora: datetime) -> 'Reserva':
         self.validar_accion_reserva('entregar', ahora)
-        if self.id_bien is None:
+        if not self.detalles or any(detalle.id_bien is None for detalle in self.detalles):
             raise Conflicto('El bien asignado no corresponde al recurso reservado.')
         return replace(self, estado=EstadoReserva.ATENDIDA, id_prestamo_ref=prestamo)
 

@@ -1,6 +1,6 @@
 """Reglas de administración de cuentas y protección del último administrador."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from hmac import compare_digest
@@ -8,10 +8,60 @@ import secrets
 import unicodedata
 import re
 from dominio.compartido.validacion import validar_texto, calcular_version_de_registro
+from dominio.compartido.codigos import Codigo
+from dominio.gestion_personas_usuarios.rol import Rol
 
-ESTADOS_CUENTA = ('ACTIVA', 'INACTIVA', 'BLOQUEADA')
+
+class EstadoCuenta(Codigo):
+    ACTIVA = 'ACTIVA'
+    INACTIVA = 'INACTIVA'
+    BLOQUEADA = 'BLOQUEADA'
+
+
+ESTADOS_CUENTA = tuple(estado.value for estado in EstadoCuenta)
 PREFIJO_ACTIVACION = 'activacion$'
 VIGENCIA_ACTIVACION = timedelta(hours=24)
+
+
+@dataclass(frozen=True, kw_only=True)
+class UsuarioSistema:
+    id_usuario: int
+    dni_persona: str
+    nombre_usuario: str
+    rol: Rol
+    estado_cuenta: EstadoCuenta
+    contrasena_hash: str = field(repr=False)
+    debe_cambiar_clave: bool = False
+    ultimo_acceso: datetime | None = None
+
+    @staticmethod
+    def desde_diccionario(fila: dict) -> 'UsuarioSistema':
+        return UsuarioSistema(
+            id_usuario=fila['id_usuario'],
+            dni_persona=fila['dni_persona'],
+            nombre_usuario=fila['nombre_usuario'],
+            rol=Rol(fila['rol']),
+            estado_cuenta=EstadoCuenta(fila['estado_cuenta']),
+            contrasena_hash=fila['contrasena_hash'],
+            debe_cambiar_clave=bool(fila['debe_cambiar_clave']),
+            ultimo_acceso=fila.get('ultimo_acceso'),
+        )
+
+    def cambiar_clave(self, hash_clave: str) -> 'UsuarioSistema':
+        return replace(self, contrasena_hash=hash_clave, debe_cambiar_clave=False)
+
+    def restablecer_credenciales(self, huella: str) -> 'UsuarioSistema':
+        return replace(self, contrasena_hash=huella, debe_cambiar_clave=True)
+
+    def asignar_rol(self, rol: Rol) -> 'UsuarioSistema':
+        if self.rol != Rol.ADMINISTRADOR and rol == Rol.ADMINISTRADOR and self.debe_cambiar_clave:
+            raise ValueError('La persona debe establecer su contraseña antes de recibir el rol de administrador.')
+        return replace(self, rol=rol)
+
+    def cambiar_estado(self, estado: EstadoCuenta, estado_persona: str) -> 'UsuarioSistema':
+        if estado == EstadoCuenta.ACTIVA and estado_persona != 'ACTIVA':
+            raise ValueError('La persona debe estar activa para habilitar la cuenta.')
+        return replace(self, estado_cuenta=estado)
 
 
 @dataclass(frozen=True)
