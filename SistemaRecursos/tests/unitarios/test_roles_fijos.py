@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from dominio.compartido.validacion import Conflicto
-from dominio.gestion_personas_usuarios.cuenta import version_cuenta
+from dominio.gestion_personas_usuarios.cuenta import calcular_version_cuenta
 from dominio.gestion_personas_usuarios.rol import obtener_permisos_del_rol
 from repositorio.base_datos.base_sql import RepositorioSQL
 from repositorio.personas_usuarios.repositorio_acceso_sql import RepositorioAccesoSQL
@@ -73,7 +73,7 @@ class PermisosFijosTest(unittest.TestCase):
         repo.consultar_cuenta_con_rol.return_value = admin
         repo.consultar_cuentas_con_bloqueo.return_value = [admin, usuario]
         servicio = ServicioAplicacionCuenta(repo)
-        datos = dict(rol='ENCARGADO_PRESTAMOS', version=version_cuenta(usuario))
+        datos = dict(rol='ENCARGADO_PRESTAMOS', version=calcular_version_cuenta(usuario))
         servicio.editar_cuenta('20000002', datos, 1)
         repo.guardar_cambios_cuenta.assert_called_once_with(2, {'rol': 'ENCARGADO_PRESTAMOS'})
         repo.guardar_cambios_cuenta.reset_mock()
@@ -82,7 +82,7 @@ class PermisosFijosTest(unittest.TestCase):
         with self.assertRaises(Conflicto):
             servicio.editar_cuenta('20000002', dict(datos, version='anterior'), 1)
         with self.assertRaisesRegex(ValueError, 'al menos una cuenta administradora'):
-            servicio.editar_cuenta('20000001', dict(rol='USUARIO', version=version_cuenta(admin)), 1)
+            servicio.editar_cuenta('20000001', dict(rol='USUARIO', version=calcular_version_cuenta(admin)), 1)
         repo.guardar_cambios_cuenta.assert_not_called()
         repo.consultar_cuenta_con_rol.return_value = dict(
             admin, rol='ENCARGADO_PRESTAMOS', permisos=obtener_permisos_del_rol('ENCARGADO_PRESTAMOS')

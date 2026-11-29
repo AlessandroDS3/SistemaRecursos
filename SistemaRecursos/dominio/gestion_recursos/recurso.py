@@ -5,11 +5,11 @@ from dominio.compartido.validacion import validar_entero, validar_texto, calcula
 CAMPOS_RECURSO = ('nombre', 'id_categoria', 'marca', 'modelo', 'descripcion')
 
 
-def version_recurso(datos: dict) -> str:
+def calcular_version_recurso(datos: dict) -> str:
     return calcular_version_de_registro({campo: datos[campo] for campo in ('id_recurso', *CAMPOS_RECURSO)})
 
 
-def version_categoria(datos: dict) -> str:
+def calcular_version_categoria(datos: dict) -> str:
     return calcular_version_de_registro({campo: datos[campo] for campo in ('id_categoria', 'nombre', 'descripcion')})
 
 

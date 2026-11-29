@@ -77,7 +77,7 @@ def generar_codigo_de_activacion(ahora: datetime) -> tuple[str, str]:
     return codigo, f'{PREFIJO_ACTIVACION}{vence}${sha256(codigo.encode()).hexdigest()}'
 
 
-def codigo_de_activacion_valido(registro: str, codigo: str, ahora: datetime) -> bool:
+def es_codigo_activacion_valido(registro: str, codigo: str, ahora: datetime) -> bool:
     if not registro.startswith(PREFIJO_ACTIVACION) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', codigo):
         return False
     _, _, resto = registro.partition('$')
@@ -119,7 +119,7 @@ def elegir_nombre_de_usuario_disponible(base: str, ocupados: list[str]) -> str:
     raise ValueError('No se pudo proponer un usuario disponible. Introduce otro nombre.')
 
 
-def version_cuenta(cuenta: dict) -> str:
+def calcular_version_cuenta(cuenta: dict) -> str:
     # El último acceso cambia al iniciar sesión, no al editar la cuenta.
     return calcular_version_de_registro(
         {

@@ -21,7 +21,7 @@ def registrar_inicio(app, servicios):
             resumen['bienes_disponibles'] = servicios['recursos'].contar_bienes_disponibles()
 
         solicitudes = (
-            len(servicios['ampliaciones'].consultar_solicitudes_ampliacion('PENDIENTE'))
+            servicios['ampliaciones'].contar_solicitudes_ampliacion_pendientes()
             if gestionar
             else 0
         )

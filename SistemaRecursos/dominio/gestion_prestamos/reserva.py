@@ -203,7 +203,7 @@ class Reserva:
             raise ValueError('La reserva todavía no está registrada.')
         return self.id_reserva
 
-    def ventana_atencion(self, ahora: datetime) -> VentanaReserva:
+    def calcular_ventana_atencion(self, ahora: datetime) -> VentanaReserva:
         return ventana_atencion_reserva(self.fecha_requerida, self.fecha_limite_vencimiento, ahora)
 
     def validar_accion_reserva(self, accion: AccionReserva, ahora: datetime) -> None:
@@ -211,7 +211,7 @@ class Reserva:
             if accion == 'cancelar':
                 raise Conflicto('La reserva ya no se puede cancelar.')
             raise Conflicto('El estado de la reserva no permite esta acción.')
-        ventana = self.ventana_atencion(ahora)
+        ventana = self.calcular_ventana_atencion(ahora)
         if accion == 'expirar' and ventana != 'VENCIDA':
             raise Conflicto('La reserva solo puede marcarse vencida después de su plazo.')
         if accion in ('preparar', 'entregar') and ventana == 'VENCIDA':
@@ -237,7 +237,7 @@ class Reserva:
         return replace(self, estado=ESTADOS_CIERRE[accion])
 
     def puede_expirar(self, ahora: datetime) -> bool:
-        return self.estado in ESTADOS_PENDIENTES and self.ventana_atencion(ahora) == 'VENCIDA'
+        return self.estado in ESTADOS_PENDIENTES and self.calcular_ventana_atencion(ahora) == 'VENCIDA'
 
 
 def validar_solicitante_y_recurso_para_reserva(

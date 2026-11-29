@@ -370,9 +370,11 @@
     </section>
     <section class="panel panel-tabla" id="devolucion">
       {% set bienes_pendientes_de_devolucion = prestamo.detalles|rejectattr('fecha_devolucion')|rejectattr('fecha_regularizacion')|list %}
+      {% set recepcion_propia = g.usuario.dni == prestamo.dni_persona or prestamo.participantes|selectattr('dni_persona','equalto',g.usuario.dni)|list %}
       <h2 id="titulo-devolucion">{{ 'Registrar devolución' if gestionar and bienes_pendientes_de_devolucion else 'Bienes y devoluciones' }}</h2>
       {% if gestionar and bienes_pendientes_de_devolucion %}
         <p class="suave">Selecciona los bienes recibidos e indica su condición.</p>
+        {% if recepcion_propia %}<p class="suave">Si recibes un bien dañado de este préstamo, otro operador evaluará el daño.</p>{% endif %}
       {% endif %}
       {% if gestionar %}
         <form method="post"
@@ -429,6 +431,7 @@
             <td>
               {% if gestionar and not d.fecha_devolucion and not d.fecha_regularizacion %}
                 {{ selector_de_opciones('condicion_'~d.id_detalle,'Condición',('BUENO','DANADO')) }}
+                {% if not recepcion_propia %}
                 {% set campo_danio = 'evaluacion_danio_'~d.id_detalle %}
                 {% set evaluacion = valor_formulario(campo_danio) %}
                 <label data-evaluacion-danio>
@@ -441,6 +444,7 @@
                   </select>
                   <small>El desgaste, las fallas ajenas al uso y el daño previo no se sancionan.</small>
                 </label>
+                {% endif %}
               {% elif d.condicion_devolucion %}{{ insignia_de_estado(d.condicion_devolucion) }}
               {% else %}{{ 'Repuesto' if d.fecha_regularizacion else 'Pendiente' }}{% endif %}
             </td>
@@ -454,7 +458,7 @@
   </div>
   {% if gestionar %}
     {% if bienes_pendientes_de_devolucion and prestamo.estado_actual not in ('DEVUELTO', 'REGULARIZADO') %}
-      {% if g.usuario.dni == prestamo.dni_persona or prestamo.participantes|selectattr('dni_persona','equalto',g.usuario.dni)|list %}
+      {% if recepcion_propia %}
         {{ campo_de_formulario('autorizacion','N.º de autorización de otro administrador',tipo='number',requerido=true) }}
       {% endif %}
       <div class="acciones al-final">
@@ -522,6 +526,7 @@
     </details>
   {% endif %}
   {% if solicitudes %}
+    {% set ficha_prestamo_url = url_for('prestamos.consultar_prestamo', identificador=prestamo.id_prestamo) %}
     <section class="panel panel-tabla">
       <h2>Solicitudes de ampliación</h2>
       <div class="tabla">
@@ -539,12 +544,12 @@
                   {% if s.estado == 'PENDIENTE' and gestionar %}
                     <form method="post" class="formulario" action="{{ url_for('ampliaciones.aprobar_solicitud_ampliacion', identificador=s.id_solicitud) }}">
                       {{ campo_oculto_csrf() }}
-                      <input type="hidden" name="volver" value="{{ request.path }}">
+                      <input type="hidden" name="volver" value="{{ ficha_prestamo_url }}">
                       <button>Aprobar</button>
                     </form>
                     <form method="post" class="formulario operacion-bien" action="{{ url_for('ampliaciones.rechazar_solicitud_ampliacion', identificador=s.id_solicitud) }}">
                       {{ campo_oculto_csrf() }}
-                      <input type="hidden" name="volver" value="{{ request.path }}">
+                      <input type="hidden" name="volver" value="{{ ficha_prestamo_url }}">
                       <label>Motivo del rechazo<input name="observacion" maxlength="255" required></label>
                       <button class="secundario">Rechazar</button>
                     </form>

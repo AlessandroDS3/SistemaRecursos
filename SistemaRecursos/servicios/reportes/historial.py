@@ -10,6 +10,8 @@ from dominio.gestion_prestamos.devolucion import EVALUACIONES_DANIO
 from servicios.reportes.catalogo_reportes import COLUMNAS_HISTORIAL
 
 AMPLIACION_HISTORICA = re.compile(r'^(?:Solicitud #[0-9]+ aprobada\.\s+)?Detalle #([0-9]+):')
+DISCREPANCIA_HISTORICA = re.compile(r'^Discrepancia en detalle #([0-9]+):')
+RECTIFICACION_HISTORICA = re.compile(r'^Rectificación de devolución del detalle #([0-9]+)\.')
 CIERRES_SANCION = {
     'LEVANTADA': 'Levantamiento de sanción',
     'CUMPLIDA': 'Cumplimiento de sanción',
@@ -17,18 +19,28 @@ CIERRES_SANCION = {
 }
 
 
-def _identificar_evento_de_ampliacion(movimiento: dict) -> tuple[str | None, int | None]:
+def _identificar_evento_de_prestamo(movimiento: dict) -> tuple[str | None, int | None]:
     datos = movimiento.get('datos')
     if isinstance(datos, str):
         datos = json.loads(datos)
     if movimiento['estado_nuevo'] == 'SOLICITUD_RECHAZADA':
         detalle_id = datos.get('id_detalle') if isinstance(datos, dict) else None
         return 'Solicitud de ampliación rechazada', detalle_id or movimiento.get('id_detalle_solicitud')
-    if isinstance(datos, dict) and datos.get('evento') == EVENTO_AMPLIACION_PLAZO:
+    if isinstance(datos, dict):
         detalle_id = datos.get('id_detalle')
-        return 'Ampliación de plazo', detalle_id if type(detalle_id) is int else None
-    antigua = AMPLIACION_HISTORICA.match(movimiento.get('observacion') or '')
-    return ('Ampliación de plazo', int(antigua[1])) if antigua else (None, None)
+        if datos.get('evento') == EVENTO_AMPLIACION_PLAZO:
+            return 'Ampliación de plazo', detalle_id if type(detalle_id) is int else None
+        if datos.get('evento') == 'DISCREPANCIA_DEVOLUCION':
+            return 'Discrepancia de devolución', detalle_id if type(detalle_id) is int else None
+    observacion = movimiento.get('observacion') or ''
+    for patron, etiqueta in (
+        (AMPLIACION_HISTORICA, 'Ampliación de plazo'),
+        (DISCREPANCIA_HISTORICA, 'Discrepancia de devolución'),
+        (RECTIFICACION_HISTORICA, 'Rectificación de devolución'),
+    ):
+        if coincidencia := patron.match(observacion):
+            return etiqueta, int(coincidencia[1])
+    return None, None
 
 
 def _etiquetar_cierre_de_sancion(movimiento: dict) -> str | None:
@@ -100,10 +112,36 @@ def construir_cronologia_historial(datos):
                     estado_nuevo='REGULARIZADO',
                     observacion='El pendiente se cerró por reposición; el bien original no fue devuelto.')
 
+    rectificaciones = datos.get('rectificaciones_devolucion', ())
+    detalles_rectificados = {h['id_detalle'] for h in rectificaciones}
+    for h in rectificaciones:
+        referencia = f'Préstamo #{h["id_prestamo"]} / detalle #{h["id_detalle"]}'
+        metadatos = h['datos']
+        if isinstance(metadatos, str):
+            metadatos = json.loads(metadatos)
+        metadatos = metadatos or {}
+        fecha_original = metadatos.get('fecha_devolucion_original')
+        if fecha_original:
+            fecha_original = datetime.fromisoformat(fecha_original)
+            condicion = metadatos.get('condicion_original')
+            agregar_evento_a_cronologia(
+                h, fecha_original, 'Devolución original rectificada', referencia,
+                estado_anterior=None, estado_nuevo=condicion,
+                fecha_devolucion=fecha_original, condicion_devolucion=condicion,
+                observacion=metadatos.get('observacion_original'),
+                registrador=h['receptor_original'], recibido_por=h['receptor_original'],
+                dni_registrador=h['dni_objetivo'],
+            )
+        agregar_evento_a_cronologia(
+            h, h['fecha'], 'Rectificación de devolución', referencia, dni_registrador=h['dni_responsable'],
+        )
+
     for h in datos['historial_prestamos']:
         prestamo_id = h['id_prestamo']
         detalles = por_prestamo[prestamo_id]
-        evento, detalle_id = _identificar_evento_de_ampliacion(h)
+        evento, detalle_id = _identificar_evento_de_prestamo(h)
+        if evento == 'Rectificación de devolución' and detalle_id in detalles_rectificados:
+            continue
         referencia = f'Préstamo #{prestamo_id}'
         if evento:
             afectados = [d for d in detalles if d['id_detalle'] == detalle_id]

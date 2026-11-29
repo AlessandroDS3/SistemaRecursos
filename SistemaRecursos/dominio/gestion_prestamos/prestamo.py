@@ -11,7 +11,7 @@ from dominio.compartido.validacion import (
     normalizar_fecha_hora_utc,
     validar_dni,
     validar_entero,
-    validar_lista_de_ids_de_bienes,
+    validar_identificadores_seleccionados,
     validar_texto,
 )
 from dominio.gestion_personas_usuarios.persona import (
@@ -258,7 +258,7 @@ class SolicitudPrestamo:
 
     def __post_init__(self):
         self.dni_persona, self.dni_encargado = validar_dni(self.dni_persona), validar_dni(self.dni_encargado)
-        self.bienes = validar_lista_de_ids_de_bienes(self.bienes)
+        self.bienes = validar_identificadores_seleccionados(self.bienes)
         self.participantes = validar_integrantes(self.dni_persona, self.participantes, self.tipo_prestamo)
         self.observaciones = validar_texto(self.observaciones, 'Observaciones', 220)
         self.tipo_prestamo = TipoPrestamo(self.tipo_prestamo)

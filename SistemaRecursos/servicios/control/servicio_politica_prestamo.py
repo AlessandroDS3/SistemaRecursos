@@ -1,7 +1,7 @@
 from dataclasses import asdict
 from dominio.compartido.validacion import Conflicto, NoEncontrado
-from dominio.compartido.validacion import exigir_version_vigente, validar_entero, calcular_version_de_registro
-from dominio.gestion_personas_usuarios.acceso import exigir_permiso
+from dominio.compartido.validacion import validar_version_vigente, validar_entero, calcular_version_de_registro
+from dominio.gestion_personas_usuarios.acceso import validar_permiso
 from dominio.gestion_personas_usuarios.persona import TIPOS_PERSONA
 from dominio.gestion_control.contratos_control import IRepositorioPoliticaPrestamo
 from dominio.gestion_control.politica_prestamo import (
@@ -43,14 +43,14 @@ class ServicioAplicacionPoliticaPrestamo:
     def _guardar_nueva_version_de_politica(self, datos, actor, identificador=None):
         politica = PoliticaPrestamo.desde_diccionario(dict(datos, vigente=True))
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
             if identificador is not None:
                 anterior = operacion.consultar_politica_prestamo(identificador, bloquear=True)
                 if anterior is None:
                     raise NoEncontrado('Política inexistente.')
                 if not anterior['vigente']:
                     raise Conflicto('La política ya no está vigente.')
-                exigir_version_vigente(datos.get('version'), calcular_version_de_registro(anterior))
+                validar_version_vigente(datos.get('version'), calcular_version_de_registro(anterior))
                 vigente = PoliticaPrestamo.desde_diccionario(anterior)
                 if all(
                     valor == getattr(vigente, campo)
@@ -88,7 +88,7 @@ class ServicioAplicacionPoliticaPrestamo:
             "unidad_retiro": plazos.unidad_retiro,
         }
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
             operacion.guardar_horario_y_plazos_de_reserva(valores)
 
     def guardar_limites_articulos(self, cantidades, actor):
@@ -98,7 +98,7 @@ class ServicioAplicacionPoliticaPrestamo:
         limites = [LimiteArticulosPrestamo(tipo, validar_entero(cantidad, 'Límite de bienes'))
                    for tipo, cantidad in cantidades.items()]
         with self.repositorio.transaccion() as operacion:
-            cuenta = exigir_permiso(
+            cuenta = validar_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR'
             )
             if cuenta['rol'] != 'ADMINISTRADOR':
@@ -110,7 +110,7 @@ class ServicioAplicacionPoliticaPrestamo:
 
     def eliminar_politica_prestamo(self, identificador, actor):
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
             identificador = validar_entero(identificador)
             if operacion.consultar_politica_prestamo(identificador, bloquear=True) is None:
                 raise NoEncontrado('Política inexistente.')

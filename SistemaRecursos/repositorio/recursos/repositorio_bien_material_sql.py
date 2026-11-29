@@ -48,7 +48,7 @@ class RepositorioBienMaterialSQL(RepositorioSQL):
             recurso = self.consultar_sql('SELECT marca,modelo FROM recurso WHERE id_recurso=%s FOR SHARE',
                                          (bien.id_recurso,), una=True)
             if recurso and recurso['marca'] and recurso['modelo']:
-                self.validar_serie_por_modelo(bien.numero_serie, recurso['marca'], recurso['modelo'], identificador)
+                self.validar_numero_serie_por_modelo(bien.numero_serie, recurso['marca'], recurso['modelo'], identificador)
         if identificador is None:
             bien.id_bien = self._insertar_bien_con_identificador_de_sistema(dict(datos, id_recurso=bien.id_recurso))
         else:
@@ -60,7 +60,7 @@ class RepositorioBienMaterialSQL(RepositorioSQL):
             )
         return bien.id_bien
 
-    def validar_serie_por_modelo(self, serie, marca, modelo, bien=None):
+    def validar_numero_serie_por_modelo(self, serie, marca, modelo, bien=None):
         self.consultar_sql('SELECT id_recurso FROM recurso WHERE marca=%s AND modelo=%s '
                            'ORDER BY id_recurso FOR UPDATE', (marca, modelo))
         repetido = self.consultar_sql(

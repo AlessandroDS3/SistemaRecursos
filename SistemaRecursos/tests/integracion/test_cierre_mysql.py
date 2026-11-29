@@ -233,9 +233,9 @@ class CierreMySQLTest(BaseMySQLTest):
                           (documento, correo))
         self.ejecutar_sql_de_prueba("INSERT INTO estudiante(dni,cui) VALUES('30000002','20267777')")
         cuentas = self.servicios['cuentas']
-        self.assertEqual(cuentas.consultar_propuesta_cuenta('30000001')['nombre_usuario'], 'lucia2')
-        self.assertEqual(cuentas.consultar_propuesta_cuenta('30000002')['nombre_usuario'], '20267777')
-        self.assertTrue(cuentas.consultar_propuesta_cuenta('30000003')['requiere_nombre'])
+        self.assertEqual(cuentas.proponer_nombre_usuario('30000001')['nombre_usuario'], 'lucia2')
+        self.assertEqual(cuentas.proponer_nombre_usuario('30000002')['nombre_usuario'], '20267777')
+        self.assertTrue(cuentas.proponer_nombre_usuario('30000003')['requiere_nombre'])
         with self.assertRaises(Conflicto):
             cuentas.registrar_cuenta('30000003', 'lucia', 1)
         alta = cuentas.registrar_cuenta('30000003', 'invitada', 1)
@@ -451,7 +451,7 @@ class CierreMySQLTest(BaseMySQLTest):
         self.assertEqual(Prestamo.desde_diccionario(fila).calcular_estado(ahora), fila['estado_actual'])
         self.assertEqual(fila['estado_actual'], 'VENCIDO')
         for _ in range(2):
-            prestamos.sincronizar_vencimientos()
+            prestamos.procesar_prestamos_vencidos()
         self.assertEqual(ampliaciones.rechazar_solicitudes_improcedentes(), 1)
         self.assertEqual(ampliaciones.rechazar_solicitudes_improcedentes(), 0)
         fila = self.ejecutar_sql_de_prueba(
@@ -477,6 +477,32 @@ class CierreMySQLTest(BaseMySQLTest):
         resultado = ampliaciones.consultar_solicitudes_de_ampliacion_del_prestamo(prestamo)
         self.assertEqual(len(resultado), 1)
         self.assertEqual((resultado[0]['estado'], resultado[0]['dni_resolucion']), ('RECHAZADA', None))
+
+    def test_inicio_cuenta_mas_solicitudes_pendientes_que_el_listado(self):
+        prestamo = self.registrar_prestamo_de_prueba()
+        with self.conexion.abrir_sesion(guardar_cambios=True) as cur:
+            cur.executemany(
+                "INSERT INTO bien_material(id_bien,id_recurso,codigo_inventario,estado) VALUES (%s,1,%s,'PRESTADO')",
+                [(bien, f'LAP-{bien}') for bien in range(10, 248)],
+            )
+            cur.execute('''INSERT INTO detalle_prestamo (id_prestamo,id_bien,id_politica,fecha_limite_devolucion)
+                SELECT %s,id_bien,1,UTC_TIMESTAMP()+INTERVAL 1 DAY FROM bien_material WHERE id_bien>=10''', (prestamo,))
+            cur.execute('''INSERT INTO solicitud_ampliacion (id_prestamo,id_detalle,dni_solicitante,cantidad,
+                unidad,motivo,fecha_solicitud,fecha_limite_anterior)
+                SELECT id_prestamo,id_detalle,'20000001',1,'HORAS','Tesis',UTC_TIMESTAMP(),fecha_limite_devolucion
+                FROM detalle_prestamo WHERE id_prestamo=%s AND id_bien>=10''', (prestamo,))
+            cur.execute('UPDATE detalle_prestamo SET fecha_limite_devolucion=UTC_TIMESTAMP() WHERE id_bien=10')
+
+        aplicacion = self.crear_aplicacion_de_prueba()
+        for usuario in ('admin', 'encargado', 'lucia'):
+            with self.subTest(usuario=usuario):
+                cliente, _ = self.enviar_formulario_de_inicio_de_sesion(aplicacion, usuario)
+                respuesta = cliente.get('/')
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual('237 solicitudes de ampliación' in respuesta.get_data(as_text=True), usuario != 'lucia')
+        self.assertEqual(len(self.servicios['ampliaciones'].consultar_solicitudes_ampliacion()), 200)
+        self.assertEqual(self.ejecutar_sql_de_prueba("SELECT COUNT(*) total FROM solicitud_ampliacion WHERE estado='RECHAZADA'"),
+                         [dict(total=1)])
 
     def test_procesador_respeta_el_bloqueo_de_otra_conexion(self):
         procesador = Mock(spec=ServicioAplicacionProcesador)
@@ -943,7 +969,7 @@ class CierreMySQLTest(BaseMySQLTest):
         reservas.preparar_reserva(identificador, {}, 2)
         self.ejecutar_sql_de_prueba('''UPDATE reserva SET fecha_limite_vencimiento=UTC_TIMESTAMP()-INTERVAL 1 SECOND
             WHERE id_reserva=%s''', (identificador,))
-        self.assertEqual(reservas.expirar_reservas_vencidas(), 1)
+        self.assertEqual(reservas.procesar_reservas_vencidas(), 1)
         detalle = reservas.consultar_reserva(identificador, '20000001')
         self.assertEqual(detalle['estado'], 'EXPIRADA')
         self.assertEqual([b['estado_bien'] for b in detalle['bienes']], ['DISPONIBLE', 'DISPONIBLE'])
@@ -1003,16 +1029,65 @@ class CierreMySQLTest(BaseMySQLTest):
         self.assertEqual(self.ejecutar_sql_de_prueba('SELECT dni_persona FROM usuario_sistema WHERE id_usuario=3')[0]['dni_persona'], persona.dni)
         self.assertEqual(self.consultar_detalle_por_prestamo_y_bien(prestamo, 1)['id_politica'], 1)
 
+    def test_recepcion_propia_deja_el_danio_a_un_operador_independiente(self):
+        self.ejecutar_sql_de_prueba("INSERT INTO estudiante(dni,cui) VALUES('10000002','10000002')")
+        prestamos = self.servicios['prestamos']
+        sanciones = self.servicios['sanciones']
+        entrega = prestamos.autorizar_operacion_propia(dict(
+            dni_operador='10000002', accion='ENTREGA', motivo='Entrega autorizada para la prueba.',
+        ), 1)
+        prestamo = self.registrar_prestamo_de_prueba([1, 2], '10000002', autorizacion=entrega)
+        recepcion = prestamos.autorizar_operacion_propia(dict(
+            dni_operador='10000002', accion='DEVOLUCION', id_prestamo=prestamo,
+            motivo='Recepción autorizada de ambos bienes.',
+        ), 1)
+        detalles = [self.consultar_detalle_por_prestamo_y_bien(prestamo, bien)['id_detalle'] for bien in (1, 2)]
+        datos = dict(detalles=[str(d) for d in detalles], autorizacion=recepcion)
+        for detalle, evaluacion in zip(detalles, ('NO_ATRIBUIBLE', 'ATRIBUIBLE')):
+            datos.update({
+                f'condicion_{detalle}': 'DANADO',
+                f'observacion_{detalle}': 'Se anotó el daño observado.',
+                f'evaluacion_danio_{detalle}': evaluacion,
+            })
+        prestamos.registrar_devolucion(prestamo, datos, 2)
+        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT id_sancion FROM sancion'), [])
+        for bien in (1, 2):
+            recibido = self.consultar_detalle_por_prestamo_y_bien(prestamo, bien)
+            self.assertIsNotNone(recibido['fecha_devolucion'])
+            self.assertEqual(prestamos.repositorio.consultar_evaluacion_danio(recibido), 'SIN_DETERMINAR')
+        self.assertEqual(self.ejecutar_sql_de_prueba(
+            "SELECT id_bien FROM bien_material WHERE estado='DANADO' ORDER BY id_bien",
+        ), [dict(id_bien=1), dict(id_bien=2)])
+
+        # Reproduce una autoevaluación que ya quedó guardada en la versión anterior.
+        self.ejecutar_sql_de_prueba("""UPDATE historial_estado
+            SET datos=JSON_SET(datos,'$.evaluacion_danio','NO_ATRIBUIBLE')
+            WHERE entidad='BIEN_MATERIAL' AND id_entidad=1 AND datos->>'$.id_detalle'=%s""", (str(detalles[0]),))
+        evaluacion = dict(
+            causa='DANIO', gravedad='GRAVE', motivo='Revisión independiente.', confirma_danio_atribuible='1',
+        )
+        with self.assertRaises(PermissionError):
+            sanciones.evaluar_falta_en_detalle_prestamo(prestamo, detalles[0], evaluacion, 2)
+        for detalle in detalles:
+            self.assertIsNotNone(sanciones.evaluar_falta_en_detalle_prestamo(prestamo, detalle, evaluacion, 1))
+
     def test_discrepancia_y_rectificacion_administrativa_de_devolucion(self):
         servicio = self.servicios['prestamos']
-        prestamo = self.registrar_prestamo_de_prueba()
+        reportes = self.servicios['reportes']
+        prestamo = self.registrar_prestamo_de_prueba([1, 2])
         detalle = self.consultar_detalle_por_prestamo_y_bien(prestamo, 1)['id_detalle']
-        datos = dict(detalles=[str(detalle)], **{f'condicion_{detalle}': 'BUENO'})
+        datos = dict(detalles=[str(detalle)], **{
+            f'condicion_{detalle}': 'BUENO', f'observacion_{detalle}': 'Observación de la recepción original.',
+        })
         servicio.registrar_discrepancia_devolucion(prestamo, detalle, 'Se presentó LAP-2.', 2)
+        self.ejecutar_sql_de_prueba("""INSERT INTO historial_estado
+            (entidad,id_entidad,estado_anterior,estado_nuevo,fecha,observacion)
+            VALUES('PRESTAMO',%s,'ACTIVO','ACTIVO',UTC_TIMESTAMP(),%s)""",
+            (prestamo, f'Discrepancia en detalle #{detalle}: Registro anterior.'))
         self.assertIsNone(self.consultar_detalle_por_prestamo_y_bien(prestamo, 1)['fecha_devolucion'])
         # La devolución ya no pide repetir el código de inventario mostrado en la fila.
         servicio.registrar_devolucion(prestamo, datos, 2)
-        self.assertIsNotNone(self.consultar_detalle_por_prestamo_y_bien(prestamo, 1)['fecha_devolucion'])
+        fecha_original = self.consultar_detalle_por_prestamo_y_bien(prestamo, 1)['fecha_devolucion']
         with self.assertRaises(PermissionError):
             servicio.rectificar_devolucion(prestamo, detalle, 'Registro accidental', 2)
         servicio.rectificar_devolucion(prestamo, detalle, 'Registro accidental', 1)
@@ -1023,6 +1098,27 @@ class CierreMySQLTest(BaseMySQLTest):
             WHERE entidad='RECTIFICACION_DEVOLUCION' AND id_entidad=%s''', (detalle,))[0]
         self.assertEqual((registro['dni_objetivo'], registro['condicion']), ('10000002', 'BUENO'))
         self.assertIsNotNone(registro['fecha'])
+        for tipo, filtro in (
+            ('historial_bien', dict(codigo_inventario='LAP-1')),
+            ('historial_persona', dict(dni_persona='20000001')),
+        ):
+            historial = reportes.consultar_reporte_filtrado(dict(tipo=tipo, **filtro))
+            filas = historial['filas']
+            discrepancias = [f for f in filas if f['evento'] == 'Discrepancia de devolución']
+            self.assertCountEqual([f['codigo_inventario'] for f in discrepancias], ['LAP-1', 'LAP-1'])
+            original, = [f for f in filas if f['evento'] == 'Devolución original rectificada']
+            self.assertEqual((original['fecha'], original['condicion_devolucion'], original['dni_registrador']),
+                             (fecha_original, 'BUENO', '10000002'))
+            self.assertEqual(original['observacion'], 'Observación de la recepción original.')
+            rectificacion, = [f for f in filas if f['evento'] == 'Rectificación de devolución']
+            self.assertEqual((rectificacion['dni_registrador'], rectificacion['observacion']),
+                             ('10000001', 'Registro accidental'))
+            actual = next(d for d in historial['prestamos'] if d['codigo_inventario'] == 'LAP-1')
+            self.assertIsNone(actual['fecha_devolucion'])
+        otro = reportes.consultar_reporte_filtrado(dict(tipo='historial_bien', codigo_inventario='LAP-2'))
+        self.assertFalse(any(f['evento'] in (
+            'Discrepancia de devolución', 'Devolución original rectificada', 'Rectificación de devolución',
+        ) for f in otro['filas']))
 
     # OPE-01
 
@@ -1030,7 +1126,7 @@ class CierreMySQLTest(BaseMySQLTest):
         procesador = ServicioAplicacionProcesador()
         resultado = procesador.procesar_revision_de_vencimientos([
             self.servicios['sanciones'].procesar_sanciones_por_vencimiento,
-            self.servicios['reservas'].expirar_reservas_vencidas,
+            self.servicios['reservas'].procesar_reservas_vencidas,
         ])
         self.assertEqual(resultado, 'ok')
 

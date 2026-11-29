@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Mapping
 
 from dominio.compartido.validacion import Conflicto, NoEncontrado, validar_entero, validar_texto
-from dominio.gestion_personas_usuarios.acceso import exigir_permiso
+from dominio.gestion_personas_usuarios.acceso import validar_permiso
 from dominio.gestion_personas_usuarios.persona import validar_elegibilidad_del_solicitante
 from dominio.gestion_prestamos.ampliacion_prestamo import (
     EVENTO_AMPLIACION_PLAZO, DatosParaValidarAmpliacion,
@@ -11,8 +11,8 @@ from dominio.gestion_prestamos.contratos_prestamos import IRepositorioAmpliacion
 from dominio.gestion_prestamos.prestamo import Prestamo
 from dominio.gestion_prestamos.solicitud_ampliacion import (
     SolicitudAmpliacion,
-    exigir_solicitud_ampliacion_pendiente,
-    exigir_titular_del_prestamo_para_ampliacion,
+    validar_solicitud_ampliacion_pendiente,
+    validar_titular_del_prestamo_para_ampliacion,
 )
 
 
@@ -24,7 +24,7 @@ class ServicioAplicacionAmpliacionPrestamo:
         prestamo_id, detalle_id = validar_entero(prestamo_id), validar_entero(detalle_id)
         motivo = validar_texto(datos.get('motivo'), 'Motivo', 120)
         with self.repositorio.transaccion() as operacion:
-            cuenta = exigir_permiso(
+            cuenta = validar_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
             contexto = operacion.consultar_datos_para_ampliar(prestamo_id, detalle_id)
@@ -42,7 +42,7 @@ class ServicioAplicacionAmpliacionPrestamo:
                                      datos: Mapping[str, str], actor: int) -> datetime:
         validar_texto(datos.get('motivo'), 'Motivo', 120)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             _, nueva = self._validar_y_calcular_nuevo_plazo(
                 operacion, operacion.consultar_datos_para_ampliar(validar_entero(prestamo_id), validar_entero(detalle_id)),
                 datos.get('cantidad'), datos.get('unidad'), datos.get('fecha_actual'),
@@ -57,13 +57,13 @@ class ServicioAplicacionAmpliacionPrestamo:
             cantidad=datos.get('cantidad'), unidad=datos.get('unidad'), motivo=datos.get('motivo')
         )
         with self.repositorio.transaccion() as operacion:
-            cuenta = exigir_permiso(
+            cuenta = validar_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_PROPIOS_CONSULTAR'
             )
             contexto = operacion.consultar_datos_para_ampliar(prestamo_id, detalle_id)
             if contexto.prestamo is None or contexto.detalle is None:
                 raise NoEncontrado('Préstamo inexistente.')
-            exigir_titular_del_prestamo_para_ampliacion(contexto.prestamo.dni_persona, cuenta['dni_persona'])
+            validar_titular_del_prestamo_para_ampliacion(contexto.prestamo.dni_persona, cuenta['dni_persona'])
             fecha_anterior = contexto.detalle.fecha_limite_devolucion
             # Se revisa ahora contra la política para no registrar pedidos imposibles.
             prestamo, _ = self._validar_y_calcular_nuevo_plazo(
@@ -87,14 +87,14 @@ class ServicioAplicacionAmpliacionPrestamo:
         observacion = validar_texto(datos.get('observacion'), 'Observación', 255)
         nueva = None
         with self.repositorio.transaccion() as operacion:
-            cuenta = exigir_permiso(
+            cuenta = validar_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
-            solicitud = exigir_solicitud_ampliacion_pendiente(
+            solicitud = validar_solicitud_ampliacion_pendiente(
                 operacion.consultar_solicitud_ampliacion(identificador)
             )
             contexto = operacion.consultar_datos_para_ampliar(solicitud.id_prestamo, solicitud.id_detalle)
-            solicitud = exigir_solicitud_ampliacion_pendiente(
+            solicitud = validar_solicitud_ampliacion_pendiente(
                 operacion.consultar_solicitud_ampliacion(identificador, bloquear=True)
             )
             if not operacion.rechazar_pendiente_del_detalle(solicitud.id_detalle):
@@ -137,10 +137,10 @@ class ServicioAplicacionAmpliacionPrestamo:
         identificador = validar_entero(identificador)
         observacion = validar_texto(datos.get('observacion'), 'Motivo del rechazo', 255, True)
         with self.repositorio.transaccion() as operacion:
-            cuenta = exigir_permiso(
+            cuenta = validar_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
-            solicitud = exigir_solicitud_ampliacion_pendiente(
+            solicitud = validar_solicitud_ampliacion_pendiente(
                 operacion.consultar_solicitud_ampliacion(identificador, bloquear=True)
             )
             operacion.resolver_solicitud_ampliacion(
@@ -155,6 +155,10 @@ class ServicioAplicacionAmpliacionPrestamo:
     def consultar_solicitudes_ampliacion(self, estado='PENDIENTE'):
         self.rechazar_solicitudes_improcedentes()
         return self.repositorio.consultar_solicitudes_ampliacion(estado=estado or None)
+
+    def contar_solicitudes_ampliacion_pendientes(self) -> int:
+        self.rechazar_solicitudes_improcedentes()
+        return self.repositorio.contar_solicitudes_ampliacion_pendientes()
 
     def consultar_solicitudes_de_ampliacion_del_prestamo(self, prestamo_id):
         prestamo_id = validar_entero(prestamo_id)

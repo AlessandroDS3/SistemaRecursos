@@ -1,8 +1,8 @@
 import json
 
 from dominio.compartido.validacion import NoEncontrado
-from dominio.compartido.validacion import Conflicto, exigir_version_vigente, validar_entero, validar_texto
-from dominio.gestion_personas_usuarios.acceso import exigir_permiso
+from dominio.compartido.validacion import Conflicto, validar_version_vigente, validar_entero, validar_texto
+from dominio.gestion_personas_usuarios.acceso import validar_permiso
 from dominio.gestion_recursos.bien_material import (
     BienMaterial,
     CAMPOS_DESCRIPTIVOS_BIEN,
@@ -65,7 +65,7 @@ class ServicioAplicacionBienMaterial:
     ) -> int:
         actor = validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             actual = (
                 operacion.consultar_bien_material(identificador, bloquear=True)
                 if identificador is not None
@@ -74,7 +74,7 @@ class ServicioAplicacionBienMaterial:
             if identificador is not None and actual is None:
                 raise NoEncontrado('Bien inexistente.')
             if actual is not None:
-                exigir_version_vigente(datos.get('version'), calcular_version_bien_material(actual))
+                validar_version_vigente(datos.get('version'), calcular_version_bien_material(actual))
             valores = dict(actual or {})
             valores.update({campo: datos[campo] for campo in CAMPOS_DESCRIPTIVOS_BIEN if campo in datos})
             id_recurso = (
@@ -97,7 +97,7 @@ class ServicioAplicacionBienMaterial:
         nuevo = datos.get('estado')
         motivo = validar_texto(datos.get('motivo'), 'Motivo', 255, True)
         with self.repositorio.transaccion() as operacion:
-            cuenta = exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             bien = operacion.consultar_bien_material(identificador, bloquear=True)
             if bien is None:
                 raise NoEncontrado('Bien inexistente.')
@@ -129,7 +129,7 @@ class ServicioAplicacionBienMaterial:
     def eliminar_bien_material(self, identificador: int, actor: int) -> None:
         identificador, actor = validar_entero(identificador), validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             bien = operacion.consultar_bien_material(identificador, bloquear=True)
             if bien is None:
                 raise NoEncontrado('Bien inexistente.')

@@ -47,6 +47,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
             coincidencias=[],
             prestamos=[],
             historial_prestamos=[],
+            rectificaciones_devolucion=[],
             historial_bienes=[],
             incidencias_historicas=[],
             sanciones=[],
@@ -118,6 +119,18 @@ class RepositorioHistorialSQL(RepositorioSQL):
                 AND solicitud.id_solicitud=CAST(SUBSTRING(REGEXP_SUBSTR(h.observacion, '^Solicitud #[0-9]+'), 12) AS UNSIGNED)
             WHERE h.entidad='PRESTAMO' AND {alcance_prestamo}
             ORDER BY h.fecha,h.id_historial_estado''',
+            parametros,
+        )
+
+        resultado['rectificaciones_devolucion'] = self.consultar_sql(
+            f'''SELECT h.*,d.id_detalle,{CONTEXTO_DETALLE},
+            CONCAT(reg.nombres,' ',reg.apellidos) AS registrador,
+            CONCAT(rec.nombres,' ',rec.apellidos) AS receptor_original
+            {TABLAS_DETALLE}
+            JOIN historial_estado h ON h.entidad='RECTIFICACION_DEVOLUCION' AND h.id_entidad=d.id_detalle
+            LEFT JOIN persona reg ON reg.dni=h.dni_responsable
+            LEFT JOIN persona rec ON rec.dni=h.dni_objetivo
+            WHERE {alcance} ORDER BY h.fecha,h.id_historial_estado''',
             parametros,
         )
 

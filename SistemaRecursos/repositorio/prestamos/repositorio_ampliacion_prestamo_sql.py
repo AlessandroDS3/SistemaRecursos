@@ -116,6 +116,12 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
             sql + " ORDER BY s.estado<>'PENDIENTE', s.fecha_solicitud DESC LIMIT 200", parametros
         )
 
+    def contar_solicitudes_ampliacion_pendientes(self) -> int:
+        fila = self.consultar_sql(
+            "SELECT COUNT(*) AS total FROM solicitud_ampliacion WHERE estado='PENDIENTE'", una=True,
+        )
+        return fila['total']
+
     def resolver_solicitud_ampliacion(self, solicitud: SolicitudAmpliacion) -> None:
         self.ejecutar_escritura_sql(
             """UPDATE solicitud_ampliacion SET estado=%s,fecha_resolucion=%s,

@@ -3,7 +3,7 @@ from typing import Mapping
 
 from dominio.compartido.validacion import Conflicto, NoEncontrado, validar_dni, validar_entero, validar_texto
 from dominio.gestion_control.politica_prestamo import ConfiguracionReservas, HorarioAtencion
-from dominio.gestion_personas_usuarios.acceso import exigir_permiso
+from dominio.gestion_personas_usuarios.acceso import validar_permiso
 from dominio.gestion_prestamos.contratos_prestamos import IRepositorioReserva
 from dominio.gestion_prestamos.prestamo import SolicitudPrestamo, TipoPrestamo, validar_cupo_articulos
 from dominio.gestion_prestamos.reserva import (
@@ -51,22 +51,22 @@ class ServicioAplicacionReserva:
             participantes=list(reserva.participantes),
             bienes=lineas,
             historial=self.repositorio.consultar_historial_estado('RESERVA', reserva.identificador),
-            ventana_atencion=reserva.ventana_atencion(self.repositorio.consultar_fecha_actual()),
+            ventana_atencion=reserva.calcular_ventana_atencion(self.repositorio.consultar_fecha_actual()),
         )
 
     def registrar_reserva(self, datos: Mapping, actor: int) -> int:
         actor = validar_entero(actor)
-        cuenta = exigir_permiso(self.repositorio.consultar_cuenta_con_rol(actor), 'RESERVAS_PROPIAS_GESTIONAR')
+        cuenta = validar_permiso(self.repositorio.consultar_cuenta_con_rol(actor), 'RESERVAS_PROPIAS_GESTIONAR')
         with self.repositorio.transaccion() as op:
             principal = Reserva.crear(datos, cuenta['dni_persona'], op.consultar_fecha_actual())
             self._bloquear_recursos_y_personas(op, principal)
-            vigente = exigir_permiso(op.consultar_cuenta_con_rol(actor), 'RESERVAS_PROPIAS_GESTIONAR')
+            vigente = validar_permiso(op.consultar_cuenta_con_rol(actor), 'RESERVAS_PROPIAS_GESTIONAR')
             if vigente['dni_persona'] != principal.dni_persona:
                 raise Conflicto('La cuenta cambió. Vuelve a iniciar sesión.')
             self._validar_cupo_y_recursos_de_reserva(op, principal, nueva=True)
             configuracion = self._consultar_horario_y_plazos_de_reserva(op)
             HorarioAtencion.desde_diccionario(configuracion).obtener_cierre_si_hay_atencion(principal.fecha_requerida)
-            limite = self._leer_plazos_de_reserva(configuracion).calcular_vencimiento_de_reserva(
+            limite = self._obtener_configuracion_reservas(configuracion).calcular_vencimiento_de_reserva(
                 principal.fecha_requerida, 'espera',
             )
             identificador = op.registrar_reserva(principal.con_plazo_de_espera(limite))
@@ -101,7 +101,7 @@ class ServicioAplicacionReserva:
                 persona, op.prestamos.consultar_cupo_persona(persona, principal.id_reserva), len(principal.detalles),
             )
 
-    def _consultar_reserva_para_actualizar(self, op: IRepositorioReserva, identificador: int,
+    def _consultar_reserva_con_bloqueo(self, op: IRepositorioReserva, identificador: int,
                                          operador: str | None = None) -> tuple[Reserva, list[LineaReserva]]:
         # La lectura para descubrir qué bloquear va aparte de las comprobaciones de la transacción.
         principal = self.repositorio.consultar_reserva(identificador)
@@ -123,7 +123,7 @@ class ServicioAplicacionReserva:
         return fila
 
     @staticmethod
-    def _leer_plazos_de_reserva(fila: dict) -> ConfiguracionReservas:
+    def _obtener_configuracion_reservas(fila: dict) -> ConfiguracionReservas:
         return ConfiguracionReservas(**{k: fila[k] for k in ConfiguracionReservas.__dataclass_fields__})
 
     def preparar_reserva(self, identificador: int, datos: Mapping[str, str], actor: int) -> int | None:
@@ -148,7 +148,7 @@ class ServicioAplicacionReserva:
         for recurso in sorted({linea.id_recurso for linea in principal.detalles}):
             if op.consultar_primera_reserva_en_espera(recurso, ahora) != principal.identificador:
                 raise Conflicto('Atiende primero la reserva anterior de este recurso.')
-        plazos = self._leer_plazos_de_reserva(self._consultar_horario_y_plazos_de_reserva(op))
+        plazos = self._obtener_configuracion_reservas(self._consultar_horario_y_plazos_de_reserva(op))
         inicio_retiro = max(ahora, principal.fecha_requerida)
         limite = plazos.calcular_vencimiento_de_reserva(inicio_retiro, 'retiro')
         preparadas = []
@@ -192,7 +192,7 @@ class ServicioAplicacionReserva:
         cuenta = self._consultar_cuenta_para_accion(self.repositorio, actor)
         documento = cuenta['dni_persona']
         with self.repositorio.transaccion() as op:
-            reserva, filas = self._consultar_reserva_para_actualizar(op, identificador, documento)
+            reserva, filas = self._consultar_reserva_con_bloqueo(op, identificador, documento)
             vigente = self._consultar_cuenta_para_accion(op, actor)
             if vigente['dni_persona'] != documento:
                 raise Conflicto('La cuenta cambió. Vuelve a iniciar sesión.')
@@ -224,7 +224,7 @@ class ServicioAplicacionReserva:
     def _consultar_cuenta_para_accion(op: IRepositorioReserva, actor: int):
         cuenta = op.consultar_cuenta_con_rol(actor)
         gestionar = cuenta and 'PRESTAMOS_GESTIONAR' in cuenta['permisos']
-        return exigir_permiso(cuenta, 'PRESTAMOS_GESTIONAR' if gestionar else 'RESERVAS_PROPIAS_GESTIONAR')
+        return validar_permiso(cuenta, 'PRESTAMOS_GESTIONAR' if gestionar else 'RESERVAS_PROPIAS_GESTIONAR')
 
     @staticmethod
     def _guardar_estado_e_historial_reserva(
@@ -243,12 +243,12 @@ class ServicioAplicacionReserva:
                     linea.id_bien, 'DISPONIBLE', 'RESERVADO', actor, reserva.identificador,
                 )
 
-    def expirar_reservas_vencidas(self) -> int:
+    def procesar_reservas_vencidas(self) -> int:
         cantidad = 0
         for identificador in self.repositorio.consultar_reservas_vencidas():
             with self.repositorio.transaccion() as op:
                 try:
-                    reserva, _ = self._consultar_reserva_para_actualizar(op, identificador)
+                    reserva, _ = self._consultar_reserva_con_bloqueo(op, identificador)
                 except NoEncontrado:
                     continue
                 ahora = op.consultar_fecha_actual()

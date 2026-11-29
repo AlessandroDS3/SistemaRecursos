@@ -19,8 +19,9 @@ if (recuperacionFormulario) {
       else if (campo.type === 'radio' && valores) campo.checked = valores.includes(campo.value);
       else if (valores) campo.value = valores[0];
     }
-    const detalle = formulario.closest('details');
-    if (detalle) detalle.open = true;
+    for (let detalle = formulario.closest('details'); detalle; detalle = detalle.parentElement.closest('details')) {
+      detalle.open = true;
+    }
     const dialogo = formulario.closest('dialog');
     if (dialogo && !dialogo.open) dialogo.showModal();
   }

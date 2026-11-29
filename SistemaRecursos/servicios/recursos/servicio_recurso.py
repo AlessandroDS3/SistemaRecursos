@@ -1,18 +1,18 @@
 from dominio.compartido.validacion import (
     Conflicto,
     NoEncontrado,
-    exigir_version_vigente,
+    validar_version_vigente,
     validar_entero,
     validar_texto,
 )
-from dominio.gestion_personas_usuarios.acceso import exigir_permiso
+from dominio.gestion_personas_usuarios.acceso import validar_permiso
 from dominio.gestion_recursos.contratos_recursos import IRepositorioRecurso
 from dominio.gestion_recursos.recurso import (
     CAMPOS_RECURSO,
     CategoriaRecurso,
     Recurso,
-    version_categoria,
-    version_recurso,
+    calcular_version_categoria,
+    calcular_version_recurso,
 )
 from dominio.gestion_recursos.bien_material import BienMaterial, CAMPOS_DESCRIPTIVOS_BIEN, validar_filtros_inventario
 
@@ -53,7 +53,7 @@ class ServicioAplicacionRecurso:
         fila = self.repositorio.consultar_recurso(validar_entero(identificador))
         if fila is None:
             raise NoEncontrado('Recurso inexistente.')
-        return dict(fila, version=version_recurso(fila))
+        return dict(fila, version=calcular_version_recurso(fila))
 
     def registrar_recurso(self, datos: dict, actor: int) -> int:
         return self._validar_y_guardar_recurso(datos, actor)
@@ -64,13 +64,13 @@ class ServicioAplicacionRecurso:
     def _validar_y_guardar_recurso(self, datos: dict, actor: int, identificador: int | None = None) -> int:
         actor = validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             actual = None
             if identificador is not None:
                 actual = operacion.consultar_recurso(identificador, bloquear=True)
                 if actual is None:
                     raise NoEncontrado('Recurso inexistente.')
-                exigir_version_vigente(datos.get('version'), version_recurso(actual))
+                validar_version_vigente(datos.get('version'), calcular_version_recurso(actual))
             valores = dict(actual or {})
             valores.update(datos)
             campos_recurso: dict = {campo: valores.get(campo) for campo in CAMPOS_RECURSO}
@@ -93,7 +93,7 @@ class ServicioAplicacionRecurso:
     def eliminar_recurso(self, identificador: int, actor: int) -> None:
         identificador, actor = validar_entero(identificador), validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             if operacion.consultar_recurso(identificador, bloquear=True) is None:
                 raise NoEncontrado('Recurso inexistente.')
             relaciones = operacion.consultar_relaciones_recurso(identificador)
@@ -107,7 +107,7 @@ class ServicioAplicacionRecurso:
 
     def consultar_categorias(self) -> list[dict]:
         return [
-            dict(fila, version=version_categoria(fila))
+            dict(fila, version=calcular_version_categoria(fila))
             for fila in self.repositorio.consultar_categorias()
         ]
 
@@ -115,7 +115,7 @@ class ServicioAplicacionRecurso:
         fila = self.repositorio.consultar_categoria(validar_entero(identificador))
         if fila is None:
             raise NoEncontrado('Categoría inexistente.')
-        return dict(fila, version=version_categoria(fila))
+        return dict(fila, version=calcular_version_categoria(fila))
 
     def registrar_categoria(self, datos: dict, actor: int) -> int:
         return self._validar_y_guardar_categoria(datos, actor)
@@ -126,13 +126,13 @@ class ServicioAplicacionRecurso:
     def _validar_y_guardar_categoria(self, datos: dict, actor: int, identificador: int | None = None) -> int:
         actor = validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             actual = None
             if identificador is not None:
                 actual = operacion.consultar_categoria(identificador, bloquear=True)
                 if actual is None:
                     raise NoEncontrado('Categoría inexistente.')
-                exigir_version_vigente(datos.get('version'), version_categoria(actual))
+                validar_version_vigente(datos.get('version'), calcular_version_categoria(actual))
             valores = dict(actual or {})
             valores.update(datos)
             categoria = CategoriaRecurso(
@@ -143,7 +143,7 @@ class ServicioAplicacionRecurso:
     def eliminar_categoria(self, identificador: int, actor: int) -> None:
         identificador, actor = validar_entero(identificador), validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             if operacion.consultar_categoria(identificador, bloquear=True) is None:
                 raise NoEncontrado('Categoría inexistente.')
             relaciones = operacion.consultar_relaciones_categoria(identificador)

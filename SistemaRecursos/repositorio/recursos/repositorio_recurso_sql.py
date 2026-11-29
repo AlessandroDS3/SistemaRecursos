@@ -67,7 +67,7 @@ class RepositorioRecursoSQL(RepositorioSQL):
                 inventario = RepositorioBienMaterialSQL(self.conexion, self._cursor)
                 for bien in self.consultar_sql('''SELECT id_bien,numero_serie FROM bien_material
                         WHERE id_recurso=%s AND numero_serie<>'' FOR SHARE''', (identificador,)):
-                    inventario.validar_serie_por_modelo(bien['numero_serie'], recurso.marca, recurso.modelo, bien['id_bien'])
+                    inventario.validar_numero_serie_por_modelo(bien['numero_serie'], recurso.marca, recurso.modelo, bien['id_bien'])
         return recurso.id_recurso
 
     def guardar_bien_material(self, bien) -> int:

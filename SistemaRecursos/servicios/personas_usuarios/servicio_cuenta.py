@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 
-from dominio.compartido.validacion import Conflicto, NoEncontrado, exigir_version_vigente
+from dominio.compartido.validacion import Conflicto, NoEncontrado, validar_version_vigente
 from werkzeug.security import check_password_hash, generate_password_hash
 from dominio.compartido.validacion import validar_dni, validar_entero, validar_texto
 from dominio.gestion_personas_usuarios.contratos_personas_usuarios import IRepositorioCuenta
@@ -9,17 +9,17 @@ from dominio.gestion_personas_usuarios.cuenta import (
     ESTADOS_CUENTA,
     EstadoCuenta,
     UsuarioSistema,
-    codigo_de_activacion_valido,
+    es_codigo_activacion_valido,
     obtener_base_del_nombre_usuario,
     generar_codigo_de_activacion,
     elegir_nombre_de_usuario_disponible,
     proteger_administradores,
     validar_clave,
     validar_nombre_usuario,
-    version_cuenta,
+    calcular_version_cuenta,
 )
 from dominio.gestion_personas_usuarios.rol import ROLES, Rol
-from dominio.gestion_personas_usuarios.acceso import exigir_permiso
+from dominio.gestion_personas_usuarios.acceso import validar_permiso
 from dominio.gestion_personas_usuarios.persona import Persona
 
 
@@ -83,7 +83,7 @@ class ServicioAplicacionCuenta:
             identificador = op.consultar_id_por_nombre_usuario(usuario)
             fila = op.consultar_cuenta_para_cambiar_clave(identificador) if identificador else None
             if (fila is None or fila['estado_cuenta'] != EstadoCuenta.ACTIVA or fila['estado_persona'] != 'ACTIVA'
-                    or not codigo_de_activacion_valido(fila['contrasena_hash'], codigo, op.consultar_fecha_actual())):
+                    or not es_codigo_activacion_valido(fila['contrasena_hash'], codigo, op.consultar_fecha_actual())):
                 raise ValueError('El usuario o el código es incorrecto, venció o ya fue utilizado.')
             cuenta = UsuarioSistema.desde_diccionario(fila)
             self._guardar_credenciales(op, cuenta.cambiar_clave(generate_password_hash(nueva, method='scrypt')))
@@ -95,7 +95,7 @@ class ServicioAplicacionCuenta:
         motivo = validar_texto(motivo, 'Motivo del restablecimiento', 255, True)
         with self.repositorio.transaccion() as op:
             cuentas = op.consultar_cuentas_con_bloqueo()
-            administrador = exigir_permiso(op.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
+            administrador = validar_permiso(op.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
             cuenta = next((fila for fila in cuentas if fila['dni_persona'] == documento), None)
             if cuenta is None:
                 raise NoEncontrado('Cuenta inexistente.')
@@ -103,7 +103,7 @@ class ServicioAplicacionCuenta:
                 raise PermissionError('El restablecimiento está disponible para cuentas de usuario y encargado.')
             if cuenta['estado_cuenta'] != 'ACTIVA' or cuenta['estado_persona'] != 'ACTIVA':
                 raise Conflicto('La cuenta y la persona deben estar activas para restablecer el acceso.')
-            exigir_version_vigente(version_recibida, version_cuenta(cuenta))
+            validar_version_vigente(version_recibida, calcular_version_cuenta(cuenta))
             usuario = UsuarioSistema.desde_diccionario(cuenta)
             codigo, huella = generar_codigo_de_activacion(op.consultar_fecha_actual())
             self._guardar_credenciales(op, usuario.restablecer_credenciales(huella))
@@ -115,14 +115,14 @@ class ServicioAplicacionCuenta:
         cuenta = self.repositorio.consultar_cuenta(validar_dni(documento))
         if cuenta is None:
             raise NoEncontrado('La persona no tiene una cuenta de acceso.')
-        cuenta['version'] = version_cuenta(cuenta)
+        cuenta['version'] = calcular_version_cuenta(cuenta)
         cuenta.pop('contrasena_hash')
         return cuenta
 
     def tiene_cuenta(self, documento: str) -> bool:
         return self.repositorio.consultar_cuenta(validar_dni(documento)) is not None
 
-    def consultar_propuesta_cuenta(self, documento: str) -> dict:
+    def proponer_nombre_usuario(self, documento: str) -> dict:
         persona = self._validar_persona_sin_cuenta(self.repositorio, validar_dni(documento))
         try:
             nombre = self._proponer_nombre_usuario_disponible(self.repositorio, persona)
@@ -152,7 +152,7 @@ class ServicioAplicacionCuenta:
         documento = validar_dni(documento)
         actor = validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
             persona = self._validar_persona_sin_cuenta(operacion, documento, bloquear=True)
             nombre = (
                 validar_nombre_usuario(nombre)
@@ -208,9 +208,9 @@ class ServicioAplicacionCuenta:
         cambios = self._validar_datos_de_edicion_de_cuenta(datos)
         with self.repositorio.transaccion() as operacion:
             cuentas = operacion.consultar_cuentas_con_bloqueo()
-            cuenta = exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
+            cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
             if 'rol' in cambios:
-                exigir_permiso(cuenta, 'ROLES_GESTIONAR')
+                validar_permiso(cuenta, 'ROLES_GESTIONAR')
             actual = next((c for c in cuentas if c['dni_persona'] == documento), None)
             if actual is None:
                 raise NoEncontrado('Cuenta inexistente.')
@@ -218,7 +218,7 @@ class ServicioAplicacionCuenta:
                 ocupado = operacion.consultar_id_por_nombre_usuario(cambios['nombre_usuario'])
                 if ocupado is not None and ocupado != actual['id_usuario']:
                     raise Conflicto('El nombre de usuario ya está registrado.')
-            exigir_version_vigente(datos.get('version'), version_cuenta(actual))
+            validar_version_vigente(datos.get('version'), calcular_version_cuenta(actual))
             cuenta_actor = next((c for c in cuentas if c['id_usuario'] == actor), None)
             administrador = (
                 cuenta_actor is not None

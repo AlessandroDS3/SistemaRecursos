@@ -68,7 +68,7 @@ def convertir_fecha_local_de_lima_a_utc(valor):
         raise ValueError('Indica una fecha y hora local de Lima, sin zona horaria.') from None
 
 
-def validar_lista_de_ids_de_bienes(valores):
+def validar_identificadores_seleccionados(valores):
     if not isinstance(valores, (list, tuple)) or not 1 <= len(valores) <= 100:
         raise ValueError('Selecciona los bienes.')
     numeros = [validar_entero(v) for v in valores]
@@ -83,6 +83,6 @@ def calcular_version_de_registro(datos):
     ).hexdigest()
 
 
-def exigir_version_vigente(recibida, actual):
+def validar_version_vigente(recibida, actual):
     if recibida != actual:
         raise Conflicto('Los datos cambiaron. Recarga el formulario antes de guardar.')

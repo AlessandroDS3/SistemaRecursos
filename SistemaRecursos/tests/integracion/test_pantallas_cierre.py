@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from app import create_app
+from dominio.compartido.validacion import Conflicto, NoEncontrado
 from tests.soporte_roles import crear_cliente_con_sesion_simulada, crear_cuenta_de_prueba
 
 AHORA = datetime(2026, 11, 24, 15, 0)
@@ -152,12 +153,77 @@ class PantallasCierreTest(unittest.TestCase):
         with patch.object(self.servicios['prestamos'], 'consultar_resumen_prestamos', return_value={}), \
                 patch.object(self.servicios['reservas'], 'contar_reservas_pendientes', return_value=2), \
                 patch.object(self.servicios['recursos'], 'contar_bienes_disponibles', return_value=3), \
-                patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_ampliacion',
-                             return_value=[crear_solicitud_de_ampliacion_de_prueba()]):
+                patch.object(self.servicios['ampliaciones'], 'contar_solicitudes_ampliacion_pendientes',
+                             return_value=237):
             html = cliente.get('/').get_data(as_text=True)
-        self.assertIn('1 solicitud de ampliación', html)
+        self.assertIn('237 solicitudes de ampliación', html)
         self.assertIn('Reservas pendientes', html)
         self.assertIn('/reservas?estado=PENDIENTES', html)
+
+    def test_error_al_evaluar_falta_recupera_el_formulario_de_su_bien(self):
+        cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
+        accion = '/sanciones/prestamos/4/detalles/7'
+        sanciones = self.servicios['sanciones']
+        with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=crear_prestamo_de_prueba()), \
+                patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_de_ampliacion_del_prestamo',
+                             return_value=[]):
+            for error, codigo in ((ValueError('Confirma el daño.'), 400), (Conflicto('Recibe primero el bien.'), 409)):
+                with self.subTest(codigo=codigo), \
+                        patch.object(sanciones, 'evaluar_falta_en_detalle_prestamo', side_effect=error):
+                    respuesta = cliente.post(accion, data=dict(csrf_token='token', causa='DANIO', motivo='Pantalla rota'))
+                html = respuesta.get_data(as_text=True)
+                self.assertEqual(respuesta.status_code, codigo)
+                self.assertIn(str(error), html)
+                self.assertIn('<summary>Evaluar falta</summary>', html)
+                self.assertIn(f'action="{accion}"', html)
+                self.assertIn('"motivo": ["Pantalla rota"]', html)
+
+    def test_rechazo_invalido_desde_ficha_se_puede_reintentar(self):
+        cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
+        ampliaciones = self.servicios['ampliaciones']
+        accion = '/ampliaciones/solicitudes/9/rechazar'
+        with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=crear_prestamo_de_prueba()), \
+                patch.object(ampliaciones, 'consultar_solicitudes_de_ampliacion_del_prestamo',
+                             return_value=[crear_solicitud_de_ampliacion_de_prueba()]):
+            respuesta = cliente.post(accion, data=dict(csrf_token='token', volver='/prestamos/4', observacion=' '))
+            html = respuesta.get_data(as_text=True)
+            self.assertEqual(respuesta.status_code, 400)
+            self.assertIn('Historial del préstamo', html)
+            self.assertIn('Motivo del rechazo', html)
+            self.assertEqual(html.count('name="volver" value="/prestamos/4"'), 2)
+            self.assertNotIn(f'name="volver" value="{accion}"', html)
+            with patch.object(ampliaciones, 'rechazar_solicitud_ampliacion'):
+                reintento = cliente.post(accion, data=dict(csrf_token='token', volver='/prestamos/4', observacion='Hay reserva'))
+            self.assertEqual((reintento.status_code, reintento.location), (302, '/prestamos/4'))
+            self.assertEqual(cliente.get(reintento.location).status_code, 200)
+
+    def test_conflicto_de_ampliacion_muestra_el_estado_actual_en_la_ficha(self):
+        cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
+        ampliaciones = self.servicios['ampliaciones']
+        resuelta = crear_solicitud_de_ampliacion_de_prueba(estado='RECHAZADA', observacion_resolucion='Venció el plazo.')
+        with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=crear_prestamo_de_prueba()), \
+                patch.object(ampliaciones, 'consultar_solicitudes_de_ampliacion_del_prestamo', return_value=[resuelta]):
+            for accion in ('aprobar', 'rechazar'):
+                with self.subTest(accion=accion), patch.object(ampliaciones, f'{accion}_solicitud_ampliacion',
+                                                               side_effect=Conflicto('La solicitud ya fue resuelta.')):
+                    respuesta = cliente.post(f'/ampliaciones/solicitudes/9/{accion}', data=dict(
+                        csrf_token='token', volver='/prestamos/4', observacion='Hay reserva',
+                    ))
+                html = respuesta.get_data(as_text=True)
+                self.assertEqual(respuesta.status_code, 409)
+                self.assertIn('Historial del préstamo', html)
+                self.assertIn('Venció el plazo.', html)
+                self.assertNotIn(f'action="/ampliaciones/solicitudes/9/{accion}"', html)
+
+    def test_vista_previa_de_ampliacion_informa_los_errores_en_json(self):
+        cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
+        for error, codigo in ((NoEncontrado('Detalle inexistente.'), 404),
+                              (ValueError('Cantidad inválida.'), 400), (Conflicto('El plazo cambió.'), 409)):
+            with self.subTest(codigo=codigo), patch.object(self.servicios['ampliaciones'],
+                                                           'previsualizar_ampliacion_prestamo', side_effect=error):
+                respuesta = cliente.get('/prestamos/4/detalles/7/ampliacion-previa')
+            self.assertEqual(respuesta.status_code, codigo)
+            self.assertEqual(respuesta.get_json(), {'error': str(error)})
 
     def test_reserva_cerrada_muestra_resultado_si_tiene_prestamo(self):
         cliente = self.crear_cliente_para_rol('USUARIO')

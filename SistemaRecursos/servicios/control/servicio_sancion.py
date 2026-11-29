@@ -6,13 +6,13 @@ from typing import Mapping
 from dominio.compartido.validacion import (
     Conflicto,
     NoEncontrado,
-    exigir_version_vigente,
+    validar_version_vigente,
     validar_entero,
     validar_texto,
     calcular_version_de_registro,
 )
 from dominio.gestion_control.contratos_control import IRepositorioSancion
-from dominio.gestion_personas_usuarios.acceso import exigir_permiso
+from dominio.gestion_personas_usuarios.acceso import validar_permiso
 from dominio.gestion_recursos.bien_material import BienMaterial, CondicionBien
 from dominio.gestion_prestamos.contratos_prestamos import IRepositorioPrestamo
 from dominio.gestion_prestamos.devolucion import Devolucion
@@ -25,7 +25,7 @@ from dominio.gestion_control.sancion import (
 
 from servicios.control.operaciones_sancion import (
     registrar_regularizacion_sancion, registrar_cierre_sancion, marcar_sancion_cumplida_si_corresponde, aplicar_o_reevaluar_sancion,
-    exigir_administrador, registrar_sancion_por_retraso,
+    validar_administrador, registrar_sancion_por_retraso,
 )
 from servicios.prestamos.servicio_prestamo import ServicioAplicacionPrestamo
 
@@ -44,12 +44,12 @@ class ServicioAplicacionSancion:
             raise ValueError('Completa los tres plazos de sanciones.')
         nuevos = ConfiguracionSanciones.desde_diccionario(datos).a_diccionario()
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
-            exigir_administrador(cuenta)
+            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            validar_administrador(cuenta)
             actual = op.consultar_configuracion_sanciones(bloquear=True)
             if actual is None:
                 raise Conflicto('Configura primero el horario general en Políticas.')
-            exigir_version_vigente(version_recibida, calcular_version_de_registro(ConfiguracionSanciones.desde_diccionario(actual).a_diccionario()))
+            validar_version_vigente(version_recibida, calcular_version_de_registro(ConfiguracionSanciones.desde_diccionario(actual).a_diccionario()))
             op.guardar_configuracion_sanciones(nuevos)
             op.registrar_historial_estado(
                 'CONFIGURACION_SANCIONES', 1, None, 'ACTUALIZADA', cuenta['dni_persona'],
@@ -105,24 +105,24 @@ class ServicioAplicacionSancion:
 
     def levantar_sancion(self, identificador, justificacion, actor):
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
-            ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
+            ServicioAplicacionPrestamo.validar_operador_no_participante_en_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
             ahora = op.consultar_fecha_actual()
             actual = Sancion.desde_diccionario(sancion)
             nota = validar_texto(justificacion, 'Justificación', 255, True)
             if actual.gravedad == GravedadSancion.MUY_GRAVE:
-                exigir_administrador(cuenta)
+                validar_administrador(cuenta)
             registrar_cierre_sancion(op, actual, EstadoSancion.LEVANTADA,
                                     nota, cuenta['dni_persona'], ahora)
 
     def anular_sancion(self, identificador, motivo, actor):
         motivo = validar_texto(motivo, 'Motivo de anulación', 255, True)
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
-            exigir_administrador(cuenta)
+            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            validar_administrador(cuenta)
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
-            ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
+            ServicioAplicacionPrestamo.validar_operador_no_participante_en_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
             registrar_cierre_sancion(op, Sancion.desde_diccionario(sancion), EstadoSancion.ANULADA,
                                     motivo, cuenta['dni_persona'], op.consultar_fecha_actual())
 
@@ -130,10 +130,10 @@ class ServicioAplicacionSancion:
         motivo = validar_texto(motivo, 'Motivo del mantenimiento', 255, True)
         entregado_a = validar_texto(entregado_a, 'Entregado a', 120, True)
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
-            exigir_administrador(cuenta)
+            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            validar_administrador(cuenta)
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
-            ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
+            ServicioAplicacionPrestamo.validar_operador_no_participante_en_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
             if (sancion['causa'] != 'PERDIDA' or not sancion['id_bien_reposicion']
                     or sancion['estado_bien'] != 'PERDIDO' or sancion['fecha_recuperacion_original']):
                 raise Conflicto('Solo se registra aquí la recuperación de un bien perdido que ya fue repuesto.')
@@ -151,13 +151,18 @@ class ServicioAplicacionSancion:
     @staticmethod
     def _evaluar_falta_del_bien_prestado(op: IRepositorioSancion, prestamo, detalle, datos, cuenta):
         prestamos: IRepositorioPrestamo = op.prestamos
-        ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(prestamos, prestamo, cuenta['dni_persona'])
+        ServicioAplicacionPrestamo.validar_operador_no_participante_en_prestamo(prestamos, prestamo, cuenta['dni_persona'])
         causa = datos.get('causa')
         if causa == 'DANIO':
             if datos.get('confirma_danio_atribuible') != '1':
                 raise ValueError('Confirma qué daño es atribuible al usuario y justifícalo.')
             if detalle.get('fecha_devolucion') and prestamos.consultar_evaluacion_danio(detalle) == 'NO_ATRIBUIBLE':
-                raise Conflicto('La devolución registra un daño no atribuible al usuario.')
+                receptor = detalle.get('dni_encargado_devolucion')
+                # Las autoevaluaciones antiguas quedan disponibles para revisión independiente.
+                if not receptor or not ServicioAplicacionPrestamo.es_titular_o_integrante_del_prestamo(
+                    prestamos, prestamo, receptor,
+                ):
+                    raise Conflicto('La devolución registra un daño no atribuible al usuario.')
         politica = None
         if causa in ('SALIDA_NO_AUTORIZADA', 'CUSTODIA'):
             politica = prestamos.consultar_politica_aplicada(detalle['id_politica'])
@@ -171,18 +176,18 @@ class ServicioAplicacionSancion:
             )
         return sancion.id_sancion
 
-    def evaluar_sancion(self, identificador, datos, actor):
+    def reevaluar_sancion(self, identificador, datos, actor):
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
             if sancion['estado'] != EstadoSancion.ACTIVA:
                 raise Conflicto('La sanción ya está cerrada y no puede volver a evaluarse.')
             detalle = next(d for d in prestamo['detalles'] if d['id_detalle'] == sancion['id_detalle'])
             self._evaluar_falta_del_bien_prestado(op, prestamo, detalle, datos, cuenta)
 
-    def aplicar_sancion_a_bien_prestado(self, prestamo_id, detalle_id, datos, actor):
+    def evaluar_falta_en_detalle_prestamo(self, prestamo_id, detalle_id, datos, actor):
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             prestamo = op.prestamos.consultar_prestamo_operativo_con_bloqueo(validar_entero(prestamo_id))
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
@@ -194,13 +199,13 @@ class ServicioAplicacionSancion:
 
     def regularizar_sancion(self, identificador: int, datos: Mapping[str, str], actor: int) -> None:
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
             documento = cuenta['dni_persona']
             tipo = datos.get('tipo_regularizacion')
             es_recepcion = tipo in ('RECUPERACION', 'REPOSICION')
             if not es_recepcion:
-                ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(op.prestamos, prestamo, documento)
+                ServicioAplicacionPrestamo.validar_operador_no_participante_en_prestamo(op.prestamos, prestamo, documento)
             nota = validar_regularizacion_sancion(sancion, tipo, datos.get('observacion'))
             detalle = next(d for d in prestamo['detalles'] if d['id_detalle'] == sancion['id_detalle'])
             ahora = op.consultar_fecha_actual()

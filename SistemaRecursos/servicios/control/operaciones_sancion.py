@@ -13,7 +13,7 @@ from dominio.gestion_control.sancion import (
 )
 
 
-def exigir_administrador(cuenta):
+def validar_administrador(cuenta):
     if cuenta['rol'] != 'ADMINISTRADOR':
         raise PermissionError('Esta operación requiere un administrador.')
 
@@ -34,7 +34,7 @@ def _registrar_sancion(
 
 def registrar_sancion_por_retraso(op: IOperacionesSancion, detalle, ahora):
     falta = calcular_falta_por_retraso(detalle, ahora)
-    if falta is None or op.consultar_sancion_por_detalle_prestamo(detalle['id_detalle']):
+    if falta is None or op.hay_sancion_que_impide_retraso(detalle['id_detalle']):
         return False
     _registrar_sancion(
         op, detalle, falta.causa, falta.gravedad, falta.motivo, falta.inicio,
@@ -51,7 +51,7 @@ def aplicar_o_reevaluar_sancion(op: IOperacionesSancion, detalle, causa, graveda
         actual = op.consultar_sancion_por_detalle_prestamo(detalle['id_detalle'], causa)
     nota = validar_gravedad_y_motivo_de_sancion(gravedad, causa, motivo)
     if gravedad == GravedadSancion.MUY_GRAVE or (actual and actual.gravedad == GravedadSancion.MUY_GRAVE):
-        exigir_administrador(cuenta)
+        validar_administrador(cuenta)
     validar_falta_en_bien_prestado(detalle, causa, actual, politica)
     documento = cuenta['dni_persona']
     if actual is None:

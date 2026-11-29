@@ -87,6 +87,10 @@ def crear_servicios(conexion, dominios_institucionales=None):
     }
 
 def registrar_controladores(app, servicios):
+    prestamos = ControladorPrestamo(
+        servicios['prestamos'], servicios['bienes'], servicios['recursos'],
+        servicios['politicas'], servicios['ampliaciones'],
+    )
     controladores = [
         ControladorAcceso(servicios['acceso']),
         ControladorCuenta(servicios['cuentas']),
@@ -94,16 +98,10 @@ def registrar_controladores(app, servicios):
         ControladorRecurso(servicios['recursos'], servicios['bienes'], servicios['politicas']),
         ControladorBienMaterial(servicios['bienes'], servicios['recursos']),
         ControladorPoliticaPrestamo(servicios['politicas'], servicios['recursos']),
-        ControladorPrestamo(
-            servicios['prestamos'],
-            servicios['bienes'],
-            servicios['recursos'],
-            servicios['politicas'],
-            servicios['ampliaciones'],
-        ),
+        prestamos,
         ControladorReserva(servicios['reservas']),
-        ControladorAmpliacionPrestamo(servicios['ampliaciones'], servicios['prestamos']),
-        ControladorSancion(servicios['sanciones']),
+        ControladorAmpliacionPrestamo(servicios['ampliaciones'], prestamos.mostrar_ficha_del_prestamo),
+        ControladorSancion(servicios['sanciones'], prestamos.mostrar_ficha_del_prestamo),
         ControladorReporte(servicios['reportes'], servicios['recursos']),
     ]
     for controlador in controladores:
@@ -151,9 +149,9 @@ def iniciar_servidor_web():
 
 def procesar_vencimientos(servicios, procesador, conexion, detener, intervalo=30):
     operaciones = (
-        servicios['prestamos'].sincronizar_vencimientos,
+        servicios['prestamos'].procesar_prestamos_vencidos,
         servicios['sanciones'].procesar_sanciones_por_vencimiento,
-        servicios['reservas'].expirar_reservas_vencidas,
+        servicios['reservas'].procesar_reservas_vencidas,
         servicios['ampliaciones'].rechazar_solicitudes_improcedentes,
     )
     while not detener.is_set():

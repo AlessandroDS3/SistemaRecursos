@@ -47,19 +47,19 @@ class SolicitudAmpliacion:
     def desde_diccionario(cls, fila: dict) -> 'SolicitudAmpliacion':
         return cls(**{k: fila[k] for k in cls.__dataclass_fields__ if k in fila})
 
-    def exigir_pendiente(self) -> None:
+    def validar_pendiente(self) -> None:
         if self.estado != EstadoSolicitudAmpliacion.PENDIENTE:
             raise Conflicto('La solicitud ya fue resuelta. Recarga la lista.')
 
     def aprobar(
         self, nueva_fecha: datetime, ahora: datetime, documento: str, observacion: str | None = None,
     ) -> 'SolicitudAmpliacion':
-        self.exigir_pendiente()
+        self.validar_pendiente()
         return replace(self, estado=EstadoSolicitudAmpliacion.APROBADA, fecha_resolucion=ahora,
                        dni_resolucion=documento, fecha_limite_nueva=nueva_fecha, observacion_resolucion=observacion)
 
     def rechazar(self, ahora: datetime, motivo: str, documento: str | None = None) -> 'SolicitudAmpliacion':
-        self.exigir_pendiente()
+        self.validar_pendiente()
         motivo = validar_texto(motivo, 'Motivo del rechazo', 255, True)
         return replace(self, estado=EstadoSolicitudAmpliacion.RECHAZADA, fecha_resolucion=ahora,
                        dni_resolucion=documento, observacion_resolucion=motivo)
@@ -78,14 +78,14 @@ class SolicitudAmpliacion:
         return None
 
 
-def exigir_solicitud_ampliacion_pendiente(fila: dict | None) -> SolicitudAmpliacion:
+def validar_solicitud_ampliacion_pendiente(fila: dict | None) -> SolicitudAmpliacion:
     if fila is None:
         raise NoEncontrado('Solicitud inexistente.')
     solicitud = SolicitudAmpliacion.desde_diccionario(fila)
-    solicitud.exigir_pendiente()
+    solicitud.validar_pendiente()
     return solicitud
 
 
-def exigir_titular_del_prestamo_para_ampliacion(responsable: str, documento: str) -> None:
+def validar_titular_del_prestamo_para_ampliacion(responsable: str, documento: str) -> None:
     if responsable != documento:
         raise PermissionError('Solo la persona responsable del préstamo puede pedir una ampliación.')

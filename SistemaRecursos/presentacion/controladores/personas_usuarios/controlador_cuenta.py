@@ -106,7 +106,7 @@ class ControladorCuenta:
 
     def _mostrar_formulario_de_cuenta(self, documento, nueva=False):
         cuenta = (
-            self.servicio.consultar_propuesta_cuenta(documento)
+            self.servicio.proponer_nombre_usuario(documento)
             if nueva
             else self.servicio.consultar_cuenta(documento)
         )

@@ -49,10 +49,10 @@ class CierreReservaTest(unittest.TestCase):
 
     def test_expiracion_automatica_conserva_vinculo_y_no_libera_dos_veces(self):
         self.repo.consultar_reservas_vencidas.return_value = [3]
-        self.assertEqual(self.servicio.expirar_reservas_vencidas(), 1)
+        self.assertEqual(self.servicio.procesar_reservas_vencidas(), 1)
         self.assertEqual(self.reserva['estado'], 'EXPIRADA')
         self.assertEqual(self.repo.guardar_cambios_reserva.call_args.args[0].detalles[0].id_bien, 7)
-        self.assertEqual(self.servicio.expirar_reservas_vencidas(), 0)
+        self.assertEqual(self.servicio.procesar_reservas_vencidas(), 0)
         self.repo.cambiar_estado_bien_reservado.assert_called_once_with(
             7, 'DISPONIBLE', 'RESERVADO', None, 3,
         )

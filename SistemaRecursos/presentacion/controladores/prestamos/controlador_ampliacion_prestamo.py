@@ -1,22 +1,26 @@
 from datetime import datetime, timezone
 from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
-from dominio.compartido.validacion import Conflicto
+from dominio.compartido.validacion import Conflicto, NoEncontrado, validar_entero
 from presentacion.seguridad import requiere_permiso
-from presentacion.navegacion import obtener_url_del_detalle_de_prestamo, obtener_url_de_regreso_a_prestamos
+from presentacion.navegacion import obtener_url_del_detalle_de_prestamo
 from presentacion.formularios import recuperar_formulario_tras_error
 
 
-def _volver_a_prestamo_o_solicitudes_de_ampliacion():
-    """Vuelve a la ficha del préstamo o a la lista; nunca a una dirección externa."""
-    volver = request.form.get('volver', '')
-    if volver.startswith('/') and not volver.startswith('//') and '\\' not in volver:
-        return volver
-    return url_for('ampliaciones.consultar_solicitudes_ampliacion')
+def _prestamo_de_regreso():
+    ruta, _, identificador = request.form.get('volver', '').rpartition('/')
+    ruta_de_ficha, _, _ = url_for('prestamos.consultar_prestamo', identificador=0).rpartition('/')
+    if ruta != ruta_de_ficha:
+        return None
+    try:
+        return validar_entero(identificador)
+    except ValueError:
+        return None
 
 
 class ControladorAmpliacionPrestamo:
-    def __init__(self, servicio, prestamos):
-        self.servicio, self.prestamos = servicio, prestamos
+    def __init__(self, servicio, mostrar_ficha_del_prestamo):
+        self.servicio = servicio
+        self.mostrar_ficha_del_prestamo = mostrar_ficha_del_prestamo
         self.blueprint = Blueprint('ampliaciones', __name__)
         self.blueprint.add_url_rule(
             '/prestamos/<int:identificador>/detalles/<int:detalle_id>/ampliacion-previa',
@@ -57,13 +61,15 @@ class ControladorAmpliacionPrestamo:
             nueva = self.servicio.previsualizar_ampliacion_prestamo(
                 identificador, detalle_id, request.args, g.usuario.id_usuario
             )
+        except NoEncontrado as error:
+            return jsonify(error=str(error)), 404
         except ValueError as error:
             return jsonify(error=str(error)), 409 if isinstance(error, Conflicto) else 400
         return jsonify(fecha=nueva.replace(tzinfo=timezone.utc).isoformat())
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(
-        lambda self, identificador, detalle_id: self._mostrar_ficha_del_prestamo(identificador)
+        lambda self, identificador, detalle_id: self.mostrar_ficha_del_prestamo(identificador)
     )
     def ampliar_prestamo(self, identificador, detalle_id):
         self.servicio.ampliar_prestamo(
@@ -74,7 +80,7 @@ class ControladorAmpliacionPrestamo:
 
     @requiere_permiso('PRESTAMOS_PROPIOS_CONSULTAR')
     @recuperar_formulario_tras_error(
-        lambda self, identificador, detalle_id: self._mostrar_ficha_del_prestamo(identificador, False)
+        lambda self, identificador, detalle_id: self.mostrar_ficha_del_prestamo(identificador, vista_propia=True)
     )
     def solicitar_ampliacion(self, identificador, detalle_id):
         self.servicio.solicitar_ampliacion(
@@ -96,30 +102,31 @@ class ControladorAmpliacionPrestamo:
         )
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_solicitudes_ampliacion())
+    @recuperar_formulario_tras_error(lambda self, identificador: self._mostrar_origen_de_la_solicitud())
     def aprobar_solicitud_ampliacion(self, identificador):
         self.servicio.aprobar_solicitud_ampliacion(
             identificador, request.form.to_dict(), g.usuario.id_usuario
         )
         flash('Solicitud aprobada; el plazo se actualizó.')
-        return redirect(_volver_a_prestamo_o_solicitudes_de_ampliacion())
+        return self._redirigir_al_origen_de_la_solicitud()
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_solicitudes_ampliacion())
+    @recuperar_formulario_tras_error(lambda self, identificador: self._mostrar_origen_de_la_solicitud())
     def rechazar_solicitud_ampliacion(self, identificador):
         self.servicio.rechazar_solicitud_ampliacion(
             identificador, request.form.to_dict(), g.usuario.id_usuario
         )
         flash('Solicitud rechazada.')
-        return redirect(_volver_a_prestamo_o_solicitudes_de_ampliacion())
+        return self._redirigir_al_origen_de_la_solicitud()
 
-    def _mostrar_ficha_del_prestamo(self, identificador, gestionar=True):
-        return render_template(
-            'prestamos/vista_prestamo.html',
-            modo='detalle',
-            gestionar=gestionar,
-            prestamo=self.prestamos.consultar_prestamo(identificador, g.usuario.dni, gestionar),
-            solicitudes=self.servicio.consultar_solicitudes_de_ampliacion_del_prestamo(identificador),
-            ahora=datetime.now(timezone.utc).replace(tzinfo=None),
-            volver=obtener_url_de_regreso_a_prestamos(),
-        )
+    def _mostrar_origen_de_la_solicitud(self):
+        prestamo = _prestamo_de_regreso()
+        if prestamo:
+            return self.mostrar_ficha_del_prestamo(prestamo)
+        return self.consultar_solicitudes_ampliacion()
+
+    def _redirigir_al_origen_de_la_solicitud(self):
+        prestamo = _prestamo_de_regreso()
+        if prestamo:
+            return redirect(url_for('prestamos.consultar_prestamo', identificador=prestamo))
+        return redirect(url_for('ampliaciones.consultar_solicitudes_ampliacion'))

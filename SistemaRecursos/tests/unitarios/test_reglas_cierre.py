@@ -15,8 +15,8 @@ from dominio.gestion_personas_usuarios.sesion import (
 )
 from dominio.gestion_prestamos.solicitud_ampliacion import (
     SolicitudAmpliacion,
-    exigir_solicitud_ampliacion_pendiente,
-    exigir_titular_del_prestamo_para_ampliacion,
+    validar_solicitud_ampliacion_pendiente,
+    validar_titular_del_prestamo_para_ampliacion,
 )
 from dominio.gestion_recursos.bien_material import (
     BienMaterial,
@@ -137,12 +137,12 @@ class SolicitudAmpliacionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             SolicitudAmpliacion(cantidad='2', unidad='DIAS', motivo='')
         with self.assertRaises(NoEncontrado):
-            exigir_solicitud_ampliacion_pendiente(None)
+            validar_solicitud_ampliacion_pendiente(None)
         with self.assertRaises(Conflicto):
-            exigir_solicitud_ampliacion_pendiente(dict(estado='APROBADA', cantidad=1, unidad='DIAS', motivo='Proyecto'))
+            validar_solicitud_ampliacion_pendiente(dict(estado='APROBADA', cantidad=1, unidad='DIAS', motivo='Proyecto'))
         with self.assertRaises(PermissionError):
-            exigir_titular_del_prestamo_para_ampliacion('20000001', '20000002')
-        exigir_titular_del_prestamo_para_ampliacion('20000001', '20000001')
+            validar_titular_del_prestamo_para_ampliacion('20000001', '20000002')
+        validar_titular_del_prestamo_para_ampliacion('20000001', '20000001')
 
 
 class CeldasCsvTest(unittest.TestCase):

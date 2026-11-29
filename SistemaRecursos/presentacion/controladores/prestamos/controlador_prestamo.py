@@ -157,7 +157,10 @@ class ControladorPrestamo:
 
     @requiere_permiso('PRESTAMOS_PROPIOS_CONSULTAR', 'PRESTAMOS_GESTIONAR')
     def consultar_prestamo(self, identificador):
-        gestionar = g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR')
+        return self.mostrar_ficha_del_prestamo(identificador)
+
+    def mostrar_ficha_del_prestamo(self, identificador, *, vista_propia=False):
+        gestionar = not vista_propia and g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR')
         prestamo = self.servicio.consultar_prestamo(identificador, g.usuario.dni, gestionar)
         return render_template(
             'prestamos/vista_prestamo.html',

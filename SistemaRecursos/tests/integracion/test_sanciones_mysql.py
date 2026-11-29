@@ -120,7 +120,7 @@ class SancionesMySQLTest(BaseMySQLTest):
         self.assertEqual((evaluacion['evaluacion'], evaluacion['dni_responsable']), ('NO_ATRIBUIBLE', '10000002'))
         self.assertIn('Batería agotada por desgaste', evaluacion['observacion'])
         with self.assertRaisesRegex(Conflicto, 'no atribuible'):
-            self.servicio.evaluar_sancion(sanciones[0]['id_sancion'], dict(
+            self.servicio.reevaluar_sancion(sanciones[0]['id_sancion'], dict(
                 causa='DANIO', gravedad='GRAVE', motivo='Revisión posterior.', confirma_danio_atribuible='1',
             ), 2)
         self.assertIn('Daño no atribuible al usuario', cliente.get('/reportes?tipo=devoluciones').get_data(as_text=True))
@@ -152,8 +152,8 @@ class SancionesMySQLTest(BaseMySQLTest):
         self.assertEqual(detalle['observaciones_entrega'], 'Rayón previo en la carcasa.')
         datos = dict(causa='DANIO', gravedad='GRAVE', motivo='El usuario confirmó que forzó el conector.')
         with self.assertRaisesRegex(ValueError, 'atribuible'):
-            self.servicio.aplicar_sancion_a_bien_prestado(1, 1, datos, 2)
-        identificador = self.servicio.aplicar_sancion_a_bien_prestado(1, 1, dict(datos, confirma_danio_atribuible='1'), 2)
+            self.servicio.evaluar_falta_en_detalle_prestamo(1, 1, datos, 2)
+        identificador = self.servicio.evaluar_falta_en_detalle_prestamo(1, 1, dict(datos, confirma_danio_atribuible='1'), 2)
         sancion = self.repo.consultar_sancion(identificador)
         self.assertEqual((sancion.id_detalle, sancion.causa, sancion.estado), (1, 'DANIO', 'ACTIVA'))
 
@@ -189,6 +189,47 @@ class SancionesMySQLTest(BaseMySQLTest):
         self.assertEqual(s['fecha_fin'], s['fecha_limite_devolucion'] + timedelta(days=14))
         for documento in ('20000001', '20000002'):
             self.assertTrue(self.repo.existen_sanciones_activas([documento]))
+
+    def test_custodia_anulada_no_impide_un_retraso_posterior(self):
+        self.ejecutar_sql_de_prueba("""UPDATE detalle_prestamo
+            SET fecha_limite_devolucion=UTC_TIMESTAMP()+INTERVAL 1 HOUR""")
+        self.ejecutar_sql_de_prueba("UPDATE bien_material SET estado='PRESTADO' WHERE id_bien=2")
+        self.ejecutar_sql_de_prueba("""INSERT INTO detalle_prestamo
+            (id_detalle,id_prestamo,id_bien,id_politica,fecha_limite_devolucion)
+            VALUES(2,1,2,1,UTC_TIMESTAMP()+INTERVAL 1 HOUR)""")
+        for detalle in (1, 2):
+            sancion = self.servicio.evaluar_falta_en_detalle_prestamo(1, detalle, dict(
+                causa='CUSTODIA', gravedad='GRAVE', motivo='Evaluación inicial de custodia.',
+            ), 2)
+            self.servicio.anular_sancion(sancion, 'El hecho fue descartado.', 1)
+        self.ejecutar_sql_de_prueba("""UPDATE detalle_prestamo
+            SET fecha_limite_devolucion=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE id_detalle=1""")
+        self.assertEqual(self.servicio.procesar_sanciones_por_vencimiento(), 1)
+        self.assertEqual(self.servicio.procesar_sanciones_por_vencimiento(), 0)
+        self.ejecutar_sql_de_prueba("""UPDATE detalle_prestamo
+            SET fecha_limite_devolucion=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE id_detalle=2""")
+        self.prestamos.registrar_devolucion(1, dict(detalles=['1', '2'], condicion_1='BUENO', condicion_2='BUENO'), 2)
+        filas = self.ejecutar_sql_de_prueba('SELECT causa,estado,tipo_regularizacion FROM sancion ORDER BY id_sancion')
+        self.assertEqual(filas, [
+            dict(causa='CUSTODIA', estado='ANULADA', tipo_regularizacion=None),
+            dict(causa='CUSTODIA', estado='ANULADA', tipo_regularizacion=None),
+            dict(causa='RETRASO', estado='ACTIVA', tipo_regularizacion='DEVOLUCION'),
+            dict(causa='RETRASO', estado='ACTIVA', tipo_regularizacion='DEVOLUCION'),
+        ])
+
+    def test_retraso_reevaluado_y_anulado_no_se_registra_de_nuevo(self):
+        self.assertEqual(self.servicio.procesar_sanciones_por_vencimiento(), 1)
+        anterior = self.consultar_sancion_de_prueba()['id_sancion']
+        self.assertEqual(self.servicio.evaluar_falta_en_detalle_prestamo(1, 1, dict(
+            causa='CUSTODIA', gravedad='GRAVE', motivo='El caso se reevaluó.',
+        ), 2), anterior)
+        self.servicio.anular_sancion(anterior, 'Se anuló el registro anterior.', 1)
+        self.ejecutar_sql_de_prueba("""DELETE FROM historial_estado WHERE entidad='SANCION' AND id_entidad=%s
+            AND datos->>'$.evento'='APLICACION_SANCION'""", (anterior,))
+        self.assertEqual(self.servicio.procesar_sanciones_por_vencimiento(), 0)
+        self.registrar_devolucion_del_bien_de_prueba()
+        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT causa,estado FROM sancion'),
+                         [dict(causa='CUSTODIA', estado='ANULADA')])
 
     def test_eliminar_politica_usada_muestra_conflicto_y_conserva_prestamo(self):
         cliente = self.crear_cliente_para_rol('ADMINISTRADOR')
@@ -297,8 +338,8 @@ class SancionesMySQLTest(BaseMySQLTest):
                 self.ejecutar_sql_de_prueba('INSERT INTO detalle_reserva(id_reserva,id_recurso,id_bien) VALUES(%s,1,2)',
                                            (identificador,))
                 if accion == 'automatica':
-                    self.assertEqual(reservas.expirar_reservas_vencidas(), 1)
-                    self.assertEqual(reservas.expirar_reservas_vencidas(), 0)
+                    self.assertEqual(reservas.procesar_reservas_vencidas(), 1)
+                    self.assertEqual(reservas.procesar_reservas_vencidas(), 0)
                 else:
                     getattr(reservas, accion + '_reserva')(identificador, {'motivo': 'Cierre de prueba'}, 2)
                 reserva = repositorio.consultar_reserva(identificador)
@@ -505,9 +546,9 @@ class SancionesMySQLTest(BaseMySQLTest):
         s = self.consultar_sancion_de_prueba()
         datos = dict(causa='PERDIDA', gravedad='MUY_GRAVE', motivo='Evaluación administrativa del caso')
         with self.assertRaises(PermissionError):
-            self.servicio.evaluar_sancion(s['id_sancion'], datos, 2)
+            self.servicio.reevaluar_sancion(s['id_sancion'], datos, 2)
         self.assertEqual(self.consultar_sancion_de_prueba()['gravedad'], 'GRAVE')
-        self.servicio.evaluar_sancion(s['id_sancion'], datos, 1)
+        self.servicio.reevaluar_sancion(s['id_sancion'], datos, 1)
         self.assertIsNone(self.consultar_sancion_de_prueba()['fecha_fin'])
         self.registrar_reposicion_del_bien_de_prueba()
         self.servicio.procesar_sanciones_por_vencimiento()
@@ -521,7 +562,7 @@ class SancionesMySQLTest(BaseMySQLTest):
         self.reportar_perdida_del_bien_de_prueba()
         self.registrar_reposicion_del_bien_de_prueba()
         original = self.consultar_sancion_de_prueba()
-        self.servicio.evaluar_sancion(original['id_sancion'], dict(
+        self.servicio.reevaluar_sancion(original['id_sancion'], dict(
             causa='PERDIDA', gravedad='MUY_GRAVE', motivo='Evaluación del impacto del incidente'), 1)
         actual = self.consultar_sancion_de_prueba()
         self.assertEqual(actual['fecha_regularizacion'], original['fecha_regularizacion'])
@@ -530,7 +571,7 @@ class SancionesMySQLTest(BaseMySQLTest):
 
     def test_encargado_puede_recibir_original_danado_con_muy_grave(self):
         self.reportar_perdida_del_bien_de_prueba()
-        self.servicio.evaluar_sancion(self.consultar_sancion_de_prueba()['id_sancion'], dict(
+        self.servicio.reevaluar_sancion(self.consultar_sancion_de_prueba()['id_sancion'], dict(
             causa='PERDIDA', gravedad='MUY_GRAVE', motivo='Evaluación administrativa'), 1)
         self.registrar_devolucion_del_bien_de_prueba('DANADO')
         s = self.consultar_sancion_de_prueba()
@@ -592,11 +633,11 @@ class SancionesMySQLTest(BaseMySQLTest):
         datos = dict(causa='SALIDA_NO_AUTORIZADA', gravedad='GRAVE', motivo='Retiro del equipo verificado')
         self.ejecutar_sql_de_prueba('UPDATE politica_prestamo SET permite_salida=1')
         with self.assertRaises(Conflicto):
-            self.servicio.aplicar_sancion_a_bien_prestado(1, 1, datos, 2)
+            self.servicio.evaluar_falta_en_detalle_prestamo(1, 1, datos, 2)
         self.assertFalse(self.repo.consultar_sanciones())
         self.ejecutar_sql_de_prueba('UPDATE politica_prestamo SET permite_salida=0')
         self.registrar_devolucion_del_bien_de_prueba()
-        self.servicio.evaluar_sancion(self.consultar_sancion_de_prueba()['id_sancion'], datos, 2)
+        self.servicio.reevaluar_sancion(self.consultar_sancion_de_prueba()['id_sancion'], datos, 2)
         self.assertEqual(self.consultar_sancion_de_prueba()['gravedad'], 'GRAVE')
         self.assertIsNotNone(self.consultar_sancion_de_prueba()['fecha_regularizacion'])
 

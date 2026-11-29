@@ -22,6 +22,19 @@ CAMPOS_EDITABLES = (
     'dni_cierre', 'justificacion_cierre', 'fecha_recuperacion_original',
 )
 
+# Una sanción activa ocupa el único lugar del detalle. Un retraso ya tratado
+# también cuenta si la sanción cambió de causa o se migró desde una incidencia.
+SANCION_QUE_IMPIDE_RETRASO_SQL = """SELECT 1 FROM sancion s WHERE s.id_detalle={detalle} AND (
+    s.estado='ACTIVA' OR s.causa='RETRASO'
+    OR EXISTS(SELECT 1 FROM historial_estado h WHERE h.entidad='SANCION' AND h.id_entidad=s.id_sancion
+        AND (h.datos->>'$.causa'='RETRASO' OR h.datos->>'$.causa_anterior'='RETRASO'
+            OR (h.estado_anterior IS NULL AND h.estado_nuevo='ACTIVA'
+                AND h.observacion='Aplicación de sanción LEVE: Devolución fuera de plazo')){bloqueo})
+    OR EXISTS(SELECT 1 FROM historial_estado h WHERE h.entidad='INCIDENCIA_HISTORICA' AND h.id_entidad=s.id_detalle
+        AND h.datos->>'$.id_sancion'=CAST(s.id_sancion AS CHAR)
+        AND h.datos->>'$.causa'='RETRASO'{bloqueo})
+)"""
+
 
 class RepositorioSancionSQL(RepositorioSQL):
     def consultar_configuracion_sanciones(self, bloquear=False):
@@ -109,6 +122,10 @@ class RepositorioSancionSQL(RepositorioSQL):
         datos.update(datos.pop('configuracion'))
         return self.insertar_fila_sql('sancion', datos)
 
+    def hay_sancion_que_impide_retraso(self, detalle: int) -> bool:
+        sql = SANCION_QUE_IMPIDE_RETRASO_SQL.format(detalle='%s', bloqueo=' FOR SHARE')
+        return self.consultar_sql(sql + ' LIMIT 1 FOR UPDATE', (detalle,), una=True) is not None
+
     def guardar_sancion(self, sancion: Sancion) -> None:
         self.guardar_cambios_sancion(sancion.id_sancion, {k: getattr(sancion, k) for k in CAMPOS_EDITABLES})
 
@@ -119,10 +136,11 @@ class RepositorioSancionSQL(RepositorioSQL):
                       + ' WHERE id_sancion=%s', (*datos.values(), identificador))
 
     def consultar_detalles_de_prestamo_vencidos(self):
-        return self.consultar_sql('''SELECT d.id_detalle,d.id_prestamo FROM detalle_prestamo d
+        sanciones = SANCION_QUE_IMPIDE_RETRASO_SQL.format(detalle='d.id_detalle', bloqueo='')
+        return self.consultar_sql(f'''SELECT d.id_detalle,d.id_prestamo FROM detalle_prestamo d
             WHERE d.fecha_devolucion IS NULL AND d.fecha_regularizacion IS NULL
             AND d.fecha_limite_devolucion<UTC_TIMESTAMP()
-            AND NOT EXISTS(SELECT 1 FROM sancion s WHERE s.id_detalle=d.id_detalle)
+            AND NOT EXISTS({sanciones})
             ORDER BY d.id_prestamo,d.id_detalle LIMIT 100''')
 
     def consultar_sanciones_activas_para_revision(self):

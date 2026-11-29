@@ -1,12 +1,12 @@
 from dominio.compartido.validacion import (
     NoEncontrado,
     calcular_version_de_registro,
-    exigir_version_vigente,
+    validar_version_vigente,
     validar_dni,
     validar_entero,
     validar_texto,
 )
-from dominio.gestion_personas_usuarios.acceso import exigir_permiso
+from dominio.gestion_personas_usuarios.acceso import validar_permiso
 from dominio.gestion_personas_usuarios.contratos_personas_usuarios import IRepositorioPersona
 from dominio.gestion_personas_usuarios.cuenta import proteger_administradores
 from dominio.gestion_personas_usuarios.persona import (
@@ -84,13 +84,13 @@ class ServicioAplicacionPersona:
         if documento_anterior is not None:
             # Decide los bloqueos; la versión se vuelve a comprobar dentro de la transacción.
             persona_anterior, version_anterior = self.consultar_persona(documento_anterior)
-            exigir_version_vigente(datos.get('version'), version_anterior)
+            validar_version_vigente(datos.get('version'), version_anterior)
             bloquear_cuentas = (
                 persona.estado != persona_anterior.estado or persona.dni != documento_anterior
             )
         with self.repositorio.transaccion() as operacion:
             cuentas = operacion.consultar_cuentas_con_bloqueo() if bloquear_cuentas else []
-            actor_cuenta = exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'PERSONAS_GESTIONAR')
+            actor_cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'PERSONAS_GESTIONAR')
             if documento_anterior is not None:
                 # Estado y DNI conservan el orden cuentas -> persona; los demás cambios
                 # bloquean únicamente la ficha y sus datos institucionales.
@@ -98,7 +98,7 @@ class ServicioAplicacionPersona:
                 if anterior is None:
                     raise NoEncontrado('Persona inexistente.')
                 ficha_anterior = Persona.desde_diccionario(anterior, exigir_correo=False)
-                exigir_version_vigente(datos.get('version'), calcular_version_de_registro(ficha_anterior.a_diccionario()))
+                validar_version_vigente(datos.get('version'), calcular_version_de_registro(ficha_anterior.a_diccionario()))
                 if persona.tipo != anterior['tipo']:
                     if actor_cuenta['rol'] != 'ADMINISTRADOR':
                         raise PermissionError('Solo el administrador puede cambiar el tipo de persona.')

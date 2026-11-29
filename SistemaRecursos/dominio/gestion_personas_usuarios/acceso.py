@@ -59,7 +59,7 @@ class CuentaAcceso:
         return not self.debe_cambiar_clave and codigo in self.permisos
 
 
-def exigir_permiso(cuenta_actor, permiso):
+def validar_permiso(cuenta_actor, permiso):
     """Valida el diccionario de una operación y devuelve el mismo actor autorizado."""
     if (
         cuenta_actor is None
