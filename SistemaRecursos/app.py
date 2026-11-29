@@ -9,7 +9,6 @@ from werkzeug.serving import WSGIRequestHandler
 
 from repositorio.base_datos.conexion_mysql import MySQLConnection
 from repositorio.control.repositorio_politica_prestamo_sql import RepositorioPoliticaPrestamoSQL
-from repositorio.control.repositorio_procesador_sql import RepositorioProcesadorSQL
 from repositorio.control.repositorio_sancion_sql import RepositorioSancionSQL
 from repositorio.personas_usuarios.repositorio_acceso_sql import RepositorioAccesoSQL
 from repositorio.personas_usuarios.repositorio_cuenta_sql import RepositorioCuentaSQL
@@ -66,13 +65,13 @@ def obtener_dominios_institucionales(config=None):
         'DOMINIOS_CORREO_INSTITUCIONAL', os.getenv('DOMINIOS_CORREO_INSTITUCIONAL')
     )
 
-def ensamblar_servicios_de_vencimientos(conexion):
+def crear_servicios_de_vencimientos(conexion):
     return {
         'reservas': ServicioAplicacionReserva(RepositorioReservaSQL(conexion)),
         'sanciones': ServicioAplicacionSancion(RepositorioSancionSQL(conexion)),
     }
 
-def ensamblar_servicios(conexion, dominios_institucionales=None):
+def crear_servicios(conexion, dominios_institucionales=None):
     return {
         'acceso': ServicioAplicacionAcceso(RepositorioAccesoSQL(conexion)),
         'cuentas': ServicioAplicacionCuenta(RepositorioCuentaSQL(conexion), dominios_institucionales),
@@ -83,7 +82,7 @@ def ensamblar_servicios(conexion, dominios_institucionales=None):
         'prestamos': ServicioAplicacionPrestamo(RepositorioPrestamoSQL(conexion)),
         'ampliaciones': ServicioAplicacionAmpliacionPrestamo(RepositorioAmpliacionPrestamoSQL(conexion)),
         'reportes': ServicioAplicacionReporte(RepositorioReporteSQL(conexion)),
-        **ensamblar_servicios_de_vencimientos(conexion),
+        **crear_servicios_de_vencimientos(conexion),
     }
 
 def registrar_controladores(app, servicios):
@@ -122,7 +121,7 @@ def create_app(config=None):
     app.config.update(config or {})
 
     conexion = MySQLConnection(app.config.get('MYSQL_CONFIG'))
-    servicios = ensamblar_servicios(conexion, obtener_dominios_institucionales(app.config))
+    servicios = crear_servicios(conexion, obtener_dominios_institucionales(app.config))
     app.extensions['servicios'] = servicios
 
     configurar_seguridad(app, servicios['acceso'])
@@ -161,8 +160,8 @@ def procesar_vencimientos(sanciones, reservas, procesador, detener, intervalo=30
 
 def ejecutar_procesador(detener):
     conexion = MySQLConnection()
-    servicios = ensamblar_servicios_de_vencimientos(conexion)
-    procesador = ServicioAplicacionProcesador(RepositorioProcesadorSQL(conexion))
+    servicios = crear_servicios_de_vencimientos(conexion)
+    procesador = ServicioAplicacionProcesador()
     logging.info('Procesador de vencimientos iniciado.')
     procesar_vencimientos(servicios['sanciones'], servicios['reservas'], procesador, detener)
 

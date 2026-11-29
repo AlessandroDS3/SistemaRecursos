@@ -44,7 +44,7 @@ def ejecutar_desde_consola(argv=None):
     campos_persona = (*campos_comunes, *campos_institucionales)
     grupo_persona = parser.add_argument_group(
         'Datos para una persona nueva',
-        'Indica el tipo y los datos correspondientes si el DNI aún no está registrado.',
+        'Si el DNI aún no está registrado, indica el tipo, los nombres, los apellidos, el correo y los datos del tipo.',
     )
     grupo_persona.add_argument('--tipo', type=str.upper, choices=TIPOS_PERSONA)
     for campo in campos_persona:

@@ -71,7 +71,7 @@ class ServicioAplicacionBienMaterial:
     ) -> int:
         actor = validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(actor), 'RECURSOS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             actual = (
                 operacion.consultar_bien_material(identificador, bloquear=True)
                 if identificador is not None
@@ -102,7 +102,7 @@ class ServicioAplicacionBienMaterial:
         identificador, actor = validar_entero(identificador), validar_entero(actor)
         motivo = validar_texto(datos.get('motivo'), 'Motivo', 255, True)
         with self.repositorio.transaccion() as operacion:
-            cuenta = exigir_permiso(operacion.consultar_cuenta_actor(actor), 'RECURSOS_GESTIONAR')
+            cuenta = exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             bien = operacion.consultar_bien_material(identificador, bloquear=True)
             if bien is None:
                 raise NoEncontrado('Bien inexistente.')
@@ -129,7 +129,7 @@ class ServicioAplicacionBienMaterial:
             fecha_fin_estimada=datos.get('fecha_fin_estimada'),
         )
         with self.repositorio.transaccion() as operacion:
-            cuenta = exigir_permiso(operacion.consultar_cuenta_actor(actor), 'RECURSOS_GESTIONAR')
+            cuenta = exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             bien = operacion.consultar_bien_material(identificador, bloquear=True)
             if bien is None:
                 raise NoEncontrado('Bien inexistente.')
@@ -160,7 +160,7 @@ class ServicioAplicacionBienMaterial:
             resultado=datos.get('resultado'), observacion=datos.get('observacion')
         )
         with self.repositorio.transaccion() as operacion:
-            cuenta = exigir_permiso(operacion.consultar_cuenta_actor(actor), 'RECURSOS_GESTIONAR')
+            cuenta = exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             bien = operacion.consultar_bien_material(identificador, bloquear=True)
             if bien is None:
                 raise NoEncontrado('Bien inexistente.')
@@ -188,7 +188,7 @@ class ServicioAplicacionBienMaterial:
     def eliminar_bien_material(self, identificador: int, actor: int) -> None:
         identificador, actor = validar_entero(identificador), validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(actor), 'RECURSOS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             if operacion.consultar_bien_material(identificador, bloquear=True) is None:
                 raise NoEncontrado('Bien inexistente.')
             relaciones = operacion.consultar_relaciones_bien_material(identificador)

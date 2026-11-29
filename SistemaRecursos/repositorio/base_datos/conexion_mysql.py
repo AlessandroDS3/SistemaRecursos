@@ -1,13 +1,11 @@
-"""Una conexión por operación; el cursor nunca sale de persistencia."""
-
 from contextlib import contextmanager
 import os
 import mysql.connector
 
 
 class MySQLConnection:
-    def __init__(self, config=None):
-        self.config = config or dict(
+    def __init__(self, configuracion=None):
+        self.configuracion = configuracion or dict(
             host=os.getenv('DB_HOST', '127.0.0.1'),
             port=int(os.getenv('DB_PORT', '3306')),
             user=os.getenv('DB_USER', 'root'),
@@ -18,18 +16,16 @@ class MySQLConnection:
         )
 
     @contextmanager
-    def sesion(self, escritura=False, aislamiento=None):
-        conexion = mysql.connector.connect(**self.config)
-        cursor = conexion.cursor(dictionary=True, buffered=True)
+    def abrir_sesion(self, guardar_cambios=False):
+        conexion_mysql = mysql.connector.connect(**self.configuracion)
+        cursor_mysql = conexion_mysql.cursor(dictionary=True, buffered=True)
         try:
-            if aislamiento:
-                conexion.start_transaction(isolation_level=aislamiento)
-            yield cursor
-            if escritura:
-                conexion.commit()
+            yield cursor_mysql
+            if guardar_cambios:
+                conexion_mysql.commit()
         except Exception:
-            conexion.rollback()
+            conexion_mysql.rollback()
             raise
         finally:
-            cursor.close()
-            conexion.close()
+            cursor_mysql.close()
+            conexion_mysql.close()

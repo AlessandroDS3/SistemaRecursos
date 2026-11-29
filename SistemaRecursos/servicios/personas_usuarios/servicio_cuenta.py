@@ -92,7 +92,7 @@ class ServicioAplicacionCuenta:
         motivo = validar_texto(motivo, 'Motivo del restablecimiento', 255, True)
         with self.repositorio.transaccion() as op:
             cuentas = op.consultar_cuentas_con_bloqueo()
-            administrador = exigir_permiso(op.consultar_cuenta_actor(actor), 'USUARIOS_GESTIONAR')
+            administrador = exigir_permiso(op.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
             cuenta = next((fila for fila in cuentas if fila['dni_persona'] == documento), None)
             if cuenta is None:
                 raise NoEncontrado('Cuenta inexistente.')
@@ -150,7 +150,7 @@ class ServicioAplicacionCuenta:
         documento = validar_dni(documento)
         actor = validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(actor), 'USUARIOS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
             persona = self._validar_persona_sin_cuenta(operacion, documento, bloquear=True)
             nombre = (
                 validar_nombre_usuario(nombre)
@@ -206,7 +206,7 @@ class ServicioAplicacionCuenta:
         cambios = self._validar_datos_de_edicion_de_cuenta(datos)
         with self.repositorio.transaccion() as operacion:
             cuentas = operacion.consultar_cuentas_con_bloqueo()
-            cuenta = exigir_permiso(operacion.consultar_cuenta_actor(actor), 'USUARIOS_GESTIONAR')
+            cuenta = exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
             if 'rol' in cambios:
                 exigir_permiso(cuenta, 'ROLES_GESTIONAR')
             actual = next((c for c in cuentas if c['dni_persona'] == documento), None)

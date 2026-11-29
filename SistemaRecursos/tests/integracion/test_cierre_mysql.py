@@ -16,9 +16,8 @@ from unittest.mock import patch
 
 from werkzeug.security import generate_password_hash
 
-from app import create_app, ensamblar_servicios
+from app import create_app, crear_servicios
 from dominio.compartido.validacion import LIMA, Conflicto
-from repositorio.control.repositorio_procesador_sql import RepositorioProcesadorSQL
 from servicios.control.servicio_procesador import ServicioAplicacionProcesador
 from tests.integracion.test_sanciones_mysql import BaseMySQLTest
 from tests.soporte_roles import crear_cliente_con_sesion_simulada
@@ -37,11 +36,11 @@ class CierreMySQLTest(BaseMySQLTest):
     def setUp(self):
         super().setUp()
         clave = generate_password_hash(CLAVE, method='pbkdf2:sha256:1000')
-        with self.conexion.sesion(escritura=True) as cur:
+        with self.conexion.abrir_sesion(guardar_cambios=True) as cur:
             for documento, nombre in (('10000001', 'Admin'), ('10000002', 'Encargado'),
                                       ('20000001', 'Lucia'), ('20000002', 'Diego')):
-                cur.execute('INSERT INTO persona(dni,nombres,apellidos,estado) VALUES(%s,%s,%s,%s)',
-                            (documento, nombre, 'Prueba', 'ACTIVA'))
+                cur.execute('INSERT INTO persona(dni,nombres,apellidos,estado,correo) VALUES(%s,%s,%s,%s,%s)',
+                            (documento, nombre, 'Prueba', 'ACTIVA', f'{documento}@example.org'))
             for identificador, rol, documento, usuario in (
                 (1, 'ADMINISTRADOR', '10000001', 'admin'),
                 (2, 'ENCARGADO_PRESTAMOS', '10000002', 'encargado'),
@@ -61,7 +60,7 @@ class CierreMySQLTest(BaseMySQLTest):
             cur.execute("INSERT INTO limite_articulos_prestamo VALUES('ESTUDIANTE',3)")
             cur.execute("""INSERT INTO configuracion_general(id_configuracion,hora_apertura,hora_cierre,
                 dias_atencion,plazo_espera,plazo_retiro) VALUES(1,'00:00','23:59',127,2,24)""")
-        self.servicios = ensamblar_servicios(self.conexion)
+        self.servicios = crear_servicios(self.conexion)
 
     # Utilidades
 
@@ -222,7 +221,8 @@ class CierreMySQLTest(BaseMySQLTest):
         self.assertEqual(self.ejecutar_sql_de_prueba("SELECT COUNT(*) n FROM usuario_sistema WHERE rol='ADMINISTRADOR' AND estado_cuenta='ACTIVA'")[0]['n'], 1)
 
     def test_alta_de_cuentas_elige_correo_cui_o_nombre_manual(self):
-        for documento, correo in [('30000001', 'lucia@unsa.edu.pe'), ('30000002', None), ('30000003', None)]:
+        for documento, correo in [('30000001', 'lucia@unsa.edu.pe'),
+                                   ('30000002', 'estudiante@example.org'), ('30000003', 'invitada@example.org')]:
             self.ejecutar_sql_de_prueba("INSERT INTO persona(dni,nombres,apellidos,correo) VALUES(%s,'Persona','Prueba',%s)",
                           (documento, correo))
         self.ejecutar_sql_de_prueba("INSERT INTO estudiante(dni,cui) VALUES('30000002','20267777')")
@@ -475,7 +475,9 @@ class CierreMySQLTest(BaseMySQLTest):
         self.assertEqual(self.ejecutar_sql_de_prueba('SELECT COUNT(*) n FROM detalle_prestamo WHERE id_bien=3')[0]['n'], 1)
 
     def _preparar_prueba_cupo_grupal(self):
-        self.ejecutar_sql_de_prueba("INSERT INTO persona(dni,nombres,apellidos) VALUES('20000003','Rosa','Prueba')")
+        self.ejecutar_sql_de_prueba(
+            "INSERT INTO persona(dni,nombres,apellidos,correo) VALUES('20000003','Rosa','Prueba','rosa@example.org')"
+        )
         self.ejecutar_sql_de_prueba("INSERT INTO estudiante(dni,cui) VALUES('20000003','20000003')")
         self.ejecutar_sql_de_prueba("INSERT INTO bien_material(id_bien,id_recurso,codigo_inventario) VALUES(4,1,'LAP-4')")
 
@@ -634,7 +636,9 @@ class CierreMySQLTest(BaseMySQLTest):
 
     def test_reservas_grupales_simultaneas_comparten_el_cupo_del_integrante(self):
         self.ejecutar_sql_de_prueba("INSERT INTO recurso(id_recurso,id_categoria,nombre) VALUES(2,1,'Tablet')")
-        self.ejecutar_sql_de_prueba("INSERT INTO persona(dni,nombres,apellidos) VALUES('20000003','Ana','Prueba')")
+        self.ejecutar_sql_de_prueba(
+            "INSERT INTO persona(dni,nombres,apellidos,correo) VALUES('20000003','Ana','Prueba','ana@example.org')"
+        )
         self.ejecutar_sql_de_prueba("INSERT INTO estudiante(dni,cui) VALUES('20000003','20000003')")
         self.ejecutar_sql_de_prueba("""INSERT INTO usuario_sistema(id_usuario,dni_persona,nombre_usuario,contrasena_hash,rol)
             VALUES(5,'20000003','ana','prueba','USUARIO')""")
@@ -774,21 +778,8 @@ class CierreMySQLTest(BaseMySQLTest):
 
     # OPE-01
 
-    def test_revision_excluye_segundo_procesador_hasta_liberar_el_bloqueo(self):
-        repositorio = RepositorioProcesadorSQL(self.conexion)
-        segundo = ServicioAplicacionProcesador(RepositorioProcesadorSQL(self.conexion))
-        revisiones = []
-        operaciones = [lambda: revisiones.append('revisado')]
-
-        with repositorio.bloqueo_exclusivo() as obtenido:
-            self.assertTrue(obtenido)
-            self.assertEqual(segundo.procesar_revision_de_vencimientos(operaciones), 'omitida')
-        self.assertEqual(revisiones, [])
-        self.assertEqual(segundo.procesar_revision_de_vencimientos(operaciones), 'ok')
-        self.assertEqual(revisiones, ['revisado'])
-
     def test_procesador_ejecuta_revision_de_sanciones_y_reservas(self):
-        procesador = ServicioAplicacionProcesador(RepositorioProcesadorSQL(self.conexion))
+        procesador = ServicioAplicacionProcesador()
         resultado = procesador.procesar_revision_de_vencimientos([
             self.servicios['sanciones'].procesar_sanciones_por_vencimiento,
             self.servicios['reservas'].expirar_reservas_vencidas,
@@ -796,7 +787,7 @@ class CierreMySQLTest(BaseMySQLTest):
         self.assertEqual(resultado, 'ok')
 
     def test_procesador_continua_y_registra_el_error_si_una_operacion_falla(self):
-        procesador = ServicioAplicacionProcesador(RepositorioProcesadorSQL(self.conexion))
+        procesador = ServicioAplicacionProcesador()
         revisiones = []
 
         def operacion_fallida():

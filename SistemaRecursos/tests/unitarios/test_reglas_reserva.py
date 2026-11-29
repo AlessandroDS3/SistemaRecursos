@@ -25,7 +25,7 @@ class CierreReservaTest(unittest.TestCase):
         self.repo.transaccion.return_value.__enter__.return_value = self.repo
         self.repo.consultar_reserva.side_effect = lambda *args, **kwargs: dict(self.reserva)
         self.repo.consultar_fecha_actual.return_value = self.ahora
-        self.repo.consultar_cuenta_actor.return_value = dict(
+        self.repo.consultar_cuenta_con_rol.return_value = dict(
             dni_persona='10000002', estado_cuenta='ACTIVA', estado_persona='ACTIVA',
             permisos={'PRESTAMOS_GESTIONAR'},
         )

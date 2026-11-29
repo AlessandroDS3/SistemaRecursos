@@ -214,8 +214,6 @@ document.addEventListener('keydown', evento => {
 // La selección del tipo solo cambia los campos visibles. El dominio vuelve a validarlos.
 const tipoPersona = document.querySelector('[name="tipo"]');
 function mostrarDatosInstitucionales() {
-  const correo = document.querySelector('[name="correo"]');
-  if (correo && tipoPersona) correo.required = tipoPersona.value !== 'ESTUDIANTE';
   document.querySelectorAll('[data-tipo]').forEach(grupo => {
     const visible = grupo.dataset.tipo === tipoPersona?.value;
     grupo.hidden = !visible;

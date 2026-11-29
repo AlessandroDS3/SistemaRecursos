@@ -56,7 +56,7 @@ class BaseMySQLTest(unittest.TestCase):
         self.conexion = MySQLConnection(self.config)
 
     def ejecutar_sql_de_prueba(self, sql, parametros=()):
-        with self.conexion.sesion(escritura=True) as cur:
+        with self.conexion.abrir_sesion(guardar_cambios=True) as cur:
             cur.execute(sql, parametros)
             return cur.fetchall() if cur.with_rows else []
 
@@ -69,11 +69,11 @@ class SancionesMySQLTest(BaseMySQLTest):
         self.prestamos_repo = RepositorioPrestamoSQL(self.conexion)
         self.prestamos = ServicioAplicacionPrestamo(self.prestamos_repo)
         self.ahora = self.repo.consultar_fecha_actual()
-        with self.conexion.sesion(escritura=True) as cur:
+        with self.conexion.abrir_sesion(guardar_cambios=True) as cur:
             for documento, nombre in (('10000001', 'Admin'), ('10000002', 'Encargado'),
                                       ('20000001', 'Estudiante'), ('20000002', 'Integrante')):
-                cur.execute('INSERT INTO persona(dni,nombres,apellidos,estado) VALUES(%s,%s,%s,%s)',
-                            (documento, nombre, 'Prueba', 'ACTIVA'))
+                cur.execute('INSERT INTO persona(dni,nombres,apellidos,estado,correo) VALUES(%s,%s,%s,%s,%s)',
+                            (documento, nombre, 'Prueba', 'ACTIVA', f'{documento}@example.org'))
             for identificador, rol, documento in ((1, 'ADMINISTRADOR', '10000001'),
                                                   (2, 'ENCARGADO_PRESTAMOS', '10000002'),
                                                   (3, 'USUARIO', '20000001')):
@@ -593,7 +593,7 @@ class AltaInicialMySQLTest(BaseMySQLTest):
         self.assertEqual(self.ejecutar_sql_de_prueba('SELECT rol FROM usuario_sistema'), [{'rol': 'ADMINISTRADOR'}])
 
     def test_alta_inicial_con_dni_conserva_los_datos_del_estudiante(self):
-        with self.conexion.sesion(escritura=True) as cursor:
+        with self.conexion.abrir_sesion(guardar_cambios=True) as cursor:
             cursor.execute("""INSERT INTO persona(dni,nombres,apellidos,correo)
                 VALUES('20000001','Ana','Prueba','ana@example.edu')""")
             cursor.execute("INSERT INTO estudiante(dni,cui) VALUES('20000001','20100001')")
@@ -617,8 +617,8 @@ class AltaInicialMySQLTest(BaseMySQLTest):
         self.assertEqual(self.ejecutar_sql_de_prueba('SELECT dni FROM administrativo'), [])
 
     def test_alta_inicial_con_dni_rechaza_personas_inactivas_o_inexistentes(self):
-        self.ejecutar_sql_de_prueba("""INSERT INTO persona(dni,nombres,apellidos,estado)
-            VALUES('20000001','Ana','Prueba','INACTIVA')""")
+        self.ejecutar_sql_de_prueba("""INSERT INTO persona(dni,nombres,apellidos,estado,correo)
+            VALUES('20000001','Ana','Prueba','INACTIVA','ana@example.org')""")
         for dni, mensaje in (('20000001', 'La persona debe estar activa'), ('20000002', 'El DNI no está registrado')):
             with self.subTest(dni=dni):
                 resultado, _, error = self.ejecutar_alta(['--dni', dni, '--usuario', 'ana'])
@@ -627,10 +627,14 @@ class AltaInicialMySQLTest(BaseMySQLTest):
         self.assertEqual(self.ejecutar_sql_de_prueba('SELECT id_usuario FROM usuario_sistema'), [])
 
     def test_alta_inicial_registra_estudiante_nuevo(self):
-        resultado, _, errores = self.ejecutar_alta([
+        args = [
             '--tipo', 'ESTUDIANTE', '--dni', '20000001', '--usuario', 'ana',
             '--nombres', 'Ana', '--apellidos', 'Prueba', '--cui', '20100001',
-        ])
+        ]
+        resultado, _, errores = self.ejecutar_alta(args)
+        self.assertEqual(resultado, 1)
+        self.assertIn('Correo: obligatorio', errores)
+        resultado, _, errores = self.ejecutar_alta([*args, '--correo', 'ana@example.edu'])
         self.assertEqual(resultado, 0, errores)
         self.assertEqual(self.ejecutar_sql_de_prueba('''SELECT e.dni,e.cui,e.estado_matricula,u.rol
             FROM estudiante e JOIN usuario_sistema u ON u.dni_persona=e.dni'''),

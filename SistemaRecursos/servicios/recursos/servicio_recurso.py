@@ -63,7 +63,7 @@ class ServicioAplicacionRecurso:
     def _validar_y_guardar_recurso(self, datos: dict, actor: int, identificador: int | None = None) -> int:
         actor = validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(actor), 'RECURSOS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             actual = None
             if identificador is not None:
                 actual = operacion.consultar_recurso(identificador, bloquear=True)
@@ -91,7 +91,7 @@ class ServicioAplicacionRecurso:
     def eliminar_recurso(self, identificador: int, actor: int) -> None:
         identificador, actor = validar_entero(identificador), validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(actor), 'RECURSOS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             if operacion.consultar_recurso(identificador, bloquear=True) is None:
                 raise NoEncontrado('Recurso inexistente.')
             relaciones = operacion.consultar_relaciones_recurso(identificador)
@@ -124,7 +124,7 @@ class ServicioAplicacionRecurso:
     def _validar_y_guardar_categoria(self, datos: dict, actor: int, identificador: int | None = None) -> int:
         actor = validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(actor), 'RECURSOS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             actual = None
             if identificador is not None:
                 actual = operacion.consultar_categoria(identificador, bloquear=True)
@@ -140,7 +140,7 @@ class ServicioAplicacionRecurso:
     def eliminar_categoria(self, identificador: int, actor: int) -> None:
         identificador, actor = validar_entero(identificador), validar_entero(actor)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(actor), 'RECURSOS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
             if operacion.consultar_categoria(identificador, bloquear=True) is None:
                 raise NoEncontrado('Categoría inexistente.')
             relaciones = operacion.consultar_relaciones_categoria(identificador)

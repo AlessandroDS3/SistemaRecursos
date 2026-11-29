@@ -57,7 +57,7 @@ class ServicioAplicacionReserva:
     def registrar_reserva(self, datos: Mapping, actor: int) -> int:
         recursos = validar_recursos_de_reserva(datos)
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'RESERVAS_PROPIAS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'RESERVAS_PROPIAS_GESTIONAR')
             principal = Reserva.crear(
                 dict(datos, id_recurso=recursos[0]), cuenta['dni_persona'], op.consultar_fecha_actual(),
             )
@@ -192,7 +192,7 @@ class ServicioAplicacionReserva:
     ) -> int | None:
         identificador = validar_entero(identificador)
         with self.repositorio.transaccion() as op:
-            cuenta = op.consultar_cuenta_actor(validar_entero(actor))
+            cuenta = op.consultar_cuenta_con_rol(validar_entero(actor))
             gestionar = bool(cuenta and 'PRESTAMOS_GESTIONAR' in cuenta['permisos'])
             cuenta = exigir_permiso(cuenta, 'PRESTAMOS_GESTIONAR' if gestionar else 'RESERVAS_PROPIAS_GESTIONAR')
             documento = cuenta['dni_persona']

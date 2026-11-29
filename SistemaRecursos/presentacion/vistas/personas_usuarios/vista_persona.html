@@ -178,7 +178,7 @@
         {{ campo_de_formulario('dni','DNI',persona.dni, requerido=true,maximo=8) }}
         {{ campo_de_formulario('nombres','Nombres',persona.nombres,requerido=true,maximo=100) }}
         {{ campo_de_formulario('apellidos','Apellidos',persona.apellidos,requerido=true,maximo=100) }}
-        {{ campo_de_formulario('correo','Correo',persona.correo,tipo='email',maximo=120) }}
+        {{ campo_de_formulario('correo','Correo',persona.correo,tipo='email',requerido=true,maximo=120) }}
         {{ campo_de_formulario('telefono','Teléfono',persona.telefono,maximo=20) }}
         {% if persona %}
           {% if g.usuario.rol == 'ADMINISTRADOR' %}

@@ -42,7 +42,7 @@ class ServicioAplicacionPoliticaPrestamo:
     def _guardar_nueva_version_de_politica(self, datos, actor, identificador=None):
         politica = PoliticaPrestamo.desde_diccionario(datos)
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(validar_entero(actor)), 'POLITICAS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
             if identificador is not None:
                 anterior = operacion.consultar_politica_prestamo(identificador, bloquear=True)
                 if anterior is None:
@@ -87,27 +87,20 @@ class ServicioAplicacionPoliticaPrestamo:
             "unidad_retiro": plazos.unidad_retiro,
         }
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(validar_entero(actor)), 'POLITICAS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
             operacion.guardar_horario_y_plazos_de_reserva(valores)
-
-    def guardar_limite_articulos(self, tipo, cantidad, actor):
-        if tipo not in TIPOS_PERSONA:
-            raise ValueError('Tipo de persona inválido.')
-        self._validar_y_guardar_limites_por_tipo_de_persona({tipo: cantidad}, actor)
 
     def guardar_limites_articulos(self, cantidades, actor):
         if set(cantidades) != set(TIPOS_PERSONA):
             raise ValueError('Indica el límite de bienes para cada tipo de persona.')
-        self._validar_y_guardar_limites_por_tipo_de_persona(cantidades, actor)
 
-    def _validar_y_guardar_limites_por_tipo_de_persona(self, cantidades, actor):
         cantidades = {
             tipo: validar_entero(cantidad, 'Límite de bienes')
             for tipo, cantidad in cantidades.items()
         }
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
-                operacion.consultar_cuenta_actor(validar_entero(actor)), 'POLITICAS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR'
             )
             if cuenta['rol'] != 'ADMINISTRADOR':
                 raise PermissionError(
@@ -118,7 +111,7 @@ class ServicioAplicacionPoliticaPrestamo:
 
     def eliminar_politica_prestamo(self, identificador, actor):
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(validar_entero(actor)), 'POLITICAS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
             identificador = validar_entero(identificador)
             if operacion.consultar_politica_prestamo(identificador, bloquear=True) is None:
                 raise NoEncontrado('Política inexistente.')

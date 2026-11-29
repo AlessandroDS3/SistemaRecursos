@@ -34,7 +34,7 @@ class ServicioAplicacionPrestamo:
         prestamo_id = validar_entero(datos.get('id_prestamo'), 'Préstamo') if accion == 'DEVOLUCION' else None
         motivo = validar_texto(datos.get('motivo'), 'Motivo de autorización', 255, True)
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'USUARIOS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'USUARIOS_GESTIONAR')
             if cuenta['rol'] != 'ADMINISTRADOR' or cuenta['dni_persona'] == operador:
                 raise PermissionError('La autorización debe emitirla otro administrador.')
             if not op.es_operador_autorizable(operador):
@@ -121,7 +121,7 @@ class ServicioAplicacionPrestamo:
     def registrar_prestamo(self, datos, actor):
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
-                operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
             if datos.get('acepta_condiciones') != '1':
                 raise ValueError('Confirma que comunicaste el plazo y las condiciones de entrega.')
@@ -174,7 +174,7 @@ class ServicioAplicacionPrestamo:
         ]
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
-                operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
             prestamo = operacion.consultar_prestamo_operativo_con_bloqueo(validar_entero(identificador))
             if prestamo is None:
@@ -214,7 +214,7 @@ class ServicioAplicacionPrestamo:
     def registrar_discrepancia_devolucion(self, identificador, detalle_id, motivo, actor):
         nota = validar_texto(motivo, 'Discrepancia observada', 200, True)
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             prestamo = op.consultar_prestamo_operativo_con_bloqueo(validar_entero(identificador))
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
@@ -232,7 +232,7 @@ class ServicioAplicacionPrestamo:
         nota = validar_texto(motivo, 'Motivo de rectificación', 255, True)
         identificador, detalle_id = validar_entero(identificador), validar_entero(detalle_id)
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'USUARIOS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'USUARIOS_GESTIONAR')
             if cuenta['rol'] != 'ADMINISTRADOR':
                 raise PermissionError('Solo el administrador puede rectificar devoluciones.')
             prestamo = op.consultar_prestamo_operativo_con_bloqueo(identificador)
@@ -265,7 +265,7 @@ class ServicioAplicacionPrestamo:
         motivo = validar_texto(motivo, 'Motivo de pérdida', 255, True)
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
-                operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
             prestamo = operacion.consultar_prestamo_operativo_con_bloqueo(validar_entero(identificador))
             if prestamo is None:
@@ -290,7 +290,7 @@ class ServicioAplicacionPrestamo:
     def registrar_vencimientos_de_prestamos(self, actor):
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
-                operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
             for fila in operacion.consultar_prestamos({'estado': 'VENCIDO'}):
                 prestamo = operacion.consultar_prestamo_operativo_con_bloqueo(fila['id_prestamo'])

@@ -38,7 +38,7 @@ class IOperacionesSancion(Protocol):
     def guardar_cambios_incidencia(self, identificador: int, datos: dict): ...
     def registrar_historial_estado(
         self, entidad: str, identificador: int, anterior: str | None,
-        nuevo: str, actor: str | None, observacion: str,
+        nuevo: str, dni_responsable: str | None, observacion: str,
     ): ...
 
 

@@ -56,7 +56,7 @@ class PermisosFijosTest(unittest.TestCase):
             with self.subTest(rol=rol):
                 repo = RepositorioSQL(conexion=Mock())
                 with patch.object(repo, 'consultar_sql', side_effect=[dict(rol=rol)]):
-                    actor = repo.consultar_cuenta_actor(1)
+                    actor = repo.consultar_cuenta_con_rol(1)
                 self.assertEqual(actor['permisos'], crear_cuenta_de_prueba(rol).permisos)
 
     def test_asignacion_conserva_validacion_y_ultimo_administrador(self):
@@ -69,7 +69,7 @@ class PermisosFijosTest(unittest.TestCase):
             permisos=obtener_permisos_del_rol('ADMINISTRADOR'),
         )
         usuario = dict(admin, id_usuario=2, dni_persona='20000002', rol='USUARIO', nombre_usuario='usuario')
-        repo.consultar_cuenta_actor.return_value = admin
+        repo.consultar_cuenta_con_rol.return_value = admin
         repo.consultar_cuentas_con_bloqueo.return_value = [admin, usuario]
         servicio = ServicioAplicacionCuenta(repo)
         datos = dict(rol='ENCARGADO_PRESTAMOS', version=version_cuenta(usuario))
@@ -83,7 +83,7 @@ class PermisosFijosTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'al menos una cuenta administradora'):
             servicio.editar_cuenta('20000001', dict(rol='USUARIO', version=version_cuenta(admin)), 1)
         repo.guardar_cambios_cuenta.assert_not_called()
-        repo.consultar_cuenta_actor.return_value = dict(
+        repo.consultar_cuenta_con_rol.return_value = dict(
             admin, rol='ENCARGADO_PRESTAMOS', permisos=obtener_permisos_del_rol('ENCARGADO_PRESTAMOS')
         )
         with self.assertRaises(PermissionError):

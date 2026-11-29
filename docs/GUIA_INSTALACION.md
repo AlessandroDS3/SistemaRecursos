@@ -61,22 +61,22 @@ $env:DB_NAME = 'prestamos_escuela'
 ```
 
 Para una instalación vacía con `schema.sql`, puedes registrar a la persona y su
-cuenta en el mismo comando. Indica el `--tipo` institucional, los nombres y
-apellidos, y los campos que correspondan. La primera cuenta recibe el rol
+cuenta en el mismo comando. Indica el `--tipo` institucional, los nombres,
+apellidos, el `--correo` y los campos que correspondan. La primera cuenta recibe el rol
 `ADMINISTRADOR` para cualquiera de los tres tipos.
 
 | Tipo | Datos adicionales |
 |---|---|
-| `ESTUDIANTE` | `--cui`. El correo, el ciclo y el estado de matrícula son opcionales. |
-| `DOCENTE` | `--correo`, `--codigo-docente`, `--departamento-academico`, `--facultad` y `--escuela-profesional`. |
-| `ADMINISTRATIVO` | `--correo`, `--codigo-empleado` y `--area`. |
+| `ESTUDIANTE` | `--cui`. El ciclo y el estado de matrícula son opcionales. |
+| `DOCENTE` | `--codigo-docente`, `--departamento-academico`, `--facultad` y `--escuela-profesional`. |
+| `ADMINISTRATIVO` | `--codigo-empleado` y `--area`. |
 
 Por ejemplo, para registrar a un estudiante como primer administrador:
 
 ```powershell
 ..\.venv\Scripts\python.exe -m herramientas.crear_administrador `
     --tipo ESTUDIANTE --dni 20000001 --nombres Ana --apellidos Perez `
-    --cui 20100001 --usuario ana
+    --correo ana@example.edu --cui 20100001 --usuario ana
 ```
 
 El comando muestra un código de un solo uso. Inicia el sistema con

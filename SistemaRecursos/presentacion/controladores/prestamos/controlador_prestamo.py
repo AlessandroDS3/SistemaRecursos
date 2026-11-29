@@ -29,9 +29,6 @@ class ControladorPrestamo:
         self.ampliaciones = ampliaciones
         self.blueprint = Blueprint('prestamos', __name__, url_prefix='/prestamos')
         self.blueprint.add_url_rule(
-            '/condiciones', 'consultar_condiciones_prestamo', self.consultar_condiciones_prestamo
-        )
-        self.blueprint.add_url_rule(
             '/bienes', 'consultar_bienes_disponibles', self.consultar_bienes_disponibles
         )
         for ruta, nombre, funcion, metodos in (
@@ -80,12 +77,6 @@ class ControladorPrestamo:
                 'prestamos.consultar_prestamos',
                 **{k: request.args[k] for k in ('q', 'estado', 'pagina') if k in request.args},
             ),
-        )
-
-    @requiere_permiso('PRESTAMOS_GESTIONAR')
-    def consultar_condiciones_prestamo(self):
-        return jsonify(
-            self.servicio.consultar_condiciones_prestamo(request.args.get('dni_persona', ''))
         )
 
     @requiere_permiso('USUARIOS_GESTIONAR')

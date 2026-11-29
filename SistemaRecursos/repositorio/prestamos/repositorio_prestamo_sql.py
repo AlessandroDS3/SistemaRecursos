@@ -35,7 +35,6 @@ SITUACION_BIEN_SQL = """CASE
 
 
 class RepositorioPrestamoSQL(RepositorioSQL):
-    aislamiento = 'READ COMMITTED'
 
     def consultar_condiciones_prestamo(self, documento):
         persona = self.consultar_sql(CONSULTA_PARA_PRESTAMO + ' WHERE p.dni=%s', (documento,), una=True)

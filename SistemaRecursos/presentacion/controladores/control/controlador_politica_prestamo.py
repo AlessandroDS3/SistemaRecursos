@@ -37,7 +37,6 @@ class ControladorPoliticaPrestamo:
                 self.guardar_horario_y_plazos_de_reserva,
                 ['POST'],
             ),
-            ('/limite', 'guardar_limite_articulos', self.guardar_limite_articulos, ['POST']),
             ('/limites', 'guardar_limites_articulos', self.guardar_limites_articulos, ['POST']),
         ):
             self.blueprint.add_url_rule(ruta, nombre, funcion, methods=metodos)
@@ -109,17 +108,6 @@ class ControladorPoliticaPrestamo:
         datos = dict(request.form, dias_atencion=request.form.getlist('dias_atencion'))
         self.servicio.guardar_horario_y_plazos_de_reserva(datos, g.usuario.id_usuario)
         flash('Horario y plazos de reserva guardados.')
-        return redirect(url_for(RUTA_POLITICAS))
-
-    @requiere_permiso('POLITICAS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self: self.consultar_politicas_prestamo())
-    def guardar_limite_articulos(self):
-        self.servicio.guardar_limite_articulos(
-            request.form.get('tipo_persona'),
-            request.form.get('maximo_articulos'),
-            g.usuario.id_usuario,
-        )
-        flash('Límite actualizado.')
         return redirect(url_for(RUTA_POLITICAS))
 
     @requiere_permiso('POLITICAS_GESTIONAR')

@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS persona (
   nombres    VARCHAR(100) NOT NULL,
   apellidos  VARCHAR(100) NOT NULL,
   telefono   VARCHAR(20),
-  correo     VARCHAR(120) NULL,
+  correo     VARCHAR(120) NOT NULL CHECK (CHAR_LENGTH(TRIM(correo)) > 0),
   estado     ENUM('ACTIVA','INACTIVA') NOT NULL DEFAULT 'ACTIVA',
   CONSTRAINT uq_persona_correo UNIQUE (correo),
   INDEX idx_persona_apellidos_nombres (apellidos, nombres)

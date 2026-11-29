@@ -30,7 +30,7 @@ class ServicioAplicacionAmpliacionPrestamo:
         )
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
-                operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
             prestamo, nueva = self._validar_y_calcular_nuevo_plazo(
                 operacion, operacion.consultar_datos_para_ampliar(prestamo_id, detalle_id), ampliacion,
@@ -48,7 +48,7 @@ class ServicioAplicacionAmpliacionPrestamo:
             motivo=datos.get('motivo', ''),
         )
         with self.repositorio.transaccion() as operacion:
-            exigir_permiso(operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            exigir_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             _, nueva = self._validar_y_calcular_nuevo_plazo(
                 operacion, operacion.consultar_datos_para_ampliar(validar_entero(prestamo_id), validar_entero(detalle_id)),
                 ampliacion,
@@ -64,7 +64,7 @@ class ServicioAplicacionAmpliacionPrestamo:
         )
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
-                operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_PROPIOS_CONSULTAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_PROPIOS_CONSULTAR'
             )
             contexto = operacion.consultar_datos_para_ampliar(prestamo_id, detalle_id)
             if contexto.prestamo is None or contexto.detalle is None:
@@ -98,7 +98,7 @@ class ServicioAplicacionAmpliacionPrestamo:
         observacion = validar_texto(datos.get('observacion'), 'Observación', 255)
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
-                operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
             solicitud = exigir_solicitud_ampliacion_pendiente(
                 operacion.consultar_solicitud_ampliacion(identificador)
@@ -153,7 +153,7 @@ class ServicioAplicacionAmpliacionPrestamo:
         observacion = validar_texto(datos.get('observacion'), 'Motivo del rechazo', 255, True)
         with self.repositorio.transaccion() as operacion:
             cuenta = exigir_permiso(
-                operacion.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
             )
             solicitud = exigir_solicitud_ampliacion_pendiente(
                 operacion.consultar_solicitud_ampliacion(identificador, bloquear=True)

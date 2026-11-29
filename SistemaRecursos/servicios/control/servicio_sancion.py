@@ -45,7 +45,7 @@ class ServicioAplicacionSancion:
             raise ValueError('Completa los tres plazos de sanciones.')
         nuevos = ConfiguracionSanciones.desde_diccionario(datos).a_diccionario()
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             exigir_administrador(cuenta)
             actual = op.consultar_configuracion_sanciones(bloquear=True)
             if actual is None:
@@ -104,7 +104,7 @@ class ServicioAplicacionSancion:
 
     def levantar_sancion(self, identificador, justificacion, actor):
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
             ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
             ahora = op.consultar_fecha_actual()
@@ -114,7 +114,7 @@ class ServicioAplicacionSancion:
     def anular_sancion(self, identificador, motivo, actor):
         motivo = validar_texto(motivo, 'Motivo de anulación', 255, True)
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             exigir_administrador(cuenta)
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
             ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
@@ -125,7 +125,7 @@ class ServicioAplicacionSancion:
     def registrar_recuperacion_del_bien_original(self, identificador, motivo, actor):
         apertura = AperturaMantenimiento(tipo='CORRECTIVO', motivo=motivo)
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             exigir_administrador(cuenta)
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
             ServicioAplicacionPrestamo.exigir_operador_que_no_participe_en_el_prestamo(op.prestamos, prestamo, cuenta['dni_persona'])
@@ -162,14 +162,14 @@ class ServicioAplicacionSancion:
 
     def evaluar_sancion(self, identificador, datos, actor):
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
             detalle = next(d for d in prestamo['detalles'] if d['id_detalle'] == sancion['id_detalle'])
             self._evaluar_falta_del_bien_prestado(op, prestamo, detalle, datos, cuenta)
 
     def aplicar_sancion_a_bien_prestado(self, prestamo_id, detalle_id, datos, actor):
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             prestamo = op.prestamos.consultar_prestamo_operativo_con_bloqueo(validar_entero(prestamo_id))
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
@@ -181,7 +181,7 @@ class ServicioAplicacionSancion:
 
     def regularizar_sancion(self, identificador: int, datos: Mapping[str, str], actor: int) -> None:
         with self.repositorio.transaccion() as op:
-            cuenta = exigir_permiso(op.consultar_cuenta_actor(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = exigir_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
             sancion, prestamo = self._bloquear_sancion_y_prestamo(op, validar_entero(identificador))
             documento = cuenta['dni_persona']
             tipo = datos.get('tipo_regularizacion')

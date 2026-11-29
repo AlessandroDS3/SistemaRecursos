@@ -1,4 +1,4 @@
-"""Mecánica SQL compartida. Cada transacción entrega una instancia independiente."""
+"""Operaciones SQL comunes. Las operaciones de una transacción comparten el mismo cursor."""
 
 from contextlib import contextmanager
 import json
@@ -29,8 +29,6 @@ MENSAJES_DUPLICADOS = {
 
 
 class RepositorioSQL:
-    aislamiento = None
-
     def __init__(self, conexion=None, cursor=None):
         self.conexion = conexion or MySQLConnection()
         self._cursor = cursor
@@ -40,18 +38,27 @@ class RepositorioSQL:
         if self._cursor is not None:
             yield self
         else:
-            with self.conexion.sesion(escritura=True, aislamiento=self.aislamiento) as cursor:
-                yield type(self)(self.conexion, cursor)
+            with self.conexion.abrir_sesion(guardar_cambios=True) as ejecutor_sql:
+                repositorio_en_transaccion = type(self)(self.conexion, ejecutor_sql)
+                yield repositorio_en_transaccion
 
     def consultar_sql(self, sql, parametros=(), una=False):
-        def leer_resultados_con_cursor(cursor):
-            cursor.execute(sql, tuple(p.value if isinstance(p, Codigo) else p for p in parametros))
-            return cursor.fetchone() if una else cursor.fetchall()
+        parametros_sql = tuple(
+            parametro.value if isinstance(parametro, Codigo) else parametro
+            for parametro in parametros
+        )
 
         if self._cursor is not None:
-            return leer_resultados_con_cursor(self._cursor)
-        with self.conexion.sesion() as cursor:
-            return leer_resultados_con_cursor(cursor)
+            self._cursor.execute(sql, parametros_sql)
+            if una:
+                return self._cursor.fetchone()
+            return self._cursor.fetchall()
+
+        with self.conexion.abrir_sesion() as ejecutor_sql:
+            ejecutor_sql.execute(sql, parametros_sql)
+            if una:
+                return ejecutor_sql.fetchone()
+            return ejecutor_sql.fetchall()
 
     def ejecutar_escritura_sql(self, sql, parametros=()):
         if self._cursor is None:
@@ -80,32 +87,32 @@ class RepositorioSQL:
     def consultar_fecha_actual(self):
         return self.consultar_sql('SELECT UTC_TIMESTAMP() AS fecha', una=True)['fecha']
 
-    def consultar_cuenta_actor(self, identificador):
-        """Devuelve el diccionario del actor con sus permisos, o None si no existe."""
-        cuenta_actor = self.consultar_sql(
+    def consultar_cuenta_con_rol(self, identificador):
+        """Devuelve la cuenta, su rol y sus permisos, o None si la cuenta no existe."""
+        cuenta = self.consultar_sql(
             '''SELECT u.id_usuario,u.dni_persona,u.rol,u.estado_cuenta,u.debe_cambiar_clave,
             p.estado AS estado_persona FROM usuario_sistema u JOIN persona p ON p.dni=u.dni_persona
             WHERE u.id_usuario=%s''',
             (identificador,),
             una=True,
         )
-        if cuenta_actor:
-            cuenta_actor['permisos'] = obtener_permisos_del_rol(cuenta_actor['rol'])
-        return cuenta_actor
+        if cuenta:
+            cuenta['permisos'] = obtener_permisos_del_rol(cuenta['rol'])
+        return cuenta
 
     def registrar_historial_estado(
-        self, entidad, identificador, anterior, nuevo, actor, observacion, *, dni_objetivo=None, datos=None
+        self, entidad, identificador, anterior, nuevo, dni_responsable, observacion, *, dni_objetivo=None, datos=None
     ):
-        columnas = dict(entidad=entidad, id_entidad=identificador, estado_anterior=anterior,
-                        estado_nuevo=nuevo, dni_responsable=actor, observacion=observacion)
-        if dni_objetivo is not None:
-            columnas['dni_objetivo'] = dni_objetivo
+        datos_json = None
         if datos is not None:
-            columnas['datos'] = json.dumps(datos, ensure_ascii=False)
-        campos = ','.join(columnas)
-        marcas = ','.join(['%s'] * len(columnas))
-        return self.ejecutar_escritura_sql(f'INSERT INTO historial_estado(fecha,{campos}) VALUES(UTC_TIMESTAMP(),{marcas})',
-                             tuple(columnas.values()))
+            datos_json = json.dumps(datos, ensure_ascii=False)
+        return self.ejecutar_escritura_sql(
+            '''INSERT INTO historial_estado (
+                entidad, id_entidad, estado_anterior, estado_nuevo, fecha,
+                dni_responsable, observacion, dni_objetivo, datos
+            ) VALUES (%s, %s, %s, %s, UTC_TIMESTAMP(), %s, %s, %s, %s)''',
+            (entidad, identificador, anterior, nuevo, dni_responsable, observacion, dni_objetivo, datos_json),
+        )
 
     def consultar_historial_estado(self, entidad: str, identificador: int) -> list[FilaHistorialEstado]:
         return self.consultar_sql(

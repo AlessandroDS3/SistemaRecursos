@@ -29,7 +29,6 @@ DETALLE_DE_RESERVA = '''SELECT re.*,r.nombre AS recurso,b.codigo_inventario,
 
 
 class RepositorioReservaSQL(RepositorioSQL):
-    aislamiento = 'READ COMMITTED'
 
     def consultar_recursos_para_reserva(self, documento):
         persona = self.consultar_sql(CONSULTA_PARA_PRESTAMO + ' WHERE p.dni=%s', (documento,), una=True)

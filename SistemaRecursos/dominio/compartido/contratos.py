@@ -15,7 +15,7 @@ class IRepositorioTransaccional(Protocol):
     """Una operación independiente que conserva bloqueos hasta confirmar o revertir."""
 
     def transaccion(self) -> AbstractContextManager: ...
-    def consultar_cuenta_actor(self, identificador: int) -> dict | None: ...
+    def consultar_cuenta_con_rol(self, identificador: int) -> dict | None: ...
     def consultar_fecha_actual(self) -> datetime: ...
     def registrar_historial_estado(
         self,
@@ -23,7 +23,7 @@ class IRepositorioTransaccional(Protocol):
         identificador: int,
         anterior: str | None,
         nuevo: str,
-        actor: str | None,
+        dni_responsable: str | None,
         observacion: str,
         *,
         datos: dict[str, object] | None = None,
