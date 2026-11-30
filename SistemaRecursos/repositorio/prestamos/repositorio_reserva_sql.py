@@ -110,9 +110,14 @@ class RepositorioReservaSQL(RepositorioSQL):
 
     def consultar_detalles_de_reserva(self, identificador: int, bloquear: bool = False) -> list[LineaReserva]:
         return self.consultar_sql(
-            '''SELECT d.*,r.nombre AS recurso,b.codigo_inventario,
+            '''SELECT d.*,r.nombre AS recurso,b.codigo_inventario,b.identificador_sistema,
+            politica.plazo_maximo AS plazo_maximo_aplicado, politica.unidad_plazo AS unidad_plazo_aplicada,
+            politica.permite_salida AS permite_salida_aplicada,
             b.estado AS estado_bien,b.id_recurso AS recurso_bien FROM detalle_reserva d
             JOIN recurso r ON r.id_recurso=d.id_recurso LEFT JOIN bien_material b ON b.id_bien=d.id_bien
+            JOIN reserva re ON re.id_reserva=d.id_reserva
+            LEFT JOIN detalle_prestamo dp ON dp.id_prestamo=re.id_prestamo_ref AND dp.id_bien=d.id_bien
+            LEFT JOIN politica_prestamo politica ON politica.id_politica=dp.id_politica
             WHERE d.id_reserva=%s ORDER BY d.id_detalle_reserva'''
             + (' FOR UPDATE OF d' if bloquear else ''),
             (identificador,),

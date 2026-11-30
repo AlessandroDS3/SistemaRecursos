@@ -6,8 +6,16 @@ from flask import request, url_for
 
 
 def obtener_url_de_regreso_a_prestamos():
-    listado = url_for('prestamos.consultar_prestamos')
-    origen = request.form if request.method == 'POST' else request.args
+    return _obtener_url_de_regreso('prestamos.consultar_prestamos')
+
+
+def obtener_url_de_regreso_a_reservas():
+    return _obtener_url_de_regreso('reservas.consultar_reservas')
+
+
+def _obtener_url_de_regreso(endpoint):
+    listado = url_for(endpoint)
+    origen = request.form if request.method == 'POST' and 'volver' in request.form else request.args
     try:
         destino = urlsplit(origen.get('volver', ''))
         if destino.scheme or destino.netloc or destino.path != listado:
@@ -19,7 +27,7 @@ def obtener_url_de_regreso_a_prestamos():
         }
     except ValueError:
         return listado
-    return url_for('prestamos.consultar_prestamos', **filtros)
+    return url_for(endpoint, **filtros)
 
 
 def obtener_url_del_detalle_de_prestamo(identificador):

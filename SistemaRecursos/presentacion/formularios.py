@@ -29,12 +29,23 @@ def recuperar_formulario_tras_error(mostrar, *, recargar=None):
                     'ampliaciones.ampliar_prestamo': 'ampliacion',
                     'prestamos.registrar_perdida_bien_material': 'perdida',
                     'ampliaciones.solicitar_ampliacion': 'solicitud',
+                    'prestamos.registrar_discrepancia_devolucion': 'discrepancia',
+                    'prestamos.rectificar_devolucion': 'rectificacion',
+                    'sanciones.aplicar_sancion_a_bien_prestado': 'evaluacion',
                 }.get(request.endpoint)
                 g.formulario_id = (
                     f'{prefijo}-{request.view_args["detalle_id"]}'
                     if prefijo
                     else request.form.get('_formulario', '')
                 )
+                if request.endpoint in ('ampliaciones.aprobar_solicitud_ampliacion', 'ampliaciones.rechazar_solicitud_ampliacion'):
+                    accion = 'aprobar' if request.endpoint.endswith('aprobar_solicitud_ampliacion') else 'rechazo'
+                    g.formulario_id = f'{accion}-solicitud-{request.view_args["identificador"]}'
+                if request.endpoint == 'reservas.entregar_reserva':
+                    g.formulario_id = 'entrega-reserva'
+                elif request.endpoint in ('reservas.cancelar_reserva', 'reservas.rechazar_reserva', 'reservas.expirar_reserva'):
+                    accion = request.endpoint.split('.')[1].removesuffix('_reserva')
+                    g.formulario_id = f'formulario-{accion}-reserva'
                 g.valores_formulario = {
                     nombre: request.form.getlist(nombre)
                     for nombre in request.form

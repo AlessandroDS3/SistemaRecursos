@@ -1,4 +1,5 @@
 from datetime import datetime
+from dataclasses import replace
 from typing import Mapping
 
 from dominio.compartido.validacion import Conflicto, NoEncontrado, validar_dni, validar_entero, validar_texto
@@ -58,7 +59,7 @@ class ServicioAplicacionReserva:
         actor = validar_entero(actor)
         cuenta = validar_permiso(self.repositorio.consultar_cuenta_con_rol(actor), 'RESERVAS_PROPIAS_GESTIONAR')
         with self.repositorio.transaccion() as op:
-            principal = Reserva.crear(datos, cuenta['dni_persona'], op.consultar_fecha_actual())
+            principal = Reserva.crear(dict(datos, salida_solicitada='0'), cuenta['dni_persona'], op.consultar_fecha_actual())
             self._bloquear_recursos_y_personas(op, principal)
             vigente = validar_permiso(op.consultar_cuenta_con_rol(actor), 'RESERVAS_PROPIAS_GESTIONAR')
             if vigente['dni_persona'] != principal.dni_persona:
@@ -95,7 +96,8 @@ class ServicioAplicacionReserva:
                 principal.dni_persona, recurso, contexto_persona=contexto_persona,
             )
             contexto_persona = contexto
-            titular = validar_solicitante_y_recurso_para_reserva(principal, contexto, comprobar_duplicada=nueva)
+            # El atributo histórico se conserva, pero la autorización depende de cada política.
+            titular = validar_solicitante_y_recurso_para_reserva(replace(principal, salida_solicitada=False), contexto, comprobar_duplicada=nueva)
         personas = [titular]
         for documento in principal.participantes:
             contexto = op.consultar_datos_para_validar_reserva(documento, recursos[0])
@@ -181,7 +183,7 @@ class ServicioAplicacionReserva:
             dni_persona=principal.dni_persona, dni_encargado=actor, bienes=bienes,
             tipo_prestamo=TipoPrestamo.GRUPAL if principal.participantes else TipoPrestamo.INDIVIDUAL,
             participantes=list(principal.participantes),
-            observaciones=principal.observaciones, salida_solicitada=principal.salida_solicitada,
+            observaciones=principal.observaciones, salida_solicitada=False,
         )
         prestamo = ServicioAplicacionPrestamo.registrar_entrega_prestamo_en_transaccion(
             op.prestamos, solicitud, frozenset(bienes), principal.identificador, codigo=datos.get('autorizacion'),
@@ -217,7 +219,9 @@ class ServicioAplicacionReserva:
             else:
                 actualizada = reserva.cerrar_sin_entrega(accion, ahora)
                 no_retirado = accion == 'expirar' and reserva.estado == LISTA_PARA_RETIRO
-                nota = validar_texto(datos.get('motivo'), 'Motivo', 220 if no_retirado else 255, accion != 'cancelar')
+                nota = validar_texto(datos.get('motivo'), 'Motivo', 220 if no_retirado else 255, accion == 'rechazar')
+                if accion == 'expirar' and not nota:
+                    nota = 'Plazo vencido.'
                 if no_retirado:
                     nota = f'{MENSAJE_NO_RETIRADO} {nota}'
                 self._liberar_bienes_reservados(op, reserva, documento)

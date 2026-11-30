@@ -99,6 +99,23 @@
   gap: 8px;
 }
 
+.acciones-secundarias-prestamo { margin: 16px 0; }
+.ayuda-recepcion, .acciones-recepcion, [data-autorizacion-recepcion] { margin: 16px 20px; }
+.campos-recepcion { margin: 0; border: 0; padding: 8px; }
+.campos-recepcion legend { padding: 0; margin-bottom: 12px; }
+.datos-entrega { margin-top: 8px; font-size: var(--letra-pequena); }
+.datos-entrega dl { display: block; margin: 12px 0; }
+.datos-entrega dd { margin: 4px 0 12px; }
+.menu-acciones-bien > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; margin: 0; border: 1px solid var(--borde); border-radius: var(--radio-control); font-size: 24px; }
+.menu-acciones-bien > summary::before { display: none; }
+.menu-acciones-bien > summary::marker { content: ''; }
+.opciones-acciones-bien { display: grid; gap: 6px; padding: 8px 0; }
+.opciones-acciones-bien button, .opciones-acciones-bien a { min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--radio-control); background: transparent; color: var(--texto); box-shadow: none; text-align: left; font-size: var(--letra-pequena); white-space: nowrap; }
+.opciones-acciones-bien button::after { display: none; }
+.opciones-acciones-bien button:hover, .opciones-acciones-bien a:hover { background: var(--fondo-hover); }
+.dialogo-recursos .filtros-tres { grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); }
+.dialogo-recursos .formulario > button { justify-self: start; }
+
 .seleccion-prestamo-fila {
   margin-top: 0;
   background: var(--blanco);

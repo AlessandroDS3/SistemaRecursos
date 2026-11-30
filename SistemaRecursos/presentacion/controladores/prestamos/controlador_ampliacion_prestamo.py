@@ -55,9 +55,12 @@ class ControladorAmpliacionPrestamo:
             methods=['POST'],
         )
 
-    @requiere_permiso('PRESTAMOS_GESTIONAR')
+    @requiere_permiso('PRESTAMOS_GESTIONAR', 'PRESTAMOS_PROPIOS_CONSULTAR')
     def previsualizar_ampliacion_prestamo(self, identificador, detalle_id):
         try:
+            if request.args.get('condiciones') == '1':
+                return jsonify(self.servicio.consultar_condiciones_ampliacion(
+                    identificador, detalle_id, request.args, g.usuario.id_usuario))
             nueva = self.servicio.previsualizar_ampliacion_prestamo(
                 identificador, detalle_id, request.args, g.usuario.id_usuario
             )
@@ -93,7 +96,7 @@ class ControladorAmpliacionPrestamo:
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     def consultar_solicitudes_ampliacion(self):
-        estado = request.args.get('estado', 'PENDIENTE')
+        estado = request.form.get('estado_lista', request.args.get('estado', 'PENDIENTE'))
         if estado not in ('PENDIENTE', 'APROBADA', 'RECHAZADA', ''):
             estado = 'PENDIENTE'
         return render_template(
@@ -131,4 +134,7 @@ class ControladorAmpliacionPrestamo:
         prestamo = _prestamo_de_regreso()
         if prestamo:
             return redirect(url_for('prestamos.consultar_prestamo', identificador=prestamo))
-        return redirect(url_for('ampliaciones.consultar_solicitudes_ampliacion'))
+        estado = request.form.get('estado_lista', 'PENDIENTE')
+        if estado not in ('PENDIENTE', 'APROBADA', 'RECHAZADA', ''):
+            estado = 'PENDIENTE'
+        return redirect(url_for('ampliaciones.consultar_solicitudes_ampliacion', estado=estado))

@@ -3,8 +3,9 @@
 {% from 'parciales/formularios.html' import campo_oculto_csrf,campo_de_formulario,selector_de_opciones,tabla_de_historial %}
 {% from 'parciales/componentes.html' import insignia_de_estado,texto_estado %}
 {% block scripts %}
+  <link rel="stylesheet" href="{{ url_for('static',filename='prestamo.css') }}">
+  <script src="{{ url_for('static',filename='operaciones_prestamo.js') }}" defer></script>
   {% if modo == 'formulario' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='prestamo.css') }}">
     <script src="{{ url_for('static', filename='prestamo.js') }}" defer></script>
   {% endif %}
 {% endblock %}
@@ -12,26 +13,26 @@
   {% if modo=="lista" %}
     <div class="cabecera">
       <h1>{{ 'Préstamos' if gestionar else 'Mis préstamos' }}</h1>
-      {% if g.usuario.tiene_permiso('PRESTAMOS_PROPIOS_CONSULTAR') %}
-        <a class="boton secundario" href="{{ url_for('reportes.consultar_historial_propio') }}">Mi historial completo</a>
-      {% endif %}
       {% if gestionar %}
         <a class="boton secundario" href="{{ url_for('ampliaciones.consultar_solicitudes_ampliacion') }}">Solicitudes de ampliación</a>
-        <a class="boton" href="{{ url_for('prestamos.registrar_prestamo',volver=volver) }}">+ Nuevo préstamo</a>
+        <a class="boton" href="{{ url_for('prestamos.registrar_prestamo',volver=volver) }}">Registrar préstamo</a>
       {% endif %}
     </div>
-    {% if g.usuario.rol == 'ADMINISTRADOR' %}
-      <details class="panel" {% if g.error_formulario and request.endpoint == 'prestamos.autorizar_operacion_propia' %}open{% endif %}>
-        <summary>Autorizar entrega o devolución propia</summary>
-        <form method="post" class="formulario" action="{{ url_for('prestamos.autorizar_operacion_propia') }}">
-          {{ campo_oculto_csrf() }}
+    {% if g.usuario.rol == 'ADMINISTRADOR' and g.usuario.tiene_permiso('USUARIOS_GESTIONAR') %}
+      <div class="acciones acciones-secundarias-prestamo"><button type="button" class="secundario" data-abrir-dialogo="autorizacion-propia">Autorizar operación propia</button></div>
+      <dialog id="autorizacion-propia" class="dialogo-recursos" aria-labelledby="titulo-autorizacion-propia">
+        <header class="cabecera-dialogo"><h2 id="titulo-autorizacion-propia">Autorizar operación propia</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
+<form method="post" id="autorizar-operacion" class="formulario" action="{{ url_for('prestamos.autorizar_operacion_propia') }}">
+          {{ campo_oculto_csrf() }}<input type="hidden" name="_formulario" value="autorizar-operacion"><input type="hidden" name="volver" value="{{ volver }}">
           {{ campo_de_formulario('dni_operador','DNI del encargado o administrador',requerido=true,maximo=8) }}
           <label>Operación<select name="accion" required><option value="ENTREGA">Entrega</option><option value="DEVOLUCION">Devolución</option></select></label>
-          {{ campo_de_formulario('id_prestamo','N.º de préstamo (para devolución)',tipo='number') }}
+          <div data-prestamo-autorizacion>
+{{ campo_de_formulario('id_prestamo','N.º de préstamo (para devolución)',tipo='number') }}
+</div>
           {{ campo_de_formulario('motivo','Motivo y bienes autorizados',requerido=true,maximo=255) }}
-          <button>Emitir autorización</button>
+          <p class="suave">Válida durante 24 horas y para un solo uso. Debe emitirla otro administrador.</p><div class="acciones"><button>Emitir autorización</button><button type="button" class="secundario" data-cerrar-dialogo>Cancelar</button></div>
         </form>
-      </details>
+      </dialog>
     {% endif %}
     <form class="filtros filtros-bloque">
       <div class="rejilla dos-columnas">
@@ -39,7 +40,7 @@
           Buscar préstamo
           <input type="search"
                  name="q"
-                 value="{{ request.args.get('q','') }}"
+                 value="{{ filtros.get('q','') }}"
                  maxlength="120"
                  placeholder="Nombre, DNI, CUI o n.º de préstamo">
         </label>
@@ -48,7 +49,7 @@
           <option value="">Todos</option>
           {% for codigo,etiqueta in estados.items() %}
             <option value="{{ codigo }}"
-                    {% if request.args.get('estado')==codigo %}selected{% endif %}>{{ etiqueta }}</option>
+                    {% if filtros.get('estado')==codigo %}selected{% endif %}>{{ etiqueta }}</option>
           {% endfor %}
           </select>
         </label>
@@ -66,8 +67,8 @@
             <tr>
               <th>N.º</th>
               <th>Solicitante</th>
-              <th>Fecha</th>
-              <th>Fecha límite</th>
+              <th>Entrega</th>
+              <th>Próximo plazo</th>
               <th>Estado</th>
               <th>Devueltos / total</th>
               <th>Acciones</th>
@@ -86,12 +87,12 @@
                   <small>DNI: {{ p.dni_persona }}</small>
                 </td>
                 <td>{{ p.fecha_entrega|fecha }}</td>
-                <td>{{ p.fecha_limite|fecha }}</td>
+                <td>{{ p.fecha_limite|fecha if p.fecha_limite else '—' }}</td>
                 <td>{{ insignia_de_estado(p.estado_actual) }}</td>
                 <td>{{ p.devueltos }} / {{ p.total_bienes }}</td>
                 <td>
                   <a class="boton secundario"
-                     href="{{ url_for('prestamos.consultar_prestamo',identificador=p.id_prestamo,volver=volver,_anchor='devolucion') }}">{{ 'Devolver' if gestionar and p.estado_actual!='DEVUELTO' else 'Ver' }}
+                     href="{{ url_for('prestamos.consultar_prestamo',identificador=p.id_prestamo,volver=volver,_anchor='devolucion') }}">{{ 'Recibir' if gestionar and p.pendientes|default(0) > 0 else 'Ver' }}
                   </a>
                 </td>
               </tr>
@@ -104,12 +105,13 @@
         </table>
       </div>
     </section>
+    {% if gestionar %}<form method="post" class="acciones acciones-secundarias-prestamo" action="{{ url_for('prestamos.registrar_vencimientos_de_prestamos') }}">{{ campo_oculto_csrf() }}<input type="hidden" name="volver" value="{{ volver }}"><button class="secundario">Registrar vencimientos</button></form>{% endif %}
   {% elif modo=="formulario" %}
     <h1>Registrar préstamo</h1>
     {% if politicas %}
       {% set dias_horario = horario.dias_atencion|default(dias_laborables) %}
       {% set indicacion_busqueda = 'Mínimo 2 caracteres.' %}
-      <form method="post" action="{{ url_for('prestamos.registrar_prestamo') }}" class="formulario-prestamo prestamo-disposicion" id="form-prestamo" data-apertura="{{ horario.hora_apertura|hora if horario else '08:00' }}" data-cierre="{{ horario.hora_cierre|hora if horario else '16:00' }}" data-dias="{{ dias_horario|dias_habilitados|join(',') }}" data-personas-url="{{ url_for('personas.buscar_personas') }}" data-bienes-url="{{ url_for('prestamos.consultar_bienes_disponibles') }}" data-recurso="{{ recurso_contexto.id_recurso if recurso_contexto else '' }}" data-bien='{{ bien_inicial|tojson }}' data-bienes-iniciales='{{ bienes|tojson }}'>
+      <form method="post" action="{{ url_for('prestamos.registrar_prestamo') }}" class="formulario-prestamo prestamo-disposicion" id="form-prestamo" data-operador="{{ g.usuario.dni }}" data-apertura="{{ horario.hora_apertura|hora if horario else '08:00' }}" data-cierre="{{ horario.hora_cierre|hora if horario else '16:00' }}" data-dias="{{ dias_horario|dias_habilitados|join(',') }}" data-personas-url="{{ url_for('personas.buscar_personas') }}" data-bienes-url="{{ url_for('prestamos.consultar_bienes_disponibles') }}" data-recurso="{{ recurso_contexto.id_recurso if recurso_contexto else '' }}" data-bien='{{ bien_inicial|tojson }}' data-bienes-iniciales='{{ bienes|tojson }}'>
         <input type="hidden" data-bienes-recuperados='{{ bienes_recuperados|tojson }}'>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="volver" value="{{ volver }}">
@@ -207,6 +209,7 @@
             <p class="suave" id="estado-bienes" role="status" aria-live="polite">
               {{ indicacion_busqueda }}
             </p>
+            {% if not recurso_contexto %}<button type="button" class="secundario" id="mostrar-bienes-disponibles" aria-controls="resultados-bienes" aria-expanded="false">Ver bienes disponibles</button>{% endif %}
             <div class="resultados-prestamo" id="resultados-bienes" role="group" aria-label="Bienes disponibles" hidden>
             </div>
             <p class="etiqueta prestamo-cantidad" id="cantidad-bienes">
@@ -230,13 +233,13 @@
               </span>
             {% endfor %}
           </template>
-          <section class="panel prestamo-observaciones">
+          <details class="panel prestamo-observaciones"><summary>Agregar observaciones del préstamo</summary>
             <label>
               Observaciones del préstamo
               <textarea name="observaciones" maxlength="220" rows="2">
               </textarea>
             </label>
-          </section>
+          </details>
         </div>
         <aside class="panel prestamo-resumen" aria-labelledby="titulo-resumen-prestamo">
           <h2 id="titulo-resumen-prestamo">
@@ -291,7 +294,9 @@
             <input type="checkbox" name="acepta_condiciones" value="1" required>
             He comunicado el plazo y el permiso de salida al solicitante.
           </label>
-          {{ campo_de_formulario('autorizacion','N.º de autorización (si participas en este préstamo)',tipo='number') }}
+          <div data-autorizacion-entrega>
+{{ campo_de_formulario('autorizacion','N.º de autorización de otro administrador',tipo='number') }}
+</div>
           <button class="boton-principal" id="confirmar-prestamo" disabled>
             Registrar préstamo
           </button>
@@ -320,320 +325,6 @@
       </section>
     {% endif %}
   {% else %}
-    <a class="regreso-vista" href="{{ volver }}">Volver a préstamos</a>
-    <p class="etiqueta">{{ prestamo.tipo_prestamo|capitalize }}</p>
-    <div class="cabecera">
-      <h1>Préstamo #{{ prestamo.id_prestamo }}</h1>
-      {{ insignia_de_estado(prestamo.estado_actual) }}
-    </div>
-    <section class="panel">
-      <div class="ficha-resumen">
-        <div>
-          <small>Solicitante</small>
-          <strong>{{ prestamo.solicitante }}</strong>
-          <small>DNI: {{ prestamo.dni_persona }}</small>
-        </div>
-        <div>
-          <small>Fecha del préstamo</small>
-          <span>{{ prestamo.fecha_entrega|fecha }}</span>
-        </div>
-        <div>
-          <small>Registrado por</small>
-          <span>DNI: {{ prestamo.dni_encargado }}</span>
-        </div>
-      </div>
-      {% if prestamo.observaciones %}
-        <small>Observaciones</small>
-        <p>{{ prestamo.observaciones }}</p>
-      {% endif %}
-      {% if prestamo.tipo_prestamo=="GRUPAL" %}
-        <details>
-          <summary>Integrantes ({{ prestamo.participantes|length }})</summary>
-          <ul>
-            {% for p in prestamo.participantes %}
-              <li>{{ p.nombre }} · {{ p.dni_persona }}</li>
-            {% endfor %}
-          </ul>
-        </details>
-      {% endif %}
-    </section>
-    <section class="panel panel-tabla" id="devolucion">
-      {% set bienes_pendientes_de_devolucion = prestamo.detalles|rejectattr('fecha_devolucion')|rejectattr('fecha_regularizacion')|list %}
-      {% set recepcion_propia = g.usuario.dni == prestamo.dni_persona or prestamo.participantes|selectattr('dni_persona','equalto',g.usuario.dni)|list %}
-      <h2 id="titulo-devolucion">{{ 'Registrar devolución' if gestionar and bienes_pendientes_de_devolucion else 'Bienes y devoluciones' }}</h2>
-      {% if gestionar and bienes_pendientes_de_devolucion %}
-        <p class="suave">Selecciona los bienes recibidos e indica su condición.</p>
-        {% if recepcion_propia %}<p class="suave">Si recibes un bien dañado de este préstamo, otro operador evaluará el daño.</p>{% endif %}
-      {% endif %}
-      {% if gestionar %}
-        <form method="post"
-              action="{{ url_for('prestamos.registrar_devolucion',identificador=prestamo.id_prestamo) }}">
-          {{ campo_oculto_csrf() }}
-          <input type="hidden" name="volver" value="{{ volver }}">
-      {% endif %}
-        <div class="tabla tabla-teclado" role="region" aria-labelledby="titulo-devolucion">
-          <table>
-            <thead>
-              <tr>
-                {% if gestionar %}
-                  <th scope="col">Recibir</th>
-                {% endif %}
-                <th scope="col">Bien</th>
-                <th scope="col">Fecha límite</th>
-                <th scope="col">Situación</th>
-                <th scope="col">Sanción</th>
-                <th scope="col">Condición al recibir</th>
-                <th scope="col">Observación de devolución</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for d in prestamo.detalles %}
-                <tr data-fila-devolucion>
-                  {% if gestionar %}
-                    <td>
-                      {% if not d.fecha_devolucion and not d.fecha_regularizacion %}
-                        <input type="checkbox"
-                               name="detalles"
-                               value="{{ d.id_detalle }}"
-                               aria-label="Devolver {{ d.codigo_inventario }}">
-                      {% endif %}
-                    </td>
-                  {% endif %}
-                  <td>
-                    {{ d.codigo_inventario }}
-                    <small>{{ d.recurso }}</small>
-                    {% if d.condicion_entrega %}<small>Al entregar: {{ texto_estado(d.condicion_entrega) }}</small>{% endif %}
-                    {% if d.observaciones_entrega %}<small>{{ d.observaciones_entrega }}</small>{% endif %}
-                  </td>
-                  <td>{{ d.fecha_limite_devolucion|fecha }}</td>
-                  <td>{{ insignia_de_estado('REGULARIZADO' if d.fecha_regularizacion else 'DEVUELTO' if d.fecha_devolucion else d.estado_bien) }}{% if d.fecha_regularizacion %}
-                    <small>Reposición aceptada: {{ d.fecha_regularizacion|fecha }}. El original no fue devuelto.</small>
-                  {% elif d.fecha_devolucion %}
-                    <small>{{ d.fecha_devolucion|fecha }}</small>
-              {% endif %}
-            </td>
-            <td>
-              {% if d.estado_sancion %}{{ insignia_de_estado(d.gravedad) }} {{ insignia_de_estado(d.estado_sancion) }}{% if gestionar %}
-                <a href="{{ url_for('sanciones.consultar_sancion', identificador=d.id_sancion, volver=volver, origen='prestamo') }}">Gestionar sanción</a>
-              {% endif %}{% else %}Sin sanción{% endif %}
-            </td>
-            <td>
-              {% if gestionar and not d.fecha_devolucion and not d.fecha_regularizacion %}
-                {{ selector_de_opciones('condicion_'~d.id_detalle,'Condición',('BUENO','DANADO')) }}
-                {% if not recepcion_propia %}
-                {% set campo_danio = 'evaluacion_danio_'~d.id_detalle %}
-                {% set evaluacion = valor_formulario(campo_danio) %}
-                <label data-evaluacion-danio>
-                  Evaluación del daño
-                  <select name="{{ campo_danio }}">
-                    <option value="">Selecciona si el bien está dañado</option>
-                    <option value="NO_ATRIBUIBLE" {% if evaluacion == 'NO_ATRIBUIBLE' %}selected{% endif %}>No atribuible al usuario</option>
-                    <option value="SIN_DETERMINAR" {% if evaluacion == 'SIN_DETERMINAR' %}selected{% endif %}>Por determinar</option>
-                    <option value="ATRIBUIBLE" {% if evaluacion == 'ATRIBUIBLE' %}selected{% endif %}>Atribuible al usuario</option>
-                  </select>
-                  <small>El desgaste, las fallas ajenas al uso y el daño previo no se sancionan.</small>
-                </label>
-                {% endif %}
-              {% elif d.condicion_devolucion %}{{ insignia_de_estado(d.condicion_devolucion) }}
-              {% else %}{{ 'Repuesto' if d.fecha_regularizacion else 'Pendiente' }}{% endif %}
-            </td>
-            <td>
-              {% if gestionar and not d.fecha_devolucion and not d.fecha_regularizacion %}{{ campo_de_formulario('observacion_'~d.id_detalle,'Observación') }}{% else %}{{ d.observaciones_devolucion or '—' }}{% endif %}
-            </td>
-          </tr>
-  {% endfor %}
-  </tbody>
-  </table>
-  </div>
-  {% if gestionar %}
-    {% if bienes_pendientes_de_devolucion and prestamo.estado_actual not in ('DEVUELTO', 'REGULARIZADO') %}
-      {% if recepcion_propia %}
-        {{ campo_de_formulario('autorizacion','N.º de autorización de otro administrador',tipo='number',requerido=true) }}
-      {% endif %}
-      <div class="acciones al-final">
-        <button>Registrar devolución</button>
-      </div>
-    {% endif %}
-    </form>
-
-      {% if g.usuario.rol == 'ADMINISTRADOR' and prestamo.detalles|selectattr('fecha_devolucion')|list %}
-        <details class="panel" {% if g.error_formulario and request.endpoint == 'prestamos.rectificar_devolucion' %}open{% endif %}>
-          <summary>Rectificar devoluciones</summary>
-          <p>Verifica que el bien no tenga movimientos posteriores.</p>
-          {% for d in prestamo.detalles if d.fecha_devolucion %}
-            <form method="post" class="formulario operacion-bien" action="{{ url_for('prestamos.rectificar_devolucion', identificador=prestamo.id_prestamo, detalle_id=d.id_detalle) }}">
-              {{ campo_oculto_csrf() }}
-              <strong>{{ d.codigo_inventario }} · {{ d.fecha_devolucion|fecha }}</strong>
-              {{ campo_de_formulario('motivo','Motivo de rectificación',requerido=true,maximo=255) }}
-              <button class="secundario">Rectificar devolución</button>
-            </form>
-          {% endfor %}
-        </details>
-      {% endif %}
+    {% include 'prestamos/ficha_prestamo.html' %}
   {% endif %}
-  </section>
-  {% set solicitudes = solicitudes or [] %}
-  {% set bienes_prestados_pendientes = bienes_pendientes_de_devolucion|selectattr('estado_bien', 'equalto', 'PRESTADO')|list %}
-  {% set bienes_ampliables = bienes_prestados_pendientes|rejectattr('ampliado')|selectattr('fecha_limite_devolucion', 'gt', ahora)|list %}
-  {% set detalles_con_solicitud_pendiente = solicitudes|selectattr('estado', 'equalto', 'PENDIENTE')|map(attribute='id_detalle')|list %}
-  {% set bienes_para_solicitar_ampliacion = bienes_ampliables|rejectattr('id_detalle', 'in', detalles_con_solicitud_pendiente)|list %}
-  {% set puede_resolver_ampliacion = gestionar and not recepcion_propia %}
-
-  {% if solicitudes %}
-    {% set ficha_prestamo_url = url_for('prestamos.consultar_prestamo', identificador=prestamo.id_prestamo) %}
-    <section class="panel panel-tabla">
-      <h2>Solicitudes de ampliación</h2>
-      <div class="tabla">
-        <table>
-          <thead>
-            <tr><th>Bien</th><th>Solicitud</th><th>Estado</th><th>Resolución</th></tr>
-          </thead>
-          <tbody>
-            {% for s in solicitudes %}
-              <tr>
-                <td>{{ s.codigo_inventario }}<small>{{ s.fecha_solicitud|fecha }}</small></td>
-                <td>+{{ s.cantidad }} {{ 'horas' if s.unidad == 'HORAS' else 'días' }}<small>{{ s.motivo }}</small></td>
-                <td>{{ insignia_de_estado(s.estado) }}</td>
-                <td>
-                  {% if s.estado == 'PENDIENTE' and puede_resolver_ampliacion %}
-                    <form method="post" class="formulario" action="{{ url_for('ampliaciones.aprobar_solicitud_ampliacion', identificador=s.id_solicitud) }}">
-                      {{ campo_oculto_csrf() }}
-                      <input type="hidden" name="volver" value="{{ ficha_prestamo_url }}">
-                      <button>Aprobar</button>
-                    </form>
-                    <form method="post" class="formulario operacion-bien" action="{{ url_for('ampliaciones.rechazar_solicitud_ampliacion', identificador=s.id_solicitud) }}">
-                      {{ campo_oculto_csrf() }}
-                      <input type="hidden" name="volver" value="{{ ficha_prestamo_url }}">
-                      <label>Motivo del rechazo<input name="observacion" maxlength="255" required></label>
-                      <button class="secundario">Rechazar</button>
-                    </form>
-                  {% elif s.estado != 'PENDIENTE' %}
-                    {% if s.fecha_limite_nueva %}Nuevo plazo: {{ s.fecha_limite_nueva|fecha }}{% endif %}
-                    {% if s.observacion_resolucion %}<small>{{ s.observacion_resolucion }}</small>{% endif %}
-                  {% endif %}
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  {% endif %}
-
-
-  <section class="panel" aria-labelledby="titulo-acciones-bienes">
-    <h2 id="titulo-acciones-bienes">Acciones por bien</h2>
-    {% for d in prestamo.detalles %}
-      <article class="operacion-bien" id="acciones-bien-{{ d.id_detalle }}">
-        <h3>{{ d.codigo_inventario }} · {{ d.recurso }}</h3>
-    {% if gestionar and not d.fecha_devolucion and not d.fecha_regularizacion %}
-      <details>
-        <summary>Registrar discrepancia</summary>
-
-          <form method="post" class="formulario operacion-bien" action="{{ url_for('prestamos.registrar_discrepancia_devolucion', identificador=prestamo.id_prestamo, detalle_id=d.id_detalle) }}">
-            {{ campo_oculto_csrf() }}
-            <strong>{{ d.codigo_inventario }} · {{ d.recurso }}</strong>
-            {{ campo_de_formulario('motivo','Código, serie o diferencia observada',requerido=true,maximo=200) }}
-            <button class="secundario">Registrar discrepancia</button>
-          </form>
-
-      </details>
-    {% endif %}
-    {% if g.usuario.tiene_permiso('PRESTAMOS_PROPIOS_CONSULTAR') and prestamo.dni_persona == g.usuario.dni and d in bienes_para_solicitar_ampliacion %}
-      <details {% if g.formulario_id == "solicitud-"~d.id_detalle %}open{% endif %}>
-        <summary>Solicitar ampliación</summary>
-
-        {% set formulario_solicitud = 'solicitud-'~d.id_detalle %}
-        <form method="post"
-              id="{{ formulario_solicitud }}"
-              action="{{ url_for('ampliaciones.solicitar_ampliacion',identificador=prestamo.id_prestamo,detalle_id=d.id_detalle) }}"
-              class="formulario operacion-bien">
-          {{ campo_oculto_csrf() }}
-          <input type="hidden" name="_formulario" value="{{ formulario_solicitud }}">
-          <input type="hidden" name="volver" value="{{ volver }}">
-          <strong>{{ d.codigo_inventario }} · {{ d.recurso }}</strong>
-          <small>Vence: {{ d.fecha_limite_devolucion|fecha }}</small>
-          <div class="rejilla filtros-tres">
-            {{ campo_de_formulario('cantidad','Tiempo adicional',tipo='number',requerido=true,formulario=formulario_solicitud) }}
-            {{ selector_de_opciones('unidad','Unidad',('HORAS','DIAS'),d.unidad_plazo,formulario=formulario_solicitud) }}
-            {{ campo_de_formulario('motivo','Motivo',requerido=true,formulario=formulario_solicitud) }}
-          </div>
-          <button class="secundario">Enviar solicitud</button>
-        </form>
-
-      </details>
-    {% endif %}
-    {% if puede_resolver_ampliacion and d in bienes_para_solicitar_ampliacion %}
-      <details {% if g.formulario_id == "ampliacion-"~d.id_detalle %}open{% endif %}>
-        <summary>Ampliar plazo</summary>
-
-        {% set formulario_ampliacion = 'ampliacion-'~d.id_detalle %}
-        <form method="post"
-              id="{{ formulario_ampliacion }}"
-              action="{{ url_for('ampliaciones.ampliar_prestamo',identificador=prestamo.id_prestamo,detalle_id=d.id_detalle) }}"
-              data-ampliacion-previa="{{ url_for('ampliaciones.previsualizar_ampliacion_prestamo',identificador=prestamo.id_prestamo,detalle_id=d.id_detalle) }}"
-              class="formulario operacion-bien">
-          {{ campo_oculto_csrf() }}
-          <input type="hidden" name="_formulario" value="{{ formulario_ampliacion }}">
-          <input type="hidden" name="volver" value="{{ volver }}">
-          <strong>{{ d.codigo_inventario }} · {{ d.recurso }}</strong>
-          <input type="hidden"
-                 name="fecha_actual"
-                 value="{{ d.fecha_limite_devolucion.isoformat() }}">
-          <div class="rejilla filtros-tres">
-            {{ campo_de_formulario('cantidad','Tiempo adicional',tipo='number',requerido=true,formulario=formulario_ampliacion) }}
-            {{ selector_de_opciones('unidad','Unidad',('HORAS','DIAS'),d.unidad_plazo,formulario=formulario_ampliacion) }}
-            {{ campo_de_formulario('motivo','Motivo de ampliación',maximo=120,formulario=formulario_ampliacion) }}
-          </div>
-          <p class="suave" data-resultado-ampliacion role="status" aria-live="polite">Introduce el tiempo adicional para calcular el nuevo plazo.</p>
-          <button class="secundario">Ampliar plazo</button>
-        </form>
-
-      </details>
-    {% endif %}
-    {% if gestionar and not recepcion_propia and d in bienes_prestados_pendientes %}
-      <details {% if g.formulario_id == "perdida-"~d.id_detalle %}open{% endif %}>
-        <summary>Reportar pérdida</summary>
-
-        {% set formulario_perdida = 'perdida-'~d.id_detalle %}
-        <form method="post"
-              id="{{ formulario_perdida }}"
-              action="{{ url_for('prestamos.registrar_perdida_bien_material',identificador=prestamo.id_prestamo,detalle_id=d.id_detalle) }}"
-              class="formulario operacion-bien">
-          {{ campo_oculto_csrf() }}
-          <input type="hidden" name="_formulario" value="{{ formulario_perdida }}">
-          <input type="hidden" name="volver" value="{{ volver }}">
-          <strong>{{ d.codigo_inventario }} · {{ d.recurso }}
-          </strong>{{ campo_de_formulario('motivo','Descripción de la pérdida',requerido=true,formulario=formulario_perdida) }}
-          {% if g.usuario.rol == 'ADMINISTRADOR' %}
-            {{ selector_de_opciones('gravedad', 'Gravedad de la sanción', ('GRAVE', 'MUY_GRAVE'), 'GRAVE', formulario_perdida) }}
-            <p class="suave">El bien quedará pendiente de recuperación o reposición.</p>
-          {% else %}
-            <p class="suave">Se aplicará una sanción grave. El bien quedará pendiente de recuperación o reposición.</p>
-          {% endif %}
-          <button class="secundario">Confirmar pérdida</button>
-        </form>
-
-      </details>
-    {% endif %}
-      </article>
-    {% endfor %}
-  </section>
-  {% set bienes_para_evaluar = prestamo.detalles|selectattr('causas_evaluables')|list %}
-  {% if gestionar and bienes_para_evaluar %}
-    <details class="panel">
-      <summary>Evaluar falta</summary>
-      {% for d in bienes_para_evaluar %}
-        <details class="operacion-bien">
-          <summary>{{ d.codigo_inventario }} · {{ d.recurso }}</summary>
-          {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.aplicar_sancion_a_bien_prestado', prestamo_id=prestamo.id_prestamo, detalle_id=d.id_detalle), d.causas_evaluables) }}
-        </details>
-      {% endfor %}
-    </details>
-  {% endif %}
-  <details class="panel">
-    <summary>Historial del préstamo ({{ prestamo.historial|length }})</summary>
-    {{ tabla_de_historial(prestamo.historial) }}
-  </details>
-{% endif %}
 {% endblock %}

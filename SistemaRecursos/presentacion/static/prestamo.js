@@ -209,6 +209,14 @@ if (formularioPrestamo) {
   }
 
   function actualizarCondicionesDeEntrega() {
+    const autorizacion = formularioPrestamo.querySelector('[data-autorizacion-entrega]');
+    if (autorizacion) {
+      const participa = seleccionSolicitante.value === formularioPrestamo.dataset.operador
+        || (modalidad.querySelector('input:checked').value === 'GRUPAL' && participantes.has(formularioPrestamo.dataset.operador));
+      autorizacion.hidden = !participa;
+      autorizacion.querySelector('input').disabled = !participa;
+      autorizacion.querySelector('input').required = participa;
+    }
     const cerrado = consultarHorarioDeAtencionActual().cerrado;
     document.getElementById("atencion-cerrada").hidden = !cerrado;
     let faltaPolitica = false;
@@ -457,6 +465,7 @@ if (formularioPrestamo) {
       resultados.replaceChildren();
       resultados.hidden = true;
       if (!termino && !recurso) {
+        if (!mostrarIniciales) { estado.textContent = indicacionBusqueda; return; }
         const iniciales = JSON.parse(formularioPrestamo.dataset.bienesIniciales || "[]");
         for (const bien of iniciales) resultados.append(crearOpcionBien(bien, agregarBien));
         resultados.hidden = iniciales.length === 0;
@@ -500,6 +509,14 @@ if (formularioPrestamo) {
       resultados.replaceChildren();
       resultados.hidden = true;
       temporizador = setTimeout(buscarBienesDisponibles, 250);
+    });
+    const mostrarInicialesBoton = document.getElementById('mostrar-bienes-disponibles');
+    let mostrarIniciales = false;
+    mostrarInicialesBoton?.addEventListener('click', () => {
+      mostrarIniciales = !mostrarIniciales;
+      mostrarInicialesBoton.setAttribute('aria-expanded',String(mostrarIniciales));
+      mostrarInicialesBoton.textContent = mostrarIniciales ? 'Ocultar bienes disponibles' : 'Ver bienes disponibles';
+      void buscarBienesDisponibles();
     });
     campo.addEventListener("keydown", evento => {
       if (evento.key === "Enter") {

@@ -1,0 +1,37 @@
+{% from 'prestamos/acciones_solicitud.html' import acciones_solicitud, dialogo_rechazo with context %}
+  {% if solicitudes %}
+    {% set ficha_prestamo_url = url_for('prestamos.consultar_prestamo', identificador=prestamo.id_prestamo) %}
+    <details class="panel panel-tabla" id="solicitudes-ampliacion">
+      <summary>Solicitudes de ampliación</summary>
+      <div class="tabla">
+        <table>
+          <thead>
+            <tr><th>Bien</th><th>Solicitud</th><th>Estado</th><th>Resolución</th></tr>
+          </thead>
+          <tbody>
+            {% for s in solicitudes %}
+              <tr>
+                <td>{{ s.codigo_inventario }}<small>{{ s.fecha_solicitud|fecha }}</small></td>
+                <td>+{{ s.cantidad }} {{ 'horas' if s.unidad == 'HORAS' else 'días' }}<small>{{ s.motivo }}</small></td>
+                <td>{{ insignia_de_estado(s.estado) }}</td>
+                <td>
+                  {% if s.estado == 'PENDIENTE' and puede_resolver_ampliacion %}
+                    {{ acciones_solicitud(s, ficha_prestamo_url) }}
+                  {% elif s.estado != 'PENDIENTE' %}
+                    <small>Plazo anterior: {{ s.fecha_limite_anterior|fecha }}</small>
+                    {% if s.fecha_limite_nueva %}Nuevo plazo: {{ s.fecha_limite_nueva|fecha }}{% endif %}
+                    <small>{{ s.responsable_resolucion or 'Resolución automática' }} · {{ s.fecha_resolucion|fecha if s.fecha_resolucion else '—' }}</small>
+                    {% if s.observacion_resolucion %}<small>{{ s.observacion_resolucion }}</small>{% endif %}
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% endif %}
+
+
+
+{% for s in solicitudes if s.estado == 'PENDIENTE' and puede_resolver_ampliacion %}{{ dialogo_rechazo(s, ficha_prestamo_url) }}{% endfor %}

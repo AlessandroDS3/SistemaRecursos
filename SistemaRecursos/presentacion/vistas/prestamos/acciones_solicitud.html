@@ -1,0 +1,23 @@
+{% from 'parciales/formularios.html' import campo_oculto_csrf %}
+{% macro acciones_solicitud(s, volver='', estado='PENDIENTE') %}
+<form method="post" id="aprobar-solicitud-{{ s.id_solicitud }}" class="formulario" action="{{ url_for('ampliaciones.aprobar_solicitud_ampliacion',identificador=s.id_solicitud) }}">
+  {{ campo_oculto_csrf() }}
+  <input type="hidden" name="_formulario" value="aprobar-solicitud-{{ s.id_solicitud }}">
+  <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="estado_lista" value="{{ estado }}">
+  <details><summary>Observación opcional</summary><label>Observación<input name="observacion" maxlength="255"></label></details>
+  <div class="acciones"><button {% if s.impedimento %}disabled{% endif %}>Aprobar</button><button type="button" class="secundario" data-abrir-dialogo="rechazar-solicitud-{{ s.id_solicitud }}">Rechazar</button></div>
+  {% if s.impedimento %}<small>{{ s.impedimento }}</small>{% endif %}
+</form>
+{% endmacro %}
+{% macro dialogo_rechazo(s, volver='', estado='PENDIENTE') %}
+<dialog id="rechazar-solicitud-{{ s.id_solicitud }}" class="dialogo-recursos" aria-labelledby="titulo-rechazo-{{ s.id_solicitud }}">
+  <header class="cabecera-dialogo"><h2 id="titulo-rechazo-{{ s.id_solicitud }}">Rechazar solicitud #{{ s.id_solicitud }}</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
+  <form method="post" id="rechazo-solicitud-{{ s.id_solicitud }}" class="formulario" action="{{ url_for('ampliaciones.rechazar_solicitud_ampliacion',identificador=s.id_solicitud) }}">
+    {{ campo_oculto_csrf() }}<input type="hidden" name="_formulario" value="rechazo-solicitud-{{ s.id_solicitud }}">
+    <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="estado_lista" value="{{ estado }}">
+    <strong>{{ s.recurso }} · {{ s.codigo_inventario }}</strong>
+    <label>Motivo del rechazo<textarea name="observacion" maxlength="255" required>{{ valor_formulario('observacion','','rechazo-solicitud-'~s.id_solicitud) }}</textarea></label>
+    <div class="acciones"><button>Rechazar</button><button type="button" class="secundario" data-cerrar-dialogo>Cancelar</button></div>
+  </form>
+</dialog>
+{% endmacro %}

@@ -1,21 +1,50 @@
 {% from 'parciales/formularios.html' import campo_oculto_csrf %}
-{% macro formulario_de_evaluacion_de_sancion(accion, causas=none) %}
-  <form method="post" action="{{ accion }}" class="formulario">
+{% macro dialogo_de_sancion(id, titulo, endpoint) %}
+  <dialog id="{{ id }}" class="dialogo-recursos" aria-labelledby="titulo-{{ id }}">
+    <header class="cabecera-dialogo">
+      <h2 id="titulo-{{ id }}">{{ titulo }}</h2>
+      <button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button>
+    </header>
+    {% if g.error_formulario and request.endpoint == endpoint %}
+      <div class="aviso error-formulario" role="alert" tabindex="-1">
+        {{ g.error_formulario }}
+        {% if g.url_recargar_formulario %}<a href="{{ g.url_recargar_formulario }}">Cargar datos actuales</a>{% endif %}
+      </div>
+    {% endif %}
+    {{ caller() }}
+  </dialog>
+{% endmacro %}
+
+{% macro acciones_dialogo_sancion(texto, peligro=false) %}
+  <div class="acciones">
+    <button type="submit"{% if peligro %} class="boton-peligro"{% endif %}>{{ texto }}</button>
+    <button type="button" class="secundario" data-cerrar-dialogo>Cancelar</button>
+  </div>
+{% endmacro %}
+
+{% macro formulario_de_evaluacion_de_sancion(accion, causas=none, formulario='', volver='', reevaluacion=false) %}
+  <form method="post" action="{{ accion }}" class="formulario" {% if formulario %}id="{{ formulario }}"{% endif %}>
     {{ campo_oculto_csrf() }}
-    <label>Causa de la sanción
-      <select name="causa" required>
-        {% for causa, etiqueta in (('PERDIDA', 'Pérdida confirmada'), ('DANIO', 'Daño atribuible al usuario'),
-                                  ('SALIDA_NO_AUTORIZADA', 'Salida sin autorización'), ('CUSTODIA', 'Incumplimiento de custodia')) %}
-          {% if causas is none or causa in causas %}<option value="{{ causa }}">{{ etiqueta }}</option>{% endif %}
-        {% endfor %}
-      </select>
-    </label>
-    <label>Gravedad
-      <select name="gravedad" required>
-        <option value="GRAVE">Grave</option>
-        {% if g.usuario.rol == 'ADMINISTRADOR' %}<option value="MUY_GRAVE">Muy grave</option>{% endif %}
-      </select>
-    </label>
+    {% if formulario %}<input type="hidden" name="_formulario" value="{{ formulario }}">{% endif %}
+    {% if volver %}<input type="hidden" name="volver" value="{{ volver }}">{% endif %}
+    <div class="rejilla">
+      <label>Causa de la sanción
+        <select name="causa" required>
+          <option value="">Seleccionar causa</option>
+          {% for causa, etiqueta in (('PERDIDA', 'Pérdida confirmada'), ('DANIO', 'Daño atribuible al usuario'),
+                                    ('SALIDA_NO_AUTORIZADA', 'Salida sin autorización'), ('CUSTODIA', 'Incumplimiento de custodia')) %}
+            {% if causas is none or causa in causas %}<option value="{{ causa }}"{% if valor_formulario('causa','',formulario) == causa %} selected{% endif %}>{{ etiqueta }}</option>{% endif %}
+          {% endfor %}
+        </select>
+      </label>
+      <label>Gravedad
+        <select name="gravedad" required>
+          {% if reevaluacion %}<option value="">Seleccionar gravedad</option>{% endif %}
+          <option value="GRAVE">Grave</option>
+          {% if g.usuario.rol == 'ADMINISTRADOR' %}<option value="MUY_GRAVE">Muy grave</option>{% endif %}
+        </select>
+      </label>
+    </div>
     <label>Justificación
       <textarea name="motivo" maxlength="255" required></textarea>
     </label>
@@ -24,6 +53,9 @@
       Confirmo que el usuario causó un daño adicional y que la justificación lo explica.
     </label>
     <p class="suave">Confirma la falta. Excluye el desgaste normal y los daños previos.{% if g.usuario.rol != 'ADMINISTRADOR' %} Solo el administrador aplica una sanción muy grave.{% endif %}</p>
-    <button>Registrar evaluación</button>
+    {% if reevaluacion %}
+      <p class="suave">Solo el aumento de gravedad inicia un nuevo periodo de sanción.</p>
+      {{ acciones_dialogo_sancion('Registrar evaluación') }}
+    {% else %}<button>Registrar evaluación</button>{% endif %}
   </form>
 {% endmacro %}

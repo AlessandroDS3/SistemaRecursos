@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+from urllib.parse import parse_qsl, urlsplit
+from werkzeug.datastructures import MultiDict
 from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
 from presentacion.seguridad import requiere_permiso
 from presentacion.formularios import recuperar_formulario_tras_error
@@ -66,8 +68,11 @@ class ControladorPrestamo:
     @requiere_permiso('PRESTAMOS_PROPIOS_CONSULTAR', 'PRESTAMOS_GESTIONAR')
     def consultar_prestamos(self):
         gestionar = g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR')
+        filtros = request.args
+        if request.method == 'POST' and request.endpoint == 'prestamos.autorizar_operacion_propia':
+            filtros = MultiDict(parse_qsl(urlsplit(obtener_url_de_regreso_a_prestamos()).query))
         filas = self.servicio.consultar_prestamos(
-            request.args, None if gestionar else g.usuario.dni
+            filtros, None if gestionar else g.usuario.dni
         )
         return render_template(
             VISTA_PRESTAMO,
@@ -75,9 +80,10 @@ class ControladorPrestamo:
             prestamos=filas,
             gestionar=gestionar,
             estados=FILTROS_ESTADO_PRESTAMO,
+            filtros=filtros,
             volver=url_for(
                 'prestamos.consultar_prestamos',
-                **{k: request.args[k] for k in ('q', 'estado', 'pagina') if k in request.args},
+                **{k: filtros[k] for k in ('q', 'estado', 'pagina') if k in filtros},
             ),
         )
 
@@ -86,7 +92,7 @@ class ControladorPrestamo:
     def autorizar_operacion_propia(self):
         identificador = self.servicio.autorizar_operacion_propia(request.form, g.usuario.id_usuario)
         flash(f'Autorización #{identificador}. Es válida para un uso durante 24 horas.')
-        return redirect(url_for('prestamos.consultar_prestamos'))
+        return redirect(obtener_url_de_regreso_a_prestamos())
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     def consultar_bienes_disponibles(self):

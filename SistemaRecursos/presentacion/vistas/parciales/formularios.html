@@ -40,8 +40,8 @@
     {% if error %}<small class="error-campo" id="{{ identificador }}-error">{{ error }}</small>{% endif %}
   </label>
 {% endmacro %}
-{% macro tabla_de_historial(filas) %}
-  <h2>Historial</h2>
+{% macro tabla_de_historial(filas, mostrar_titulo=true) %}
+  {% if mostrar_titulo %}<h2>Historial</h2>{% endif %}
   <div class="tabla">
     <table>
       <thead>

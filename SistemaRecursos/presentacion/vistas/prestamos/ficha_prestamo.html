@@ -1,0 +1,96 @@
+{% set solicitudes = solicitudes or [] %}
+{% set bienes_pendientes_de_devolucion = prestamo.detalles|rejectattr('fecha_devolucion')|rejectattr('fecha_regularizacion')|list %}
+{% set recepcion_propia = g.usuario.dni == prestamo.dni_persona or prestamo.participantes|selectattr('dni_persona','equalto',g.usuario.dni)|list %}
+{% set bienes_prestados_pendientes = bienes_pendientes_de_devolucion|selectattr('estado_bien','equalto','PRESTADO')|list %}
+{% set bienes_ampliables = bienes_prestados_pendientes|rejectattr('ampliado')|selectattr('fecha_limite_devolucion','gt',ahora)|list %}
+{% set detalles_con_solicitud_pendiente = solicitudes|selectattr('estado','equalto','PENDIENTE')|map(attribute='id_detalle')|list %}
+{% set bienes_para_solicitar_ampliacion = bienes_ampliables|rejectattr('id_detalle','in',detalles_con_solicitud_pendiente)|list %}
+{% set puede_resolver_ampliacion = gestionar and not recepcion_propia %}
+{% set recibir = gestionar and bienes_pendientes_de_devolucion %}
+<a class="regreso-vista" href="{{ volver }}">Volver a préstamos</a>
+<div class="cabecera"><div><p class="etiqueta">{{ prestamo.tipo_prestamo|capitalize }}</p><h1>Préstamo #{{ prestamo.id_prestamo }}</h1></div>{{ insignia_de_estado(prestamo.estado_actual) }}</div>
+<section class="panel">
+  <div class="ficha-resumen">
+    <div><small>Titular</small><strong>{{ prestamo.solicitante }}</strong><small>DNI: {{ prestamo.dni_persona }}</small></div>
+    <div><small>Fecha de entrega</small><span>{{ prestamo.fecha_entrega|fecha }}</span></div>
+    <div><small>Registrado por</small><span>{{ prestamo.encargado_nombre|default('DNI: '~prestamo.dni_encargado,true) }}</span></div>
+  </div>
+  {% if prestamo.participantes or prestamo.observaciones %}<details><summary>Integrantes y observaciones</summary>
+    {% if prestamo.participantes %}<ul>{% for p in prestamo.participantes %}<li>{{ p.nombre }} · {{ p.dni_persona }}</li>{% endfor %}</ul>{% endif %}
+    {% if prestamo.observaciones %}<p>{{ prestamo.observaciones }}</p>{% endif %}
+  </details>{% endif %}
+</section>
+<section class="panel panel-tabla" id="devolucion">
+  <h2 id="titulo-devolucion">Bienes del préstamo</h2>
+  {% if recibir %}<p class="suave ayuda-recepcion">Selecciona los bienes recibidos e indica su condición.{% if recepcion_propia %} Otro operador evaluará los daños de este préstamo.{% endif %}</p>
+    <form method="post" id="recepcion-prestamo" data-recepcion-prestamo action="{{ url_for('prestamos.registrar_devolucion',identificador=prestamo.id_prestamo) }}">
+      {{ campo_oculto_csrf() }}<input type="hidden" name="_formulario" value="recepcion-prestamo"><input type="hidden" name="volver" value="{{ volver }}">
+  {% endif %}
+  <div class="tabla tabla-teclado" role="region" aria-labelledby="titulo-devolucion"><table>
+    <thead><tr>{% if recibir %}<th scope="col">Recibir</th>{% endif %}<th scope="col">Bien material</th><th scope="col">Fecha límite</th><th scope="col">Situación</th><th scope="col">Sanción</th><th scope="col">Acciones</th></tr></thead>
+    {% for d in prestamo.detalles %}
+      {% set pendiente = not d.fecha_devolucion and not d.fecha_regularizacion %}
+      {% set seleccionado = request.endpoint == 'prestamos.registrar_devolucion' and d.id_detalle|string in request.form.getlist('detalles') %}
+      {% set puede_solicitar = g.usuario.tiene_permiso('PRESTAMOS_PROPIOS_CONSULTAR') and prestamo.dni_persona == g.usuario.dni and d in bienes_para_solicitar_ampliacion %}
+      {% set puede_ampliar = puede_resolver_ampliacion and d in bienes_para_solicitar_ampliacion %}
+      {% set puede_perdida = gestionar and not recepcion_propia and d in bienes_prestados_pendientes %}
+      {% set puede_evaluar = gestionar and not recepcion_propia and d.causas_evaluables %}
+      {% set puede_rectificar = gestionar and not recepcion_propia and g.usuario.rol == 'ADMINISTRADOR' and g.usuario.tiene_permiso('USUARIOS_GESTIONAR') and d.puede_rectificar %}
+      {% set puede_sancion = gestionar and g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR') and d.id_sancion %}
+      <tbody data-fila-devolucion>
+        <tr>
+          {% if recibir %}<td>{% if pendiente %}<input type="checkbox" name="detalles" value="{{ d.id_detalle }}" aria-label="Recibir {{ d.codigo_inventario }}" {% if seleccionado %}checked{% endif %}>{% endif %}</td>{% endif %}
+          <td><strong>{{ d.codigo_inventario }}</strong><small>{{ d.recurso }}</small>
+            <details class="datos-entrega"><summary>Ver entrega y recepción</summary><dl>
+              {% if not puede_solicitar and not puede_ampliar %}
+              <dt>Ampliación</dt><dd>{% if d.fecha_regularizacion %}El bien está regularizado.{% elif d.fecha_devolucion %}El bien ya fue devuelto.{% elif d.estado_bien == 'PERDIDO' %}El bien está reportado como perdido.{% elif d.fecha_limite_devolucion <= ahora %}El plazo está vencido.{% elif d.ampliado %}Este bien ya recibió su única ampliación.{% elif d.id_detalle in detalles_con_solicitud_pendiente %}Primero debe resolverse la solicitud pendiente.{% elif recepcion_propia and gestionar %}Debe ampliar o resolver otro operador.{% else %}Solo el titular puede solicitar una ampliación.{% endif %}</dd>
+              {% endif %}
+              <dt>Condición de entrega</dt><dd>{{ texto_estado(d.condicion_entrega) if d.condicion_entrega else '—' }}</dd>
+              {% if d.observaciones_entrega %}<dt>Observaciones de entrega</dt><dd>{{ d.observaciones_entrega }}</dd>{% endif %}
+              {% if d.fecha_devolucion %}<dt>Recepción</dt><dd>{{ d.fecha_devolucion|fecha }} · {{ texto_estado(d.condicion_devolucion) if d.condicion_devolucion else '—' }}</dd>{% endif %}
+              {% if d.observaciones_devolucion %}<dt>Observaciones de recepción</dt><dd>{{ d.observaciones_devolucion }}</dd>{% endif %}
+              {% if d.evaluacion_danio %}<dt>Evaluación del daño</dt><dd>{{ d.evaluacion_danio|replace('_',' ')|capitalize }}</dd>{% endif %}
+              {% if d.fecha_regularizacion %}<dt>Reposición aceptada</dt><dd>{{ d.fecha_regularizacion|fecha }}. El original no fue devuelto.</dd>{% endif %}
+              {% if d.estado_sancion %}<dt>Sanción</dt><dd>#{{ d.id_sancion }} · {{ texto_estado(d.causa_sancion|default('')) }} · {{ texto_estado(d.gravedad) }} · {{ texto_estado(d.estado_sancion) }}{% if d.fecha_fin_sancion %} · {{ d.fecha_fin_sancion|fecha }}{% endif %}</dd>{% endif %}
+            </dl></details>
+          </td>
+          <td>{{ d.fecha_limite_devolucion|fecha }}</td>
+          <td>{{ insignia_de_estado(d.situacion_detalle|default('REGULARIZADO' if d.fecha_regularizacion else 'DEVUELTO' if d.fecha_devolucion else 'PERDIDO' if d.estado_bien == 'PERDIDO' else 'VENCIDO' if d.fecha_limite_devolucion < ahora else 'PENDIENTE')) }}
+            {% if d.fecha_devolucion %}<small>{{ d.fecha_devolucion|fecha }} · {{ texto_estado(d.condicion_devolucion) if d.condicion_devolucion else '' }}</small>{% endif %}
+            {% for s in solicitudes if s.id_detalle == d.id_detalle %}<small>Solicitud #{{ s.id_solicitud }} · {{ texto_estado(s.estado) }}</small>{% endfor %}
+          </td>
+          <td>{% if d.estado_sancion %}{{ insignia_de_estado(d.gravedad) }} {{ insignia_de_estado(d.estado_sancion) }}{% else %}Sin sanción{% endif %}</td>
+          <td>{% if (gestionar and pendiente) or puede_solicitar or puede_ampliar or puede_perdida or puede_evaluar or puede_rectificar or puede_sancion %}
+            <details class="menu-acciones-bien"><summary aria-label="Acciones de {{ d.codigo_inventario }}">⋯</summary><div class="opciones-acciones-bien">
+              {% if gestionar and pendiente %}<button type="button" data-abrir-dialogo="discrepancia-bien-{{ d.id_detalle }}">Registrar discrepancia</button>{% endif %}
+              {% if puede_solicitar %}<button type="button" data-abrir-dialogo="solicitud-bien-{{ d.id_detalle }}">Solicitar ampliación</button>{% endif %}
+              {% if puede_ampliar %}<button type="button" data-abrir-dialogo="ampliacion-bien-{{ d.id_detalle }}">Ampliar plazo</button>{% endif %}
+              {% if puede_perdida %}<button type="button" data-abrir-dialogo="perdida-bien-{{ d.id_detalle }}">Reportar pérdida</button>{% endif %}
+              {% if puede_evaluar %}<button type="button" data-abrir-dialogo="evaluacion-bien-{{ d.id_detalle }}">Evaluar falta</button>{% endif %}
+              {% if puede_rectificar %}<button type="button" data-abrir-dialogo="rectificacion-bien-{{ d.id_detalle }}">Rectificar devolución</button>{% endif %}
+              {% if puede_sancion %}<a href="{{ url_for('sanciones.consultar_sancion',identificador=d.id_sancion,volver=volver,origen='prestamo') }}">Gestionar sanción</a>{% endif %}
+            </div></details>
+          {% else %}<span class="suave">—</span>{% endif %}</td>
+        </tr>
+        {% if recibir and pendiente %}<tr data-campos-recepcion {% if not seleccionado %}hidden{% endif %}><td colspan="6"><fieldset {% if not seleccionado %}disabled{% endif %} class="campos-recepcion"><legend>Recibir {{ d.codigo_inventario }}</legend><div class="rejilla">
+          <label>Condición al recibir<select name="condicion_{{ d.id_detalle }}" required>
+            <option value="">Seleccionar condición</option>{% for valor in ('BUENO','DANADO') %}<option value="{{ valor }}" {% if valor_formulario('condicion_'~d.id_detalle) == valor %}selected{% endif %}>{{ texto_estado(valor) }}</option>{% endfor %}
+          </select></label>
+          {{ campo_de_formulario('observacion_'~d.id_detalle,'Observación de devolución') }}
+          {% if not recepcion_propia %}<label data-evaluacion-danio>Evaluación del daño<select name="evaluacion_danio_{{ d.id_detalle }}">
+            <option value="">Seleccionar evaluación</option>{% for valor,texto in (('NO_ATRIBUIBLE','No atribuible al usuario'),('SIN_DETERMINAR','Por determinar'),('ATRIBUIBLE','Atribuible al usuario')) %}<option value="{{ valor }}" {% if valor_formulario('evaluacion_danio_'~d.id_detalle) == valor %}selected{% endif %}>{{ texto }}</option>{% endfor %}
+          </select><small>El desgaste, las fallas ajenas al uso y el daño previo no se sancionan.</small></label>
+          {% else %}<input type="hidden" name="evaluacion_danio_{{ d.id_detalle }}" value="SIN_DETERMINAR">{% endif %}
+        </div></fieldset></td></tr>{% endif %}
+      </tbody>
+    {% endfor %}
+  </table></div>
+  {% if recibir %}
+    {% if recepcion_propia %}<div data-autorizacion-recepcion>{{ campo_de_formulario('autorizacion','N.º de autorización de otro administrador',tipo='number',requerido=true) }}</div>{% endif %}
+    <div class="acciones acciones-recepcion"><button data-registrar-recepcion>Registrar devolución</button></div>
+    </form>
+  {% endif %}
+</section>
+{% include 'prestamos/solicitudes_en_prestamo.html' %}
+{% include 'prestamos/dialogos_operaciones.html' %}
+<details class="panel"><summary>Historial del préstamo ({{ prestamo.historial|length }})</summary>{{ tabla_de_historial(prestamo.historial) }}</details>

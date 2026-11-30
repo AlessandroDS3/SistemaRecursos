@@ -117,6 +117,21 @@ class ServicioAplicacionPrestamo:
         if gestionar and not caso_propio:
             for detalle in prestamo['detalles']:
                 detalle['causas_evaluables'] = self._obtener_causas_evaluables(modelo, detalle)
+        for detalle in prestamo['detalles']:
+            movimiento = dict(
+                estado_anterior=detalle.pop('movimiento_anterior', None),
+                estado_nuevo=detalle.pop('movimiento_nuevo', None),
+                fecha=detalle.pop('movimiento_fecha', None), datos=detalle.pop('movimiento_datos', None),
+            )
+            existe_movimiento = detalle.pop('movimiento_id', None) is not None
+            detalle['puede_rectificar'] = bool(
+                gestionar and not caso_propio and detalle.get('fecha_devolucion')
+                and not detalle.get('fecha_regularizacion') and not detalle.get('id_sancion')
+                and existe_movimiento and movimiento['estado_anterior'] in ('PRESTADO', 'PERDIDO')
+                and movimiento['estado_nuevo'] == detalle['estado_bien']
+                and movimiento['fecha'] >= detalle['fecha_devolucion']
+                and self._movimiento_corresponde_a_devolucion(movimiento, detalle)
+            )
         prestamo['historial'] = self.repositorio.consultar_historial_estado(
             'PRESTAMO', prestamo['id_prestamo']
         )
@@ -192,7 +207,9 @@ class ServicioAplicacionPrestamo:
         entidad = Prestamo(
             dni_persona=solicitud.dni_persona, dni_encargado=solicitud.dni_encargado,
             tipo_prestamo=solicitud.tipo_prestamo, fecha_solicitud=datos_prestamo.ahora,
-            fecha_entrega=datos_prestamo.ahora, observaciones=solicitud.observaciones_registro,
+            fecha_entrega=datos_prestamo.ahora, observaciones=(
+                'Salida de la institución según la política de cada bien. ' + solicitud.observaciones
+                if reserva_origen is not None else solicitud.observaciones_registro),
             detalles=tuple(DetallePrestamo(
                 id_bien=d.id_bien, id_politica=d.id_politica,
                 fecha_limite_devolucion=d.fecha_limite_devolucion,

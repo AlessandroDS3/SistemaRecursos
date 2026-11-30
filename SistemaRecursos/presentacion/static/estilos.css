@@ -2600,15 +2600,19 @@ html [hidden], body[hidden] {
     .prestamo-historial > summary > span { flex-basis: 100%; }
 }
 /* Sanciones: estados separados y levantamiento con motivo por fila. */
-.sanciones-administracion { max-width: 1440px; }
 .busqueda-sanciones { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 20px 0; }
-.busqueda-sanciones label { width: min(100%, 445px); font-size: var(--letra-pequena); }
+.busqueda-sanciones label { flex: 1 1 240px; font-size: var(--letra-pequena); }
 .tabla-sanciones { margin-top: 0; }
-.tabla-sanciones table { min-width: 960px; }
-.tabla-sanciones thead th { font-size: var(--letra-micro); font-weight: 500; }
-.tabla-sanciones tbody th, .tabla-sanciones td { vertical-align: middle; padding: 14px; }
+.tabla-sanciones th, .tabla-sanciones td { padding: 12px clamp(7px, 1vw, 14px); }
+.tabla-sanciones thead th { white-space: normal; }
+.tabla-sanciones td { overflow-wrap: anywhere; }
+.tabla-sanciones td:last-child { overflow-wrap: normal; }
 .tabla-sanciones tbody th { font-size: var(--letra-normal); }
-.tabla-sanciones th:last-child { min-width: 315px; }
+.datos-sancion { gap: 12px 24px; }
+.seccion-sancion { border-top: 1px solid var(--borde); padding-top: 16px; margin-top: 16px; }
+.seccion-sancion h3 { margin-top: 0; }
+.motivo-sancion { white-space: pre-wrap; overflow-wrap: anywhere; }
+.acciones-sancion { margin: 16px 0; }
 .levantamiento-sancion { display: flex; align-items: center; gap: 8px; margin: 0; }
 .levantamiento-sancion label { flex: 1; min-width: 170px; margin: 0; }
 .levantamiento-sancion input { font-size: var(--letra-pequena); }

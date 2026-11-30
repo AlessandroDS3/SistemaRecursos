@@ -2,6 +2,7 @@ from flask import Blueprint, flash, g, redirect, render_template, request, url_f
 from dominio.gestion_prestamos.reserva import ESTADOS_POR_ACCION, ESTADOS_RESERVA
 from presentacion.seguridad import requiere_permiso
 from presentacion.formularios import recuperar_formulario_tras_error
+from presentacion.navegacion import obtener_url_de_regreso_a_reservas
 
 
 VISTA_RESERVA = 'prestamos/vista_reserva.html'
@@ -40,6 +41,7 @@ class ControladorReserva:
             VISTA_RESERVA,
             modo='lista',
             gestionar=gestionar,
+            volver=url_for('reservas.consultar_reservas', **{k: request.args[k] for k in ('q','estado') if k in request.args}),
             reservas=self.servicio.consultar_reservas(
                 None if gestionar else g.usuario.dni, request.args
             ),
@@ -59,7 +61,9 @@ class ControladorReserva:
             datos['participantes'] = datos.get('participantes', '').replace(',', ' ').split()
             identificador = self.servicio.registrar_reserva(datos, g.usuario.id_usuario)
             flash('Reserva registrada.')
-            return redirect(url_for('reservas.consultar_reserva', identificador=identificador))
+            volver = obtener_url_de_regreso_a_reservas()
+            parametros = dict(volver=volver) if volver != url_for('reservas.consultar_reservas') else {}
+            return redirect(url_for('reservas.consultar_reserva', identificador=identificador, **parametros))
         return self._mostrar_formulario_reserva()
 
     def _mostrar_formulario_reserva(self):
@@ -74,6 +78,7 @@ class ControladorReserva:
             lineas=lineas or [(request.args.get('id_recurso', ''), '1')],
             tipo_prestamo=request.form.get('tipo_prestamo', 'INDIVIDUAL'),
             participantes=request.form.get('participantes', ''),
+            volver=obtener_url_de_regreso_a_reservas(),
         )
 
     @requiere_permiso('RESERVAS_PROPIAS_GESTIONAR', 'PRESTAMOS_GESTIONAR')
@@ -85,12 +90,24 @@ class ControladorReserva:
             recurso for recurso in self.servicio.consultar_recursos_para_reserva(reserva['dni_persona'])
             if recurso['id_recurso'] in recursos_reservados
         ]
+        politicas = {r['id_recurso']: r for r in condiciones}
+        recursos = {}
+        for bien in reserva['bienes']:
+            recurso = recursos.setdefault(bien['id_recurso'], dict(
+                id_recurso=bien['id_recurso'], nombre=bien['recurso'], bienes=[],
+                politica=politicas.get(bien['id_recurso'], {})))
+            recurso['bienes'].append(bien)
+            if bien.get('plazo_maximo_aplicado') is not None:
+                recurso['politica'] = dict(plazo_maximo=bien['plazo_maximo_aplicado'],
+                    unidad_plazo=bien['unidad_plazo_aplicada'], permite_salida=bien['permite_salida_aplicada'])
         return render_template(
             VISTA_RESERVA,
             modo='detalle',
             gestionar=gestionar,
             reserva=reserva,
             condiciones=condiciones,
+            recursos_solicitados=list(recursos.values()),
+            volver=obtener_url_de_regreso_a_reservas(),
         )
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
@@ -128,4 +145,6 @@ class ControladorReserva:
         flash(mensajes[request.endpoint])
         if prestamo:
             return redirect(url_for('prestamos.consultar_prestamo', identificador=prestamo))
-        return redirect(url_for('reservas.consultar_reserva', identificador=identificador))
+        volver = obtener_url_de_regreso_a_reservas()
+        parametros = dict(volver=volver) if volver != url_for('reservas.consultar_reservas') else {}
+        return redirect(url_for('reservas.consultar_reserva', identificador=identificador, **parametros))

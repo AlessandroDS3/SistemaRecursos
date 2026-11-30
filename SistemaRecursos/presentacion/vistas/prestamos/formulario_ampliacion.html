@@ -1,0 +1,25 @@
+{% macro formulario_ampliacion(d, prestamo, solicitud=false) %}
+{% set prefijo = 'solicitud' if solicitud else 'ampliacion' %}
+{% set formulario = prefijo~'-'~d.id_detalle %}
+<dialog id="{{ prefijo }}-bien-{{ d.id_detalle }}" class="dialogo-recursos" aria-labelledby="titulo-{{ formulario }}">
+  <header class="cabecera-dialogo"><h2 id="titulo-{{ formulario }}">{{ 'Solicitar ampliación' if solicitud else 'Ampliar plazo' }}</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
+  <form method="post" id="{{ formulario }}" class="formulario"
+        action="{{ url_for('ampliaciones.solicitar_ampliacion' if solicitud else 'ampliaciones.ampliar_prestamo',identificador=prestamo.id_prestamo,detalle_id=d.id_detalle) }}"
+        data-ampliacion-previa="{{ url_for('ampliaciones.previsualizar_ampliacion_prestamo',identificador=prestamo.id_prestamo,detalle_id=d.id_detalle) }}" {% if solicitud %}data-solicitud-ampliacion{% endif %}>
+    {{ campo_oculto_csrf() }}
+    <input type="hidden" name="_formulario" value="{{ formulario }}">
+    <input type="hidden" name="volver" value="{{ volver }}">
+    <input type="hidden" name="fecha_actual" value="{{ d.fecha_limite_devolucion.isoformat() }}">
+    <strong>{{ d.recurso }}</strong><small>{{ d.codigo_inventario }} · Préstamo #{{ prestamo.id_prestamo }}</small>
+    <div class="ficha-resumen"><div><small>Fecha límite actual</small><strong>{{ d.fecha_limite_devolucion|fecha }}</strong></div><div><small>Ampliación máxima permitida</small><strong data-maximo-ampliacion>Consultando…</strong></div></div>
+    <div class="rejilla">
+      {{ campo_de_formulario('cantidad','Tiempo adicional',tipo='number',requerido=true,formulario=formulario) }}
+      {{ selector_de_opciones('unidad','Unidad',('HORAS','DIAS'),d.unidad_plazo,formulario=formulario) }}
+    </div>
+    <label>Motivo{{ '' if solicitud else ' (opcional)' }}<textarea name="motivo" maxlength="{{ 255 if solicitud else 120 }}" {% if solicitud %}required{% endif %}>{{ valor_formulario('motivo','',formulario) }}</textarea></label>
+    <p data-resultado-ampliacion role="status" aria-live="polite">Introduce el tiempo adicional para calcular la nueva fecha de devolución.</p>
+    {% if solicitud %}<small>La fecha vigente no cambia hasta que se apruebe la solicitud.</small>{% endif %}
+    <div class="acciones"><button type="submit">{{ 'Enviar solicitud' if solicitud else 'Ampliar plazo' }}</button><button type="button" class="secundario" data-cerrar-dialogo>Cancelar</button></div>
+  </form>
+</dialog>
+{% endmacro %}

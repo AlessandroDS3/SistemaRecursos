@@ -65,6 +65,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             {ESTADO_SQL} AS estado_actual,
             (SELECT COUNT(*) FROM detalle_prestamo d WHERE d.id_prestamo=p.id_prestamo) AS total_bienes,
             (SELECT COUNT(*) FROM detalle_prestamo d WHERE d.id_prestamo=p.id_prestamo AND d.fecha_devolucion IS NOT NULL) AS devueltos,
+            (SELECT COUNT(*) FROM detalle_prestamo d WHERE d.id_prestamo=p.id_prestamo AND d.fecha_devolucion IS NULL AND d.fecha_regularizacion IS NULL) AS pendientes,
             (SELECT MIN(d.fecha_limite_devolucion) FROM detalle_prestamo d WHERE d.id_prestamo=p.id_prestamo AND d.fecha_devolucion IS NULL AND d.fecha_regularizacion IS NULL) AS fecha_limite
             FROM prestamo p JOIN persona per ON per.dni=p.dni_persona WHERE 1=1'''
         parametros = []
@@ -147,12 +148,18 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             f'''SELECT d.*,b.estado AS estado_bien,b.codigo_inventario,
             r.nombre AS recurso,po.plazo_maximo,po.unidad_plazo,po.permite_salida,s.id_sancion,s.estado AS estado_sancion,
             s.gravedad,s.causa AS causa_sancion,s.fecha_fin AS fecha_fin_sancion,
-            CASE WHEN d.condicion_devolucion='DANADO' THEN {EVALUACION_DANIO_SQL} END AS evaluacion_danio
+            CASE WHEN d.condicion_devolucion='DANADO' THEN {EVALUACION_DANIO_SQL} END AS evaluacion_danio,
+            {SITUACION_BIEN_SQL} AS situacion_detalle,
+            ultima.id_historial_estado AS movimiento_id,ultima.estado_anterior AS movimiento_anterior,
+            ultima.estado_nuevo AS movimiento_nuevo,ultima.fecha AS movimiento_fecha,ultima.datos AS movimiento_datos
             FROM detalle_prestamo d JOIN bien_material b ON b.id_bien=d.id_bien
             JOIN recurso r ON r.id_recurso=b.id_recurso JOIN politica_prestamo po ON po.id_politica=d.id_politica
             LEFT JOIN sancion s ON s.id_sancion=(SELECT sx.id_sancion FROM sancion sx
                 WHERE sx.id_detalle=d.id_detalle
                 ORDER BY (sx.estado='ACTIVA') DESC,sx.id_sancion DESC LIMIT 1)
+            LEFT JOIN historial_estado ultima ON d.fecha_devolucion IS NOT NULL
+                AND ultima.id_historial_estado=(SELECT MAX(h.id_historial_estado) FROM historial_estado h
+                    WHERE h.entidad='BIEN_MATERIAL' AND h.id_entidad=d.id_bien)
             WHERE d.id_prestamo=%s ORDER BY b.id_bien''',
             (identificador,),
         )

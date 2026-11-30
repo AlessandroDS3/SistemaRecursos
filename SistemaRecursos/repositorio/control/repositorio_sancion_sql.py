@@ -12,7 +12,7 @@ TABLAS = '''FROM sancion s JOIN detalle_prestamo d ON d.id_detalle=s.id_detalle
 CAMPOS = '''s.*,d.id_prestamo,d.id_bien,d.id_politica,
     d.fecha_limite_devolucion,d.fecha_devolucion,d.condicion_devolucion,
     d.fecha_regularizacion AS fecha_cierre_regularizacion,b.estado AS estado_bien,
-    b.codigo_inventario,r.nombre AS recurso,r.id_recurso,po.permite_salida,
+    b.codigo_inventario,b.identificador_sistema,r.nombre AS recurso,r.id_recurso,po.permite_salida,
     pr.dni_persona,CONCAT(p.nombres,' ',p.apellidos) AS responsable'''
 
 CAMPOS_EDITABLES = (
@@ -53,7 +53,11 @@ class RepositorioSancionSQL(RepositorioSQL):
 
     def consultar_detalle_sancion(self, identificador, bloquear=False):
         fila = self.consultar_sql(
-            'SELECT ' + CAMPOS + ' ' + TABLAS + ' WHERE s.id_sancion=%s'
+            'SELECT ' + CAMPOS + ''', reposicion.id_recurso AS id_recurso_reposicion,
+            reposicion.codigo_inventario AS codigo_inventario_reposicion,
+            reposicion.identificador_sistema AS identificador_sistema_reposicion ''' + TABLAS + '''
+            LEFT JOIN bien_material reposicion ON reposicion.id_bien=s.id_bien_reposicion
+            WHERE s.id_sancion=%s'''
             + (' FOR UPDATE OF s' if bloquear else ''), (identificador,), una=True,
         )
         if fila is not None and not bloquear:

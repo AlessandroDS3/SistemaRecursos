@@ -1,0 +1,109 @@
+{% set caso_propio = g.usuario.dni == sancion.dni_persona or sancion.participantes|selectattr('dni_persona','equalto',g.usuario.dni)|list %}
+{% set administrador = g.usuario.rol == 'ADMINISTRADOR' %}
+{% set activa = sancion.estado == 'ACTIVA' %}
+{% set puede_regularizar = activa and not sancion.fecha_regularizacion and sancion.causa != 'RETRASO' and (not caso_propio or sancion.causa in ('PERDIDA', 'DANIO')) %}
+{% set puede_levantar = activa and sancion.fecha_regularizacion and not caso_propio and (sancion.gravedad == 'LEVE' or administrador) %}
+{% set puede_reevaluar = activa and not caso_propio and (sancion.gravedad != 'MUY_GRAVE' or administrador) %}
+{% set puede_corregir = not caso_propio and administrador and g.usuario.tiene_permiso('USUARIOS_GESTIONAR') %}
+{% set puede_anular = puede_corregir and sancion.estado != 'ANULADA' %}
+{% set puede_recuperar = puede_corregir and sancion.causa == 'PERDIDA' and sancion.id_bien_reposicion and sancion.estado_bien == 'PERDIDO' and not sancion.fecha_recuperacion_original %}
+{% set requiere_devolucion = activa and not sancion.fecha_regularizacion and sancion.causa == 'RETRASO' %}
+{% set lista_url = url_for('sanciones.consultar_sanciones', **filtros_sanciones) %}
+
+{% if origen == 'prestamo' %}
+  <a class="regreso-vista" href="{{ prestamo_url }}">Volver al préstamo</a>
+{% else %}
+  <a class="regreso-vista" href="{{ lista_url }}">Volver a sanciones</a>
+{% endif %}
+<div class="cabecera">
+  <h1>Sanción #{{ sancion.id_sancion }}</h1>
+  <span>{{ insignia_de_estado(sancion.gravedad) }} {{ insignia_de_estado(sancion.estado) }}</span>
+</div>
+
+<section class="panel">
+  <h2>Datos de la sanción</h2>
+  <div class="ficha-resumen datos-sancion">
+    <div><small>Responsable</small><strong>{{ sancion.responsable }}</strong><small>DNI: {{ sancion.dni_persona }}</small></div>
+    <div><small>Préstamo</small><a href="{{ prestamo_url }}">#{{ sancion.id_prestamo }}</a></div>
+    <div><small>Causa</small>{{ texto_estado(sancion.causa) }}</div>
+    <div><small>Fecha de aplicación</small>{{ sancion.fecha|fecha }}</div>
+    {% if sancion.fecha_inicio_nivel and sancion.fecha_inicio_nivel != sancion.fecha %}
+      <div><small>Inicio de la sanción vigente</small>{{ sancion.fecha_inicio_nivel|fecha }}</div>
+    {% endif %}
+    <div><small>Fecha de finalización</small>{{ sancion.fecha_fin|fecha if sancion.fecha_fin else 'Sin vencimiento automático' }}</div>
+    <div><small>Fecha de devolución</small>{{ sancion.fecha_devolucion|fecha }}</div>
+    <div><small>Regularización</small>{{ texto_estado(sancion.tipo_regularizacion) if sancion.tipo_regularizacion else 'Pendiente' }}</div>
+    {% if sancion.fecha_regularizacion %}<div><small>Fecha de regularización</small>{{ sancion.fecha_regularizacion|fecha }}</div>{% endif %}
+    <div><small>Motivo</small><div class="motivo-sancion">{{ sancion.motivo }}</div></div>
+  </div>
+  {% if sancion.participantes %}
+    <p>Integrantes afectados</p>
+    <ul>{% for p in sancion.participantes %}<li>{{ p.nombre }} · {{ p.dni_persona }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if sancion.observacion_regularizacion %}
+    <p><strong>Observación de regularización</strong></p>
+    <p class="motivo-sancion">{{ sancion.observacion_regularizacion }}</p>
+  {% endif %}
+  <div class="rejilla seccion-sancion">
+    <div>
+      <h3>Bien original</h3>
+      <strong>{{ sancion.recurso }}</strong>
+      <div><a href="{{ url_for('bienes.consultar_bien_material', identificador=sancion.id_bien) }}">{{ sancion.codigo_inventario }}</a></div>
+      <small>ID recurso: {{ sancion.id_recurso }} · ID bien: {{ sancion.id_bien }}</small>
+      <div><small>Identificador del sistema: {{ sancion.identificador_sistema }}</small></div>
+    </div>
+    <div>
+      <h3>Estado del bien</h3>
+      {{ insignia_de_estado(sancion.estado_bien) }}
+      {% if sancion.fecha_recuperacion_original %}<div><small>Fecha de recuperación del original: {{ sancion.fecha_recuperacion_original|fecha }}</small></div>{% endif %}
+    </div>
+    {% if sancion.id_bien_reposicion %}
+      <div>
+        <h3>Bien de reposición</h3>
+        <div><a href="{{ url_for('bienes.consultar_bien_material', identificador=sancion.id_bien_reposicion) }}">{{ sancion.codigo_inventario_reposicion }}</a></div>
+        <small>ID recurso: {{ sancion.id_recurso_reposicion }} · ID bien: {{ sancion.id_bien_reposicion }}</small>
+        <div><small>Identificador del sistema: {{ sancion.identificador_sistema_reposicion }}</small></div>
+      </div>
+    {% endif %}
+  </div>
+  {% if not activa and (sancion.fecha_cierre or sancion.justificacion_cierre) %}
+    <div class="seccion-sancion">
+      <h3>Cierre de la sanción</h3>
+      {% if sancion.fecha_cierre %}<p>{{ sancion.fecha_cierre|fecha }}</p>{% endif %}
+      {% if sancion.justificacion_cierre %}<p class="motivo-sancion">{{ sancion.justificacion_cierre }}</p>{% endif %}
+    </div>
+  {% endif %}
+  {% if sancion.posible_perdida %}<p class="aviso" role="status">El plazo adicional venció. El encargado debe verificar la posible pérdida.</p>{% endif %}
+  {% if sancion.revisar_custodia %}<p class="aviso" role="status">El bien de uso interno quedó pendiente al cierre. Verifica la custodia antes de determinar si hubo una salida sin autorización.</p>{% endif %}
+  {% if sancion.revision_administrador %}<p class="aviso" role="status">La sanción grave venció sin regularización. El bloqueo sigue activo. Requiere revisión del administrador.</p>{% endif %}
+</section>
+
+{% if activa and caso_propio %}<p class="aviso">Otro responsable autorizado debe revisar esta sanción.</p>{% endif %}
+{% if activa and sancion.pendiente_de_cumplimiento %}
+  <p class="aviso" role="status">El plazo y la regularización están completos. La próxima revisión marcará la sanción como cumplida.
+    <a href="{{ url_for('sanciones.consultar_sancion', identificador=sancion.id_sancion, **contexto_sancion) }}">Actualizar estado</a>
+  </p>
+{% endif %}
+{% if activa and sancion.fecha_regularizacion and not caso_propio and not puede_levantar %}
+  {% if sancion.gravedad == 'GRAVE' %}
+    <p>La sanción puede cumplirse al terminar el plazo. Solo un administrador puede levantarla.</p>
+  {% else %}
+    <p>La sanción está pendiente de una decisión del administrador.</p>
+  {% endif %}
+{% endif %}
+{% if requiere_devolucion or puede_regularizar or puede_levantar or puede_reevaluar or puede_anular or puede_recuperar %}
+  <div class="acciones acciones-sancion">
+    {% if requiere_devolucion %}<a class="boton" href="{{ prestamo_url }}">Registrar devolución en el préstamo</a>{% endif %}
+    {% if puede_regularizar %}<button type="button" data-abrir-dialogo="regularizar-sancion">Aceptar regularización</button>{% endif %}
+    {% if puede_levantar %}<button type="button" data-abrir-dialogo="levantar-sancion">Levantar sanción</button>{% endif %}
+    {% if puede_reevaluar %}<button type="button" class="secundario" data-abrir-dialogo="reevaluar-sancion">Reevaluar sanción</button>{% endif %}
+    {% if puede_anular %}<button type="button" class="secundario" data-abrir-dialogo="anular-sancion">Anular sanción por error</button>{% endif %}
+    {% if puede_recuperar %}<button type="button" class="secundario" data-abrir-dialogo="recuperar-original">Registrar recuperación del original</button>{% endif %}
+  </div>
+{% endif %}
+{% include 'control/parciales/operaciones_sancion.html' %}
+<details class="panel">
+  <summary>Historial de la sanción</summary>
+  {{ tabla_de_historial(sancion.historial, mostrar_titulo=false) }}
+</details>
+{% if origen == 'prestamo' %}<a href="{{ lista_url }}">Ver sanciones</a>{% endif %}

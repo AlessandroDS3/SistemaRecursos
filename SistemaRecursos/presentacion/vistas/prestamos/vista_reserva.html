@@ -1,9 +1,13 @@
 {% extends "base.html" %}
 {% from 'parciales/formularios.html' import campo_oculto_csrf,campo_de_formulario,tabla_de_historial %}
 {% from 'parciales/componentes.html' import insignia_de_estado as etiqueta_estado %}
+{% block scripts %}
+<link rel="stylesheet" href="{{ url_for('static',filename='reserva.css') }}">
+<script src="{{ url_for('static',filename='reserva.js') }}" defer></script>
+{% endblock %}
 {% macro fila_de_recurso(recursos, seleccionado='', cantidad='1') %}
   <div data-linea-reserva>
-    <div class="rejilla filtros-tres">
+    <div class="rejilla campos-recurso-reserva">
       <label>Recurso
         <select name="id_recurso" data-condiciones-reserva required>
           <option value="">Selecciona un recurso</option>
@@ -14,6 +18,10 @@
                     {% if seleccionado==r.id_recurso|string %}selected{% endif %}>{{ r.nombre }}</option>
           {% endfor %}
         </select>
+        <span class="selector-recurso-reserva" data-buscador-recurso hidden>
+          <input type="search" role="combobox" aria-label="Buscar recurso" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Escribe para buscar un recurso">
+          <span class="opciones-recurso-reserva" role="listbox" aria-label="Recursos" hidden></span>
+        </span>
       </label>
       <label>Cantidad<input type="number" name="cantidad" min="1" max="100" step="1" value="{{ cantidad }}" required></label>
       <div class="acciones"><button type="button" class="secundario" data-quitar-recurso>Quitar</button></div>
@@ -26,14 +34,10 @@
     <div class="cabecera">
       <h1>{{ 'Reservas' if gestionar else 'Mis reservas' }}</h1>
       {% if g.usuario.tiene_permiso("RESERVAS_PROPIAS_GESTIONAR") %}
-        <a class="boton" href="{{ url_for('reservas.registrar_reserva') }}">Nueva reserva</a>
-      {% endif %}
-      {% if g.usuario.tiene_permiso("CATALOGO_CONSULTAR") %}
-        <a class="boton secundario" href="{{ url_for('recursos.consultar_recursos') }}">Buscar recurso</a>
+        <a class="boton" href="{{ url_for('reservas.registrar_reserva',volver=volver) }}">Nueva reserva</a>
       {% endif %}
     </div>
-    <form class="filtros filtros-bloque">
-      <div class="rejilla dos-columnas">
+    <form class="filtros filtros-reservas">
         <label>
           Buscar reserva
           <input type="search"
@@ -53,7 +57,6 @@
           {% endfor %}
           </select>
         </label>
-      </div>
       <div class="acciones">
         <button>Buscar</button>
         <a href="{{ url_for('reservas.consultar_reservas') }}">Limpiar filtros</a>
@@ -77,12 +80,12 @@
           <tbody>
             {% for r in reservas %}
               <tr>
-                <td>#{{ r.id_reserva }}<small>{{ 'Grupal' if r.participantes else 'Individual' }}</small></td>
+                <td>#{{ r.id_reserva }}<small>{{ 'Grupal' if r.participantes else 'Individual' }}</small><small>{{ r.fecha_solicitud|fecha }}</small></td>
                 <td>
                   {{ r.solicitante }}
                   <small>{{ r.dni_persona }}</small>
                 </td>
-                <td>{{ r.recursos }}{% if r.cantidad_bienes > 1 %}<small>{{ r.cantidad_bienes }} bienes</small>{% endif %}</td>
+                <td>{{ r.recursos }}<small>{{ r.cantidad_bienes }} {{ 'bien' if r.cantidad_bienes == 1 else 'bienes' }}</small></td>
                 <td>{{ r.fecha_requerida|fecha }}</td>
                 <td>{{ etiqueta_estado(r.estado) }}{% if r.posicion and r.cantidad_bienes == 1 %}
                   <small>Posición en cola: {{ r.posicion }}</small>
@@ -90,8 +93,8 @@
                 <td>{{ r.fecha_limite_vencimiento|fecha }}</td>
                 <td>
                   <a class="boton secundario"
-                     href="{{ url_for('reservas.consultar_reserva',identificador=r.id_reserva) }}"
-                     aria-label="Ver reserva {{ r.id_reserva }}">Ver</a>
+                     href="{{ url_for('reservas.consultar_reserva',identificador=r.id_reserva,volver=volver) }}"
+                     >{{ 'Atender' if gestionar and r.estado == 'EN_ESPERA' else 'Entregar' if gestionar and r.estado == 'LISTA_PARA_RETIRO' else 'Ver' }}</a>
                 </td>
               </tr>
             {% else %}
@@ -104,9 +107,11 @@
       </div>
     </section>
 {% elif modo=="formulario" %}
+  <a class="regreso-vista" href="{{ volver }}">Volver a reservas</a>
   <h1>Nueva reserva</h1>
   <form method="post" class="formulario panel" data-formulario-reserva>
     {{ campo_oculto_csrf() }}
+    <input type="hidden" name="volver" value="{{ volver }}">
     <div class="rejilla dos-columnas">
       <label>Tipo de reserva
         <select name="tipo_prestamo">
@@ -116,7 +121,7 @@
       </label>
       {{ campo_de_formulario('fecha_requerida','Fecha y hora de retiro (hora de Lima)',tipo='datetime-local',requerido=true) }}
     </div>
-    <label data-integrantes-reserva>DNI de los integrantes, separados por comas
+    <label data-integrantes-reserva {% if tipo_prestamo != 'GRUPAL' %}hidden{% endif %}>DNI de los integrantes, separados por comas
       <input name="participantes" value="{{ participantes }}" maxlength="999" autocomplete="off">
       <small>Cada bien ocupa un cupo de cada integrante, incluido el titular.</small>
     </label>
@@ -127,143 +132,22 @@
       </div>
       <template data-plantilla-recurso>{{ fila_de_recurso(recursos) }}</template>
       <button type="button" class="secundario" data-agregar-recurso>Agregar recurso</button>
+      <small data-cantidad-reserva aria-live="polite"></small>
     </fieldset>
     {% set horario = recursos|first %}
     {% if horario and horario.dias_atencion %}<p class="suave">Atención de {{ horario.dias_atencion|dias_atencion_texto }}, de {{ horario.hora_apertura|hora }} a {{ horario.hora_cierre|hora }}.</p>{% endif %}
     <p>Reserva con hasta 7 días de anticipación. Los bienes se recogen juntos.</p>
     {{ campo_de_formulario('observaciones','Observaciones',maximo=220) }}
     <label class="check">
-      <input type="checkbox" name="salida_solicitada" value="1">
-      Uso fuera de la institución
-    </label>
-    <label class="check">
       <input type="checkbox" name="acepta_condiciones" value="1" required>
       He revisado las condiciones del préstamo.
     </label>
     <div class="acciones">
       <button>Registrar reserva</button>
-      <a href="{{ url_for('reservas.consultar_reservas') }}">Cancelar</a>
+      <a href="{{ volver }}">Cancelar</a>
     </div>
   </form>
 {% else %}
-  <a class="regreso-vista" href="{{ url_for('reservas.consultar_reservas') }}">{{ 'Volver a reservas' if gestionar else 'Volver a mis reservas' }}</a>
-  <div class="cabecera">
-    {% set bienes = reserva.bienes %}
-    {% set integrantes = reserva.participantes|default([]) %}
-    <div><p class="etiqueta">Reserva #{{ reserva.id_reserva }}</p><h1>{{ bienes[0].recurso if bienes|length == 1 else 'Reserva de ' ~ bienes|length ~ ' bienes' }}</h1></div>
-    {{ etiqueta_estado(reserva.estado) }}
-  </div>
-  {% set pendiente = reserva.estado in estados_por_accion.cancelar %}
-  {% set lista = reserva.estado in estados_por_accion.entregar %}
-  {% set ventana = reserva.ventana_atencion %}
-  {% set prestamo_vinculado = reserva.estado == 'ATENDIDA' and reserva.id_prestamo_ref %}
-  {% if pendiente or prestamo_vinculado %}
-    <section class="panel" aria-labelledby="estado-atencion-reserva">
-      <h2 id="estado-atencion-reserva">{{ ('Atender reserva' if gestionar else 'Estado de atención') if pendiente else 'Resultado de la reserva' }}</h2>
-      {% if prestamo_vinculado %}
-        <a class="boton" href="{{ url_for('prestamos.consultar_prestamo',identificador=reserva.id_prestamo_ref) }}">Ver préstamo</a>
-      {% elif ventana == 'VENCIDA' %}
-        <p>Plazo vencido el {{ reserva.fecha_limite_vencimiento|fecha }}.</p>
-      {% elif lista %}
-        {% if reserva.fecha_limite_vencimiento %}<p><strong>Recoger antes del {{ reserva.fecha_limite_vencimiento|fecha }}.</strong></p>{% endif %}
-        {% if gestionar %}
-          <form method="post" class="formulario" action="{{ url_for('reservas.entregar_reserva',identificador=reserva.id_reserva) }}">
-            {{ campo_oculto_csrf() }}
-            <label class="check">
-              <input type="checkbox" name="acepta_condiciones" value="1" required>
-              He comunicado las condiciones del préstamo al solicitante.
-            </label>
-            {% for bien in bienes if bien.id_bien %}
-              {{ campo_de_formulario('observacion_entrega_'~bien.id_bien, 'Observación de entrega · '~bien.codigo_inventario) }}
-            {% endfor %}
-            {% if g.usuario.dni == reserva.dni_persona or g.usuario.dni in integrantes %}
-              {{ campo_de_formulario('autorizacion','N.º de autorización de otro administrador',tipo='number',requerido=true) }}
-            {% endif %}
-            <button>Entregar y registrar préstamo</button>
-          </form>
-        {% endif %}
-      {% elif gestionar %}
-        <p>Prepara {{ 'todos los bienes' if bienes|length > 1 else 'el bien' }} según el turno y la disponibilidad.</p>
-        <form method="post" action="{{ url_for('reservas.preparar_reserva',identificador=reserva.id_reserva) }}">
-          {{ campo_oculto_csrf() }}
-          <button>{{ 'Preparar bienes' if bienes|length > 1 else 'Preparar bien' }}</button>
-        </form>
-      {% else %}
-        <p>Recoge {{ 'todos los bienes' if bienes|length > 1 else 'el bien' }} cuando la reserva esté lista.</p>
-      {% endif %}
-    </section>
-  {% endif %}
-  <section class="panel">
-    <h2>Datos de la reserva</h2>
-    <p class="suave">Fechas y horarios en hora de Lima.</p>
-    <dl class="datos-vista">
-    {% if gestionar or integrantes %}<dt>Titular</dt><dd>{{ reserva.solicitante }} · DNI: {{ reserva.dni_persona }}</dd>{% endif %}
-    <dt>Tipo de reserva</dt><dd>{{ 'Grupal' if integrantes else 'Individual' }}</dd>
-    {% if integrantes %}<dt>DNI de los integrantes</dt><dd>{{ integrantes|join(', ') }}</dd>{% endif %}
-    <dt>Fecha de solicitud</dt><dd>{{ reserva.fecha_solicitud|fecha }}</dd>
-    <dt>Retiro solicitado</dt><dd>{{ reserva.fecha_requerida|fecha }}</dd>
-    {% if not lista and pendiente and reserva.fecha_limite_vencimiento %}
-      <dt>Fin del plazo de espera</dt><dd>{{ reserva.fecha_limite_vencimiento|fecha }}</dd>
-    {% endif %}
-    <dt>Bienes</dt>
-    <dd><ul>{% for bien in bienes %}<li>{{ bien.recurso }} · {{ bien.codigo_inventario or 'Pendiente' }}</li>{% endfor %}</ul></dd>
-    <dt>Fecha de preparación</dt>
-    <dd>{{ reserva.fecha_preparacion|fecha }}</dd>
-    <dt>Uso solicitado</dt>
-    <dd>{{ 'Fuera de la institución' if reserva.salida_solicitada else 'Dentro de la institución' }}</dd>
-    <dt>Observaciones</dt>
-    <dd>
-      {{ reserva.observaciones or '—' }}
-    </dd>
-    </dl>
-  </section>
-  <details class="panel" {% if lista and gestionar %}open{% endif %}>
-    <summary>Condiciones del préstamo</summary>
-    {% for politica in condiciones %}
-      <p><strong>{{ politica.nombre }}</strong>
-        {% if politica.plazo_maximo %}· Plazo máximo de {{ politica.plazo_maximo }} {{ politica.unidad_plazo|lower }}. Salida de la institución {{ 'permitida' if politica.permite_salida else 'no permitida' }}.
-        {% else %}· Sin política vigente.{% endif %}
-      </p>
-    {% else %}<p>Sin políticas vigentes para esta reserva.</p>{% endfor %}
-    {% if condiciones and condiciones[0].dias_atencion %}
-      {% set horario = condiciones[0] %}
-      <p class="suave">Atención de {{ horario.dias_atencion|dias_atencion_texto }}, de {{ horario.hora_apertura|hora }} a {{ horario.hora_cierre|hora }}. Los préstamos por horas terminan al cierre.</p>
-    {% endif %}
-  </details>
-  {% if pendiente and (gestionar or g.usuario.dni == reserva.dni_persona) %}
-  <details class="panel">
-    <summary>Otras acciones</summary>
-    {% if reserva.estado in estados_por_accion.cancelar %}
-      <form method="post"
-            data-confirmar="¿Deseas cancelar esta reserva?"
-            action="{{ url_for('reservas.cancelar_reserva',identificador=reserva.id_reserva) }}">
-        {{ campo_oculto_csrf() }}
-        <button class="secundario">Cancelar reserva</button>
-      </form>
-    {% endif %}
-  {% if gestionar and reserva.estado in estados_por_accion.rechazar %}
-    <form class="filtros"
-          method="post"
-          action="{{ url_for('reservas.rechazar_reserva',identificador=reserva.id_reserva) }}">
-      {{ campo_oculto_csrf() }}
-      {{ campo_de_formulario('motivo','Motivo de rechazo',requerido=true) }}
-      <button class="secundario">Rechazar reserva</button>
-    </form>
-  {% endif %}
-  {% if gestionar and ventana == 'VENCIDA' and reserva.estado in estados_por_accion.expirar %}
-    <details class="panel">
-      <summary>Registrar vencimiento</summary>
-      <form method="post"
-            class="filtros"
-            action="{{ url_for('reservas.expirar_reserva',identificador=reserva.id_reserva) }}">
-        {{ campo_oculto_csrf() }}
-        {{ campo_de_formulario('motivo','Motivo',requerido=true) }}
-        <button class="secundario">Registrar vencimiento</button>
-      </form>
-    </details>
-  {% endif %}
-  </details>
-  {% endif %}
-  <details class="panel"><summary>Historial de la reserva</summary>{{ tabla_de_historial(reserva.historial) }}</details>
+{% include 'prestamos/ficha_reserva.html' %}
 {% endif %}
 {% endblock %}

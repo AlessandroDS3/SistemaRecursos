@@ -109,7 +109,7 @@ class PantallasCierreTest(unittest.TestCase):
         with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=crear_prestamo_de_prueba()), \
                 patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_ampliacion', return_value=[]):
             html = cliente.get('/prestamos/4').get_data(as_text=True)
-        self.assertIn('<summary>Solicitar ampliación</summary>', html)
+        self.assertIn('data-abrir-dialogo="solicitud-bien-7"', html)
         self.assertIn('Enviar solicitud', html)
         self.assertNotIn('Ampliar plazo', html)
 
@@ -123,7 +123,7 @@ class PantallasCierreTest(unittest.TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertIn('Solicitudes de ampliación', html)
         self.assertIn('Pendiente', html)
-        self.assertNotIn('<summary>Solicitar ampliación</summary>', html)
+        self.assertNotIn('data-abrir-dialogo="solicitud-bien-7"', html)
         self.assertNotIn('En revisión', html)
 
     def test_encargado_ve_paneles_solo_con_bienes_aptos(self):
@@ -132,8 +132,8 @@ class PantallasCierreTest(unittest.TestCase):
         prestamo['dni_persona'] = '20000002'
         bien = prestamo['detalles'][0]
         bien['causas_evaluables'] = ['CUSTODIA']
-        paneles = ('<summary>Ampliar plazo</summary>', '<summary>Reportar pérdida</summary>',
-                   '<summary>Evaluar falta</summary>')
+        paneles = ('data-abrir-dialogo="ampliacion-bien-7"', 'data-abrir-dialogo="perdida-bien-7"',
+                   'data-abrir-dialogo="evaluacion-bien-7"')
         with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=prestamo), \
                 patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_ampliacion',
                              return_value=[]):
@@ -171,6 +171,7 @@ class PantallasCierreTest(unittest.TestCase):
         sanciones = self.servicios['sanciones']
         prestamo = crear_prestamo_de_prueba()
         prestamo['detalles'][0]['causas_evaluables'] = ['DANIO']
+        prestamo['dni_persona'] = '20000002'
         with patch.object(self.servicios['prestamos'], 'consultar_prestamo', return_value=prestamo), \
                 patch.object(self.servicios['ampliaciones'], 'consultar_solicitudes_ampliacion',
                              return_value=[]):
@@ -181,7 +182,7 @@ class PantallasCierreTest(unittest.TestCase):
                 html = respuesta.get_data(as_text=True)
                 self.assertEqual(respuesta.status_code, codigo)
                 self.assertIn(str(error), html)
-                self.assertIn('<summary>Evaluar falta</summary>', html)
+                self.assertIn('data-abrir-dialogo="evaluacion-bien-7"', html)
                 self.assertIn(f'action="{accion}"', html)
                 self.assertIn('"motivo": ["Pantalla rota"]', html)
 
@@ -234,6 +235,37 @@ class PantallasCierreTest(unittest.TestCase):
             self.assertEqual(respuesta.status_code, codigo)
             self.assertEqual(respuesta.get_json(), {'error': str(error)})
 
+    def test_usuario_previsualiza_sin_permiso_de_gestion_y_errores_de_titularidad_son_403(self):
+        cliente = self.crear_cliente_para_rol('USUARIO')
+        servicio = self.servicios['ampliaciones']
+        ruta = '/prestamos/4/detalles/7/ampliacion-previa'
+        with patch.object(servicio, 'previsualizar_ampliacion_prestamo', return_value=AHORA) as previa:
+            respuesta = cliente.get(ruta, query_string=dict(cantidad=1, unidad='DIAS', solicitud=1))
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertIn('fecha', respuesta.get_json())
+            self.assertEqual(previa.call_args.args[2]['solicitud'], '1')
+        with patch.object(servicio, 'consultar_condiciones_ampliacion', return_value=dict(cantidad_maxima=2, unidad='HORAS')):
+            self.assertEqual(cliente.get(ruta+'?condiciones=1').get_json(), dict(cantidad_maxima=2, unidad='HORAS'))
+        with patch.object(servicio, 'consultar_condiciones_ampliacion', side_effect=PermissionError('Solo el titular.')):
+            self.assertEqual(cliente.get(ruta+'?condiciones=1').status_code, 403)
+
+    def test_rechazo_desde_listado_recupera_dialogo_y_conserva_pestana(self):
+        cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
+        servicio = self.servicios['ampliaciones']
+        ruta = '/ampliaciones/solicitudes/9/rechazar'
+        with patch.object(servicio, 'consultar_solicitudes_ampliacion', return_value=[crear_solicitud_de_ampliacion_de_prueba(dni_solicitante='20000001', fecha_estimada=AHORA)]), patch.object(servicio, 'rechazar_solicitud_ampliacion', side_effect=ValueError('Motivo obligatorio.')):
+            respuesta = cliente.post(ruta, data=dict(csrf_token='token', estado_lista='', observacion=''))
+            html = respuesta.get_data(as_text=True)
+            self.assertEqual(respuesta.status_code, 400)
+            self.assertIn('id="rechazo-solicitud-9"', html)
+            self.assertIn('data-abrir-dialogo="rechazar-solicitud-9"', html)
+            self.assertIn('DNI: 20000001', html)
+            self.assertIn('Nuevo plazo estimado', html)
+            self.assertNotIn('>Resolver<', html)
+        with patch.object(servicio, 'rechazar_solicitud_ampliacion'):
+            respuesta = cliente.post(ruta, data=dict(csrf_token='token', estado_lista='', observacion='Hay reserva.'))
+            self.assertEqual(respuesta.location, '/ampliaciones/solicitudes?estado=')
+
     def test_reserva_cerrada_muestra_resultado_si_tiene_prestamo(self):
         cliente = self.crear_cliente_para_rol('USUARIO')
         for estado, prestamo in (('CANCELADA', None), ('RECHAZADA', None), ('EXPIRADA', None),
@@ -260,7 +292,7 @@ class PantallasCierreTest(unittest.TestCase):
             reserva['ventana_atencion'] = 'VENCIDA'
             vencida = cliente.get('/reservas/6').get_data(as_text=True)
         self.assertIn('Retiro solicitado', en_espera)
-        self.assertIn('<button>Preparar bien</button>', en_espera)
+        self.assertIn('<button>Preparar bienes</button>', en_espera)
         self.assertNotIn('action="/reservas/6/entregar"', en_espera)
         self.assertIn('Retiro solicitado', preparada)
         self.assertIn('action="/reservas/6/entregar"', preparada)

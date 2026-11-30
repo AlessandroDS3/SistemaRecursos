@@ -14,6 +14,8 @@ if (recuperacionFormulario) {
     if (!esFormularioRecuperado(formulario)) continue;
     for (const campo of formulario.elements) {
       if (!campo.name || campo.type === 'password' || campo.name === 'csrf_token') continue;
+      // Las filas repetidas de reserva ya se recuperan en el servidor, en su orden.
+      if (formulario.matches('[data-formulario-reserva]') && campo.closest('[data-linea-reserva]')) continue;
       const valores = recuperacionFormulario.valores[campo.name];
       if (campo.type === 'checkbox') campo.checked = Boolean(valores?.includes(campo.value));
       else if (campo.type === 'radio' && valores) campo.checked = valores.includes(campo.value);
@@ -27,7 +29,8 @@ if (recuperacionFormulario) {
       for (const boton of formulario.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]')) {
         boton.disabled = true;
       }
-    } else if (dialogo && !dialogo.open) {
+    }
+    if (dialogo && !dialogo.open && (!recuperacionFormulario.requiere_recarga || dialogo.querySelector('.error-formulario'))) {
       dialogo.showModal();
     }
   }
@@ -68,7 +71,7 @@ for (const formulario of document.querySelectorAll('form')) {
   }
 }
 if (recuperacionFormulario) {
-  const destinoError = primerCampoConError || document.querySelector('.error-formulario');
+  const destinoError = primerCampoConError || document.querySelector('dialog[open] .error-formulario') || document.querySelector('.error-formulario');
   destinoError?.focus();
 }
 
@@ -84,14 +87,20 @@ document.querySelectorAll('[data-fila-devolucion]').forEach(fila => {
   aviso.textContent = 'Obligatoria para recibir un bien dañado.';
   observacion.closest('label').append(aviso);
   function actualizarCamposDeDevolucion() {
+    const campos = fila.querySelector('[data-campos-recepcion]');
+    if (campos) {
+      campos.hidden = !seleccionar.checked;
+      campos.querySelector('fieldset').disabled = !seleccionar.checked;
+    }
     const danado = condicion.value === 'DANADO';
+    condicion.required = seleccionar.checked;
     observacion.required = seleccionar.checked && danado;
     observacion.setAttribute('aria-required', String(observacion.required));
     observacion.placeholder = condicion.value === 'DANADO' ? 'Describe el daño del bien' : 'Opcional';
     aviso.hidden = !observacion.required;
     if (evaluacion) {
-      campoDanio.hidden = !danado;
-      evaluacion.disabled = !danado;
+      campoDanio.hidden = !seleccionar.checked || !danado;
+      evaluacion.disabled = !seleccionar.checked || !danado;
       evaluacion.required = observacion.required;
     }
     if (!observacion.required && !observacion.value) mostrarErrorCampo(observacion, '');
@@ -135,16 +144,33 @@ document.querySelectorAll('[data-ampliacion-previa]').forEach(formulario => {
   const boton = formulario.querySelector('button[type="submit"], button:not([type])');
   const formato = new Intl.DateTimeFormat('es-PE', {timeZone:'America/Lima', dateStyle:'short', timeStyle:'short'});
   let temporizador, solicitud;
+  const maximo = formulario.querySelector('[data-maximo-ampliacion]');
+  const propia = formulario.hasAttribute('data-solicitud-ampliacion');
+  let impedimento = false;
+  async function consultarCondiciones() {
+    if (!maximo) return;
+    const parametros = new URLSearchParams({condiciones:'1', solicitud:propia ? '1' : '0'});
+    try {
+      const respuesta = await fetch(`${formulario.dataset.ampliacionPrevia}?${parametros}`, {headers:{Accept:'application/json'}});
+      const datos = await respuesta.json();
+      impedimento = !respuesta.ok;
+      maximo.textContent = respuesta.ok ? `${datos.cantidad_maxima} ${datos.unidad === 'HORAS' ? 'horas' : 'días'}` : (datos.error || 'No disponible');
+      if (impedimento) { resultado.textContent = maximo.textContent; boton.disabled = true; }
+    } catch {
+      maximo.textContent = 'No se pudo consultar. Se validará al guardar.';
+    }
+  }
   async function consultarFechaPreviaDeAmpliacion() {
     solicitud?.abort();
     const cantidad = formulario.elements.cantidad.value;
+    if (impedimento) { boton.disabled = true; return; }
     if (!cantidad) { resultado.textContent = indicacionInicial; boton.disabled = false; return; }
     if (!Number.isInteger(Number(cantidad)) || Number(cantidad) < 1) {
       resultado.textContent = 'Introduce un número entero mayor que cero.'; boton.disabled = true; return;
     }
     const actual = new AbortController();
     solicitud = actual;
-    const parametros = new URLSearchParams({cantidad, unidad:formulario.elements.unidad.value, fecha_actual:formulario.elements.fecha_actual.value});
+    const parametros = new URLSearchParams({cantidad, unidad:formulario.elements.unidad.value, fecha_actual:formulario.elements.fecha_actual.value, solicitud:propia ? '1' : '0'});
     resultado.textContent = 'Consultando la nueva fecha…';
     boton.disabled = true;
     try {
@@ -153,17 +179,18 @@ document.querySelectorAll('[data-ampliacion-previa]').forEach(formulario => {
       if (actual.signal.aborted || solicitud !== actual) return;
       if (!respuesta.ok) { resultado.textContent = datos.error || 'No se pudo calcular la ampliación.'; return; }
       resultado.textContent = `Nueva fecha límite estimada: ${formato.format(new Date(datos.fecha))}. Se confirma al guardar.`;
-      boton.disabled = false;
+      boton.disabled = impedimento;
     } catch (error) {
       if (error.name !== 'AbortError' && solicitud === actual) {
         resultado.textContent = 'No se pudo consultar la fecha. La ampliación se validará al guardar.';
-        boton.disabled = false;
+        boton.disabled = impedimento;
       }
     }
   }
   function programarConsultaDeAmpliacion() { clearTimeout(temporizador); solicitud?.abort(); boton.disabled = true; temporizador = setTimeout(consultarFechaPreviaDeAmpliacion, 250); }
   formulario.elements.cantidad.addEventListener('input', programarConsultaDeAmpliacion);
   formulario.elements.unidad.addEventListener('change', programarConsultaDeAmpliacion);
+  void consultarCondiciones();
   if (formulario.elements.cantidad.value) void consultarFechaPreviaDeAmpliacion();
 });
 
@@ -316,49 +343,6 @@ document.addEventListener('submit', evento => {
   });
   dialogo.showModal(); cancelar.focus();
 });
-
-const formularioReserva = document.querySelector('[data-formulario-reserva]');
-if (formularioReserva) {
-  const lineas = formularioReserva.querySelector('[data-lineas-reserva]');
-  const plantilla = formularioReserva.querySelector('[data-plantilla-recurso]');
-  const integrantes = formularioReserva.querySelector('[data-integrantes-reserva]');
-  const dniIntegrantes = formularioReserva.elements.participantes;
-
-  function mostrarCondicionesDeLosRecursos() {
-    const filas = lineas.querySelectorAll('[data-linea-reserva]');
-    for (const fila of filas) {
-      const recurso = fila.querySelector('[data-condiciones-reserva]');
-      const texto = fila.querySelector('[data-texto-condiciones-reserva]');
-      texto.textContent = recurso.selectedOptions[0]?.dataset.condiciones || '';
-      texto.hidden = !texto.textContent;
-      fila.querySelector('[data-quitar-recurso]').hidden = filas.length === 1;
-    }
-  }
-
-  function mostrarIntegrantesDeReserva() {
-    const grupal = formularioReserva.elements.tipo_prestamo.value === 'GRUPAL';
-    integrantes.hidden = !grupal;
-    dniIntegrantes.disabled = !grupal;
-    dniIntegrantes.required = grupal;
-  }
-
-  formularioReserva.querySelector('[data-agregar-recurso]').addEventListener('click', () => {
-    const nuevaFila = plantilla.content.firstElementChild.cloneNode(true);
-    lineas.append(nuevaFila);
-    mostrarCondicionesDeLosRecursos();
-    nuevaFila.querySelector('[data-condiciones-reserva]').focus();
-  });
-  lineas.addEventListener('click', evento => {
-    const boton = evento.target.closest('[data-quitar-recurso]');
-    if (!boton || lineas.children.length <= 1) return;
-    boton.closest('[data-linea-reserva]').remove();
-    mostrarCondicionesDeLosRecursos();
-  });
-  lineas.addEventListener('change', mostrarCondicionesDeLosRecursos);
-  formularioReserva.elements.tipo_prestamo.addEventListener('change', mostrarIntegrantesDeReserva);
-  mostrarCondicionesDeLosRecursos();
-  mostrarIntegrantesDeReserva();
-}
 
 document.querySelector('[data-cambiar-tema]')?.addEventListener('click', () => {
   const raiz = document.documentElement;

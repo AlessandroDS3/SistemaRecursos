@@ -5,6 +5,22 @@ from presentacion.formularios import recuperar_formulario_tras_error
 
 
 RUTA_SANCION = 'sanciones.consultar_sancion'
+RUTA_LISTADO = 'sanciones.consultar_sanciones'
+
+
+def _filtros_sanciones():
+    return {campo: request.args[campo] for campo in ('estado', 'q') if campo in request.args}
+
+
+def _contexto_sancion():
+    contexto = _filtros_sanciones()
+    if request.values.get('origen') == 'prestamo':
+        contexto.update(origen='prestamo', volver=obtener_url_de_regreso_a_prestamos())
+    return contexto
+
+
+def _redirigir_a_sancion(identificador):
+    return redirect(url_for(RUTA_SANCION, identificador=identificador, **_contexto_sancion()))
 
 class ControladorSancion:
     def __init__(self, servicio, mostrar_ficha_del_prestamo):
@@ -37,7 +53,7 @@ class ControladorSancion:
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     def consultar_sanciones(self):
         estado = request.args.get('estado') or 'ACTIVA'
-        consulta = request.values.get('q', '').strip()
+        consulta = request.args.get('q', '').strip()
         configuracion, version = (
             self.servicio.consultar_configuracion_sanciones() if g.usuario.rol == 'ADMINISTRADOR' else ({}, '')
         )
@@ -54,15 +70,14 @@ class ControladorSancion:
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     def consultar_sancion(self, identificador):
         sancion = self.servicio.consultar_sancion(identificador)
-        origen = request.values.get('origen')
-        filtros_sanciones = {campo: request.args[campo] for campo in ('estado', 'q') if campo in request.args}
+        contexto_sancion = _contexto_sancion()
         return render_template(
             'control/vista_sancion.html',
             modo='detalle',
             sancion=sancion,
-            origen=origen,
-            filtros_sanciones=filtros_sanciones,
-            volver=obtener_url_de_regreso_a_prestamos(),
+            origen=contexto_sancion.get('origen'),
+            contexto_sancion=contexto_sancion,
+            filtros_sanciones=_filtros_sanciones(),
             prestamo_url=obtener_url_del_detalle_de_prestamo(sancion['id_prestamo']) + '#devolucion',
         )
 
@@ -71,7 +86,7 @@ class ControladorSancion:
     def levantar_sancion(self, identificador):
         sancion = (
             self.servicio.consultar_sancion(identificador)
-            if request.form.get('origen') == 'prestamo'
+            if request.values.get('origen') == 'prestamo'
             else None
         )
         self.servicio.levantar_sancion(
@@ -80,31 +95,33 @@ class ControladorSancion:
         flash('Sanción levantada.')
         if sancion is not None:
             return redirect(obtener_url_del_detalle_de_prestamo(sancion['id_prestamo']) + '#devolucion')
-        filtros = {campo: request.args[campo] for campo in ('estado', 'q') if campo in request.args}
-        return redirect(url_for(RUTA_SANCION, identificador=identificador, **filtros))
+        return _redirigir_a_sancion(identificador)
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self: self.consultar_sanciones())
+    @recuperar_formulario_tras_error(
+        lambda self: self.consultar_sanciones(),
+        recargar=lambda self: url_for(RUTA_LISTADO, **_filtros_sanciones()),
+    )
     def guardar_configuracion_sanciones(self):
         self.servicio.guardar_configuracion_sanciones(
             request.form, request.form.get('version'), g.usuario.id_usuario
         )
         flash('Plazos actualizados.')
-        return redirect(url_for('sanciones.consultar_sanciones'))
+        return redirect(url_for(RUTA_LISTADO, **_filtros_sanciones()))
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_sancion(identificador))
     def reevaluar_sancion(self, identificador):
         self.servicio.reevaluar_sancion(identificador, request.form, g.usuario.id_usuario)
         flash('Evaluación registrada.')
-        return redirect(url_for(RUTA_SANCION, identificador=identificador))
+        return _redirigir_a_sancion(identificador)
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_sancion(identificador))
     def regularizar_sancion(self, identificador):
         self.servicio.regularizar_sancion(identificador, request.form, g.usuario.id_usuario)
         flash('Regularización aceptada.')
-        return redirect(url_for(RUTA_SANCION, identificador=identificador))
+        return _redirigir_a_sancion(identificador)
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, prestamo_id, detalle_id: self.mostrar_ficha_del_prestamo(prestamo_id))
@@ -113,14 +130,15 @@ class ControladorSancion:
             prestamo_id, detalle_id, request.form, g.usuario.id_usuario,
         )
         flash('Sanción registrada.')
-        return redirect(url_for(RUTA_SANCION, identificador=identificador))
+        return redirect(url_for(RUTA_SANCION, identificador=identificador, origen='prestamo',
+                                volver=obtener_url_de_regreso_a_prestamos()))
 
     @requiere_permiso('USUARIOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_sancion(identificador))
     def anular_sancion(self, identificador):
         self.servicio.anular_sancion(identificador, request.form.get('motivo'), g.usuario.id_usuario)
         flash('Sanción anulada. El préstamo conserva sus pendientes de devolución o regularización.')
-        return redirect(url_for(RUTA_SANCION, identificador=identificador))
+        return _redirigir_a_sancion(identificador)
 
     @requiere_permiso('USUARIOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_sancion(identificador))
@@ -129,4 +147,4 @@ class ControladorSancion:
             identificador, request.form.get('motivo'), g.usuario.id_usuario, entregado_a=request.form.get('entregado_a'),
         )
         flash('Original recuperado y enviado a revisión. El bien de reposición se conserva.')
-        return redirect(url_for(RUTA_SANCION, identificador=identificador))
+        return _redirigir_a_sancion(identificador)
