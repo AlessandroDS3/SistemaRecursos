@@ -304,6 +304,7 @@ CREATE TABLE IF NOT EXISTS sesion_usuario (
 
 CREATE TABLE IF NOT EXISTS solicitud_ampliacion (
   id_solicitud            INT AUTO_INCREMENT PRIMARY KEY,
+  id_prestamo             INT NOT NULL,
   id_detalle              INT NOT NULL,
   dni_solicitante         VARCHAR(8) NOT NULL,
   cantidad                INT NOT NULL CHECK (cantidad > 0),
@@ -319,6 +320,7 @@ CREATE TABLE IF NOT EXISTS solicitud_ampliacion (
   pendiente               TINYINT GENERATED ALWAYS AS (IF(estado='PENDIENTE', 1, NULL)) STORED,
   UNIQUE KEY uq_solicitud_pendiente (id_detalle, pendiente),
   INDEX idx_solicitud_estado (estado, fecha_solicitud),
+  FOREIGN KEY (id_prestamo) REFERENCES prestamo(id_prestamo),
   FOREIGN KEY (id_detalle) REFERENCES detalle_prestamo(id_detalle),
   FOREIGN KEY (dni_solicitante) REFERENCES persona(dni) ON UPDATE CASCADE,
   FOREIGN KEY (dni_resolucion) REFERENCES persona(dni) ON UPDATE CASCADE

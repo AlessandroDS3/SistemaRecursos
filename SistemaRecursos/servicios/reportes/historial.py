@@ -69,6 +69,7 @@ def _obtener_plazos_originales(movimientos):
 
 def construir_cronologia_historial(datos):
     filas = []
+    dni = datos.get('dni_consultado')
     por_prestamo = {}
     for detalle in datos['prestamos']:
         por_prestamo.setdefault(detalle['id_prestamo'], []).append(detalle)
@@ -86,6 +87,25 @@ def construir_cronologia_historial(datos):
         anterior, nuevo = fila['estado_anterior'], fila['estado_nuevo']
         fila['transicion'] = f'{anterior or "—"} -> {nuevo}' if nuevo else ''
         fila['registrador'] = fila['registrador'] or 'No registrado'
+        if dni:
+            roles = []
+            if origen.get('dni_persona') == dni or origen.get('dni_solicitante') == dni:
+                roles.append('Solicitante')
+            detalles = por_prestamo.get(fila.get('id_prestamo'), ())
+            if any(dni in (d.get('participantes_dni') or '').split(',') for d in detalles):
+                roles.append('Participante')
+            if fila.get('dni_registrador') == dni:
+                roles.append('Receptora' if evento == 'Devolución del bien' else 'Administradora')
+            participantes = origen.get('participantes') or []
+            if isinstance(participantes, str):
+                participantes = json.loads(participantes)
+            if dni in participantes and 'Participante' not in roles:
+                roles.append('Participante')
+            if origen.get('dni_objetivo') == dni:
+                roles.append('Persona afectada')
+            if not roles:
+                return
+            fila['intervencion'] = ' / '.join(roles)
         filas.append(fila)
 
     plazos_originales = _obtener_plazos_originales(datos['historial_prestamos'])
@@ -166,7 +186,7 @@ def construir_cronologia_historial(datos):
 
     for h in datos['historial_prestamos']:
         prestamo_id = h['id_prestamo']
-        detalles = por_prestamo[prestamo_id]
+        detalles = por_prestamo.get(prestamo_id, [])
         evento, detalle_id = _identificar_evento_de_prestamo(h)
         if evento == 'Rectificación de devolución' and detalle_id in detalles_rectificados:
             continue
@@ -301,6 +321,31 @@ def construir_cronologia_historial(datos):
             recurso=', '.join(recursos) or None,
         )
 
+    sanciones_personales = {s['id_sancion'] for s in datos['sanciones']}
+    for s in datos.get('sanciones_administradas', ()):
+        if s.get('dni_regularizacion') == dni and s.get('fecha_regularizacion'):
+            agregar_evento_a_cronologia(s, s['fecha_regularizacion'], 'Regularización de sanción',
+                f'Sanción #{s["id_sancion"]}', dni_registrador=dni,
+                registrador=s.get('regularizada_por'), estado_nuevo='REGULARIZADA')
+        if s.get('dni_cierre') == dni and s.get('fecha_cierre') and s['id_sancion'] not in sanciones_personales and (s['id_sancion'], s['estado']) not in cierres_auditados:
+            agregar_evento_a_cronologia(s, s['fecha_cierre'], CIERRES_SANCION.get(s['estado'], 'Cierre de sanción'),
+                f'Sanción #{s["id_sancion"]}', dni_registrador=dni,
+                registrador=s.get('cerrada_por'), estado_nuevo=s['estado'])
+
+    for a in datos.get('ampliaciones', ()):
+        agregar_evento_a_cronologia(a, a['fecha_solicitud'], 'Solicitud de ampliación',
+            f'Préstamo #{a["id_prestamo"]} / solicitud #{a["id_solicitud"]}',
+            estado_nuevo='PENDIENTE', observacion=a.get('motivo'))
+        if a.get('fecha_resolucion'):
+            agregar_evento_a_cronologia(a, a['fecha_resolucion'], 'Resolución de ampliación',
+                f'Préstamo #{a["id_prestamo"]} / solicitud #{a["id_solicitud"]}',
+                dni_registrador=a.get('dni_resolucion'), registrador=a.get('resuelta_por'),
+                estado_nuevo=a['estado'], observacion=a.get('observacion_resolucion'))
+    for h in datos.get('otros_eventos', ()):
+        agregar_evento_a_cronologia(h, h['fecha'], 'Estado de ' + h['entidad'].lower().replace('_', ' '),
+            f'{h["entidad"]} #{h["id_entidad"]}', entidad_estado=h['entidad'],
+            dni_registrador=h.get('dni_responsable'))
+
     filas.sort(key=lambda fila: fila['fecha'] or datetime.min, reverse=True)
     prestamos = [
         dict(detalles[0], detalles=detalles) for detalles in por_prestamo.values()
@@ -313,7 +358,7 @@ def construir_cronologia_historial(datos):
         resumen=dict(
             prestamos=len(prestamos),
             pendientes=sum(d['fecha_devolucion'] is None and not d.get('fecha_regularizacion')
-                           for d in datos['prestamos']),
+                           for d in datos['prestamos'] if not dni or d['dni_persona'] == dni or dni in (d.get('participantes_dni') or '').split(',')),
             eventos=len(filas),
         ),
     )

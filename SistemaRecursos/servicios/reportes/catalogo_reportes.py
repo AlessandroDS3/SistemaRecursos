@@ -211,7 +211,7 @@ REPORTES = {
 
 # La cronología comparte sus columnas en pantalla, CSV y PDF.
 COLUMNAS_HISTORIAL = tuple(CampoReporte(nombre, etiqueta) for nombre, etiqueta in (
-    ('fecha', 'Fecha'), ('evento', 'Evento'), ('referencia', 'Referencia'),
+    ('fecha', 'Fecha'), ('evento', 'Evento'), ('referencia', 'Referencia'), ('intervencion', 'Intervención'),
     ('id_prestamo', 'Préstamo'), ('dni_persona', 'DNI del solicitante'),
     ('solicitante', 'Solicitante'), ('tipo_prestamo', 'Tipo de préstamo'),
     ('integrantes', 'Integrantes'), ('codigo_inventario', 'Inventario'),
@@ -234,7 +234,7 @@ REPORTES.update({
     ),
     'historial_persona': DefinicionReporte(
         titulo='Historial por persona',
-        descripcion='Préstamos individuales y grupales, solicitudes, incidencias y sanciones de una persona.',
+        descripcion='Obligaciones personales y actividades administrativas, indicando la intervención en cada evento.',
         filtros=('dni_persona', 'q'), columnas=COLUMNAS_HISTORIAL,
     ),
 })

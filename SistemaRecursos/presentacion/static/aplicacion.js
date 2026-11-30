@@ -78,7 +78,7 @@ if (recuperacionFormulario) {
 document.querySelectorAll('[data-fila-devolucion]').forEach(fila => {
   const seleccionar = fila.querySelector('[name="detalles"]');
   const condicion = fila.querySelector('select[name^="condicion_"]');
-  const observacion = fila.querySelector('input[name^="observacion_"]');
+  const observacion = fila.querySelector('[name^="observacion_"]');
   const campoDanio = fila.querySelector('[data-evaluacion-danio]');
   const evaluacion = campoDanio?.querySelector('select');
   if (!seleccionar || !condicion || !observacion) return;
@@ -87,11 +87,10 @@ document.querySelectorAll('[data-fila-devolucion]').forEach(fila => {
   aviso.textContent = 'Obligatoria para recibir un bien dañado.';
   observacion.closest('label').append(aviso);
   function actualizarCamposDeDevolucion() {
-    const campos = fila.querySelector('[data-campos-recepcion]');
-    if (campos) {
+    fila.querySelectorAll('[data-campos-recepcion]').forEach(campos => {
       campos.hidden = !seleccionar.checked;
-      campos.querySelector('fieldset').disabled = !seleccionar.checked;
-    }
+      campos.disabled = !seleccionar.checked;
+    });
     const danado = condicion.value === 'DANADO';
     condicion.required = seleccionar.checked;
     observacion.required = seleccionar.checked && danado;

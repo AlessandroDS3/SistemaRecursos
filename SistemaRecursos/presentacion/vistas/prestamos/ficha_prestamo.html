@@ -21,13 +21,13 @@
   </details>{% endif %}
 </section>
 <section class="panel panel-tabla" id="devolucion">
-  <h2 id="titulo-devolucion">Bienes del préstamo</h2>
+  <h2 id="titulo-devolucion">{{ 'Registrar devolución' if recibir else 'Bienes del préstamo' }}</h2>
   {% if recibir %}<p class="suave ayuda-recepcion">Selecciona los bienes recibidos e indica su condición.{% if recepcion_propia %} Otro operador evaluará los daños de este préstamo.{% endif %}</p>
     <form method="post" id="recepcion-prestamo" data-recepcion-prestamo action="{{ url_for('prestamos.registrar_devolucion',identificador=prestamo.id_prestamo) }}">
       {{ campo_oculto_csrf() }}<input type="hidden" name="_formulario" value="recepcion-prestamo"><input type="hidden" name="volver" value="{{ volver }}">
   {% endif %}
   <div class="tabla tabla-teclado" role="region" aria-labelledby="titulo-devolucion"><table>
-    <thead><tr>{% if recibir %}<th scope="col">Recibir</th>{% endif %}<th scope="col">Bien material</th><th scope="col">Fecha límite</th><th scope="col">Situación</th><th scope="col">Sanción</th><th scope="col">Acciones</th></tr></thead>
+    <thead><tr>{% if recibir %}<th scope="col">Recibir</th>{% endif %}<th scope="col">Bien material</th><th scope="col">Fecha límite</th><th scope="col">Situación</th><th scope="col">Sanción</th><th scope="col">Condición al recibir</th><th scope="col">Observación de devoluci?n</th><th scope="col">Acciones</th></tr></thead>
     {% for d in prestamo.detalles %}
       {% set pendiente = not d.fecha_devolucion and not d.fecha_regularizacion %}
       {% set seleccionado = request.endpoint == 'prestamos.registrar_devolucion' and d.id_detalle|string in request.form.getlist('detalles') %}
@@ -40,7 +40,9 @@
       <tbody data-fila-devolucion>
         <tr>
           {% if recibir %}<td>{% if pendiente %}<input type="checkbox" name="detalles" value="{{ d.id_detalle }}" aria-label="Recibir {{ d.codigo_inventario }}" {% if seleccionado %}checked{% endif %}>{% endif %}</td>{% endif %}
-          <td><strong>{{ d.codigo_inventario }}</strong><small>{{ d.recurso }}</small>
+          <td><strong><a href="{{ url_for('bienes.consultar_bien_material',identificador=d.id_bien) }}">{{ d.codigo_inventario }}</a></strong><small>{{ d.recurso }}</small>
+            <small>Al entregar: {{ texto_estado(d.condicion_entrega) if d.condicion_entrega else '—' }}</small>
+            {% if d.observaciones_entrega %}<small>{{ d.observaciones_entrega }}</small>{% endif %}
             <details class="datos-entrega"><summary>Ver entrega y recepción</summary><dl>
               {% if not puede_solicitar and not puede_ampliar %}
               <dt>Ampliación</dt><dd>{% if d.fecha_regularizacion %}El bien está regularizado.{% elif d.fecha_devolucion %}El bien ya fue devuelto.{% elif d.estado_bien == 'PERDIDO' %}El bien está reportado como perdido.{% elif d.fecha_limite_devolucion <= ahora %}El plazo está vencido.{% elif d.ampliado %}Este bien ya recibió su única ampliación.{% elif d.id_detalle in detalles_con_solicitud_pendiente %}Primero debe resolverse la solicitud pendiente.{% elif recepcion_propia and gestionar %}Debe ampliar o resolver otro operador.{% else %}Solo el titular puede solicitar una ampliación.{% endif %}</dd>
@@ -60,6 +62,21 @@
             {% for s in solicitudes if s.id_detalle == d.id_detalle %}<small>Solicitud #{{ s.id_solicitud }} · {{ texto_estado(s.estado) }}</small>{% endfor %}
           </td>
           <td>{% if d.estado_sancion %}{{ insignia_de_estado(d.gravedad) }} {{ insignia_de_estado(d.estado_sancion) }}{% else %}Sin sanción{% endif %}</td>
+          <td class="recepcion-condicion">{% if recibir and pendiente %}<fieldset data-campos-recepcion {% if not seleccionado %}hidden disabled{% endif %} class="campos-recepcion" aria-label="Condición de {{ d.codigo_inventario }}">
+          <label>Condición<select name="condicion_{{ d.id_detalle }}" required>
+            <option value="">Seleccionar condición</option>{% for valor in ('BUENO','DANADO') %}<option value="{{ valor }}" {% if valor_formulario('condicion_'~d.id_detalle) == valor %}selected{% endif %}>{{ texto_estado(valor) }}</option>{% endfor %}
+          </select></label>
+          {% if not recepcion_propia %}<label data-evaluacion-danio>Evaluación del daño<select name="evaluacion_danio_{{ d.id_detalle }}">
+            <option value="">Seleccionar evaluación</option>{% for valor,texto in (('NO_ATRIBUIBLE','No atribuible al usuario'),('SIN_DETERMINAR','Por determinar'),('ATRIBUIBLE','Atribuible al usuario')) %}<option value="{{ valor }}" {% if valor_formulario('evaluacion_danio_'~d.id_detalle) == valor %}selected{% endif %}>{{ texto }}</option>{% endfor %}
+          </select></label>
+          {% else %}<input type="hidden" name="evaluacion_danio_{{ d.id_detalle }}" value="SIN_DETERMINAR">{% endif %}
+
+          </fieldset>{% elif d.fecha_devolucion %}<span>{{ texto_estado(d.condicion_devolucion) if d.condicion_devolucion else '—' }}</span>
+            {% if d.evaluacion_danio %}<small>Evaluación del daño: {{ {'NO_ATRIBUIBLE':'No atribuible al usuario','SIN_DETERMINAR':'Por determinar','ATRIBUIBLE':'Atribuible al usuario'}.get(d.evaluacion_danio, d.evaluacion_danio) }}</small>{% endif %}
+          {% else %}<span class="suave">—</span>{% endif %}</td>
+          <td class="recepcion-observacion">{% if recibir and pendiente %}<fieldset data-campos-recepcion {% if not seleccionado %}hidden disabled{% endif %} class="campos-recepcion" aria-label="Observación de {{ d.codigo_inventario }}">
+            <label>Observación<textarea name="observacion_{{ d.id_detalle }}" rows="2">{{ valor_formulario('observacion_'~d.id_detalle) }}</textarea></label>
+          </fieldset>{% else %}{{ d.observaciones_devolucion or '—' }}{% endif %}</td>
           <td>{% if (gestionar and pendiente) or puede_solicitar or puede_ampliar or puede_perdida or puede_evaluar or puede_rectificar or puede_sancion %}
             <details class="menu-acciones-bien"><summary aria-label="Acciones de {{ d.codigo_inventario }}">⋯</summary><div class="opciones-acciones-bien">
               {% if gestionar and pendiente %}<button type="button" data-abrir-dialogo="discrepancia-bien-{{ d.id_detalle }}">Registrar discrepancia</button>{% endif %}
@@ -72,16 +89,7 @@
             </div></details>
           {% else %}<span class="suave">—</span>{% endif %}</td>
         </tr>
-        {% if recibir and pendiente %}<tr data-campos-recepcion {% if not seleccionado %}hidden{% endif %}><td colspan="6"><fieldset {% if not seleccionado %}disabled{% endif %} class="campos-recepcion"><legend>Recibir {{ d.codigo_inventario }}</legend><div class="rejilla">
-          <label>Condición al recibir<select name="condicion_{{ d.id_detalle }}" required>
-            <option value="">Seleccionar condición</option>{% for valor in ('BUENO','DANADO') %}<option value="{{ valor }}" {% if valor_formulario('condicion_'~d.id_detalle) == valor %}selected{% endif %}>{{ texto_estado(valor) }}</option>{% endfor %}
-          </select></label>
-          {{ campo_de_formulario('observacion_'~d.id_detalle,'Observación de devolución') }}
-          {% if not recepcion_propia %}<label data-evaluacion-danio>Evaluación del daño<select name="evaluacion_danio_{{ d.id_detalle }}">
-            <option value="">Seleccionar evaluación</option>{% for valor,texto in (('NO_ATRIBUIBLE','No atribuible al usuario'),('SIN_DETERMINAR','Por determinar'),('ATRIBUIBLE','Atribuible al usuario')) %}<option value="{{ valor }}" {% if valor_formulario('evaluacion_danio_'~d.id_detalle) == valor %}selected{% endif %}>{{ texto }}</option>{% endfor %}
-          </select><small>El desgaste, las fallas ajenas al uso y el daño previo no se sancionan.</small></label>
-          {% else %}<input type="hidden" name="evaluacion_danio_{{ d.id_detalle }}" value="SIN_DETERMINAR">{% endif %}
-        </div></fieldset></td></tr>{% endif %}
+
       </tbody>
     {% endfor %}
   </table></div>

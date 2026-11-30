@@ -337,21 +337,29 @@ def generar_pdf_historial(historial, generado_en=None):
             CampoVistaReporte('eventos', 'Eventos'),
         )
         contenido.append(_tabla_pdf(columnas_resumen, [historial['resumen']], ancho))
+        contenido.append(CondPageBreak(90))
+        contenido.append(Paragraph('Cronología', TITULO_CRONOLOGIA))
+        columnas = [c for c in presentar_reporte(filtro.tipo).columnas if c.en_tabla]
+        contenido.append(_tabla_pdf(columnas, historial['filas'], ancho, 'No hay eventos registrados.'))
         contenido.append(Paragraph('Préstamos', SECCION))
         for prestamo in historial['prestamos_agrupados']:
             contenido.extend(_construir_ficha_de_prestamo_pdf(prestamo, ancho))
         if not historial['prestamos_agrupados']:
             contenido.append(Paragraph('No hay préstamos registrados.', TEXTO))
-        if historial['sanciones']:
-            contenido.append(Paragraph('Sanciones', SECCION))
-            contenido.append(_tabla_sanciones_pdf(historial['sanciones'], ancho))
         if not historial['propio'] and historial['reservas']:
             contenido.append(Paragraph('Solicitudes y reservas', SECCION))
             contenido.append(_tabla_reservas_pdf(historial['reservas'], ancho))
-        contenido.append(CondPageBreak(90))
-        contenido.append(Paragraph('Cronología', TITULO_CRONOLOGIA))
-        columnas = [c for c in presentar_reporte(filtro.tipo).columnas if c.en_tabla]
-        contenido.append(_tabla_pdf(columnas, historial['filas'], ancho, 'No hay eventos registrados.'))
+
+        if not historial['propio']:
+            contenido.append(Paragraph('Ampliaciones', SECCION))
+            columnas_ampliaciones = tuple(CampoVistaReporte(n, e) for n, e in (
+                ('id_solicitud', 'Solicitud'), ('id_prestamo', 'Prestamo'),
+                ('codigo_inventario', 'Bien'), ('estado', 'Estado'), ('resuelta_por', 'Resuelta por')))
+            contenido.append(_tabla_pdf(columnas_ampliaciones, historial.get('ampliaciones', []), ancho))
+        if historial['sanciones']:
+            contenido.append(Paragraph('Sanciones', SECCION))
+            contenido.append(_tabla_sanciones_pdf(historial['sanciones'], ancho))
+
     else:
         contenido.append(Paragraph('Selecciona un bien o una persona para descargar su historial.', TEXTO))
     documento.build(contenido, onFirstPage=_pie_pagina, onLaterPages=_pie_pagina)

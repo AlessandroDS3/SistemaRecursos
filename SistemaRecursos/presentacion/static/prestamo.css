@@ -171,3 +171,12 @@
 .prestamo-resumen .check { align-items: flex-start; }
 .prestamo-quitar:hover { background: var(--fondo-hover); color: var(--acento); }
 .resultado-prestamo:disabled { opacity: .55; }
+
+/* Recepci?n en las mismas columnas que los valores registrados. */
+#devolucion .recepcion-condicion { min-width: 220px; }
+#devolucion .recepcion-observacion { min-width: 180px; }
+#devolucion .campos-recepcion { padding: 0; min-width: 0; }
+#devolucion .campos-recepcion label { display: grid; gap: 4px; margin: 0 0 8px; }
+#devolucion .campos-recepcion select,
+#devolucion .campos-recepcion textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+#devolucion .campos-recepcion textarea { resize: vertical; }

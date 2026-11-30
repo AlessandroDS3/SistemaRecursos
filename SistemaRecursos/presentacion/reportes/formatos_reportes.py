@@ -93,6 +93,8 @@ def presentar_reporte(tipo):
     if tipo.startswith('historial_'):
         visibles = {'fecha', 'evento', 'referencia', 'codigo_inventario',
                     'solicitante', 'registrador', 'entidad_estado', 'transicion', 'observacion'}
+        if tipo == 'historial_persona':
+            visibles.add('intervencion')
         ocultos = {c.nombre for c in reporte.columnas if c.nombre not in visibles}
     if tipo in ('prestamos', 'devoluciones', 'sanciones'):
         ocultos.update(('recurso', 'categoria'))

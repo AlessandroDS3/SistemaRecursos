@@ -79,10 +79,10 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
 
     def registrar_solicitud_ampliacion(self, solicitud: SolicitudAmpliacion) -> int:
         return self.ejecutar_escritura_sql(
-            '''INSERT INTO solicitud_ampliacion(id_detalle,dni_solicitante,cantidad,
+            '''INSERT INTO solicitud_ampliacion(id_prestamo,id_detalle,dni_solicitante,cantidad,
             unidad,motivo,fecha_solicitud,fecha_limite_anterior)
-            VALUES(%s,%s,%s,%s,%s,%s,%s)''',
-            (solicitud.id_detalle, solicitud.dni_solicitante,
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s)''',
+            (solicitud.id_prestamo, solicitud.id_detalle, solicitud.dni_solicitante,
              solicitud.cantidad, solicitud.unidad, solicitud.motivo,
              solicitud.fecha_solicitud, solicitud.fecha_limite_anterior),
         )
