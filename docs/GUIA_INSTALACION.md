@@ -58,48 +58,37 @@ $env:DB_NAME = 'prestamos_escuela_pruebas'   # o 'prestamos_escuela' para uso re
 
 ### 2.3 Crear el administrador con `schema.sql`
 
-Si la base todavía no tiene cuentas, crea la primera desde `SistemaRecursos` con el
-entorno y la conexión a MySQL ya configurados. Si la persona ya está registrada y
-activa, basta con indicar su DNI y el nombre de usuario.
+En MySQL Workbench, selecciona la base real (por ejemplo, `USE prestamos_escuela;`).
+Abre `SistemaRecursos/sql/crear_administrador.sql`, edita el DNI, el usuario y los
+datos de la persona del bloque inicial y ejecuta el archivo completo. Si la persona
+ya existe, establece `@admin_persona = NULL`. El archivo incluye los campos para
+administrativos, estudiantes y docentes. Solo permite el alta si aun no hay cuentas.
 
-```powershell
-$env:DB_NAME = 'prestamos_escuela'
-..\.venv\Scripts\python.exe -m herramientas.crear_administrador --dni 10000001 --usuario ana
-```
+El resultado muestra un codigo de activacion de un solo uso. Inicia la aplicacion y
+abre **Activar cuenta** (`/cuentas/activar`) dentro de 24 horas para elegir la clave.
+No se guarda una contrasena compartida ni una clave en texto plano.
 
-Para una instalación vacía con `schema.sql`, puedes registrar a la persona y su
-cuenta en el mismo comando. Indica el `--tipo` institucional, los nombres,
-apellidos, el `--correo` y los campos que correspondan. La primera cuenta recibe el rol
-`ADMINISTRADOR` para cualquiera de los tres tipos.
+### Migraciones de una base existente
 
-| Tipo | Datos adicionales |
+Deten la aplicacion y el procesador, y exporta un respaldo completo antes de migrar.
+En MySQL Workbench, selecciona la base existente con `USE nombre_de_tu_base;`, abre
+el SQL correspondiente y ejecuta todo el archivo, incluidas las lineas `DELIMITER`.
+No necesitas configurar variables de Python para ejecutar estos archivos.
+
+| Archivo en `SistemaRecursos/sql/` | Funcion |
 |---|---|
-| `ESTUDIANTE` | `--cui`. El ciclo y el estado de matrícula son opcionales. |
-| `DOCENTE` | `--codigo-docente`, `--departamento-academico`, `--facultad` y `--escuela-profesional`. |
-| `ADMINISTRATIVO` | `--codigo-empleado` y `--area`. |
+| `migrar_mantenimiento.sql` | Incorpora aperturas y cierres al historial y conserva `mantenimiento_bien`. |
+| `migrar_prestamos.sql` | Normaliza reservas y participantes; conserva `reserva_legacy` y `participante_prestamo_legacy`. |
+| `migrar_sanciones.sql` | Vincula sanciones con detalles y archiva incidencias; conserva `sancion_legacy` e `incidencia_legacy`. |
 
-Por ejemplo, para registrar a un estudiante como primer administrador:
-
-```powershell
-..\.venv\Scripts\python.exe -m herramientas.crear_administrador `
-    --tipo ESTUDIANTE --dni 20000001 --nombres Ana --apellidos Perez `
-    --correo ana@example.edu --cui 20100001 --usuario ana
-```
-
-El comando muestra un código de un solo uso. Inicia el sistema con
-`..\.venv\Scripts\python.exe app.py` en la misma terminal y entra a
-**Activar cuenta** dentro de las próximas 24 horas para elegir la contraseña.
-Esta opción solo está disponible mientras la base no tenga cuentas.
-
-### Migrar el mantenimiento de una base existente
-
-Si la base todavía tiene `mantenimiento_bien`, detén la aplicación y guarda un respaldo antes de actualizar. Con la conexión configurada y `DB_NAME` apuntando a la base existente, ejecuta desde `SistemaRecursos`:
-
-```powershell
-..\.venv\Scripts\python.exe -m herramientas.migrar_mantenimiento
-```
-
-El comando incorpora los envíos y las recepciones al historial de cada bien. Puede repetirse y conserva la tabla anterior. Antes de retirarla, comprueba en la ficha de inventario los registros abiertos y cerrados, las fechas y los responsables. Mantén la tabla si necesitas poder volver a ejecutar una versión anterior. Las instalaciones nuevas guardan el mantenimiento directamente en el historial.
+Puedes ejecutar las migraciones en ese orden. Las bases nuevas con `schema.sql` o
+`datos_prueba.sql` ya tienen la estructura vigente. Las migraciones detectan el
+esquema actualizado y no vuelven a copiar los datos.
+Si aparece un error, deten la ejecucion y revisa el mensaje y la copia de respaldo;
+no borres las tablas temporales ni las tablas antiguas automaticamente. MySQL hace
+COMMIT implicito con DDL, por lo que un error no deshace todos los cambios de estructura.
+Revisa el historial y los registros migrados antes de retirar cualquier tabla antigua.
+Los SQL requieren permisos para crear y eliminar procedimientos en la base seleccionada.
 
 ### 2.4 Iniciar el sistema
 
@@ -114,40 +103,6 @@ Abre <http://127.0.0.1:5001>.
 Con el entorno y MySQL ya configurados, `python app.py` también inicia la web
 y el procesador juntos. El procesador revisa cada 30 segundos y coordina la ejecución
 por base. Si un ciclo falla, registra el error en la consola y reintenta en el siguiente.
-
-### Actualizar una base que ya tiene préstamos y reservas
-
-Detén la aplicación y el procesador, y exporta un respaldo completo de MySQL.
-Con las variables de conexión configuradas y `DB_NAME` apuntando a la base a
-actualizar, ejecuta desde `SistemaRecursos`:
-
-```powershell
-..\.venv\Scripts\python.exe -m herramientas.migrar_prestamos
-```
-
-El comando se aplica al esquema anterior que ya admite reservas de varios
-bienes. Conserva la cabecera, las unidades, las asignaciones y el historial
-de las reservas. Guarda las filas anteriores en `reserva_legacy` y
-`participante_prestamo_legacy`. Si informa una inconsistencia, revisa la fila
-indicada en una copia de la base antes de volver a ejecutar.
-
-Las instalaciones nuevas con `schema.sql` o `datos_prueba.sql` ya incluyen
-la estructura actualizada.
-
-### Actualizar una base que ya tiene incidencias y sanciones
-
-Con el respaldo hecho y la aplicación detenida, usa la misma configuración de
-conexión desde `SistemaRecursos`:
-
-```powershell
-..\.venv\Scripts\python.exe -m herramientas.migrar_sanciones
-```
-
-La migración mantiene los números de sanción, sus cierres y los plazos históricos.
-Cada incidencia se conserva en el historial, incluso si nunca tuvo una sanción.
-Las tablas anteriores quedan como `sancion_legacy` e `incidencia_legacy`.
-Si el comando encuentra dos sanciones activas para un mismo detalle, se detiene
-para que se revise el caso antes de continuar.
 
 ## 3. Pruebas automáticas
 

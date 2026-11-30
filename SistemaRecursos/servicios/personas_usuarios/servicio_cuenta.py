@@ -116,7 +116,7 @@ class ServicioAplicacionCuenta:
         if cuenta is None:
             raise NoEncontrado('La persona no tiene una cuenta de acceso.')
         cuenta['version'] = calcular_version_cuenta(cuenta)
-        cuenta.pop('contrasena_hash')
+        cuenta['activacion_pendiente'] = cuenta.pop('contrasena_hash').startswith('activacion$')
         return cuenta
 
     def tiene_cuenta(self, documento: str) -> bool:
@@ -124,11 +124,12 @@ class ServicioAplicacionCuenta:
 
     def proponer_nombre_usuario(self, documento: str) -> dict:
         persona = self._validar_persona_sin_cuenta(self.repositorio, validar_dni(documento))
+        identidad = dict(nombre_persona=' '.join(filter(None, (persona.get('nombres'), persona.get('apellidos')))))
         try:
             nombre = self._proponer_nombre_usuario_disponible(self.repositorio, persona)
         except ValueError:
-            return dict(nombre_usuario='', requiere_nombre=True)
-        return dict(nombre_usuario=nombre)
+            return dict(identidad, nombre_usuario='', requiere_nombre=True)
+        return dict(identidad, nombre_usuario=nombre)
 
     def _proponer_nombre_usuario_disponible(self, repositorio, persona):
         base = obtener_base_del_nombre_usuario(persona, self.dominios_institucionales)

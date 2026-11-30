@@ -16,8 +16,7 @@
     <h2>{{ 'Operaciones de préstamo' if encargado else 'Encuentra un recurso para reservar' }}</h2>
     <div class="acciones">
       {% if encargado %}
-        <a class="boton" href="{{ url_for('reservas.consultar_reservas', estado='PENDIENTES') }}">Atender reservas</a>
-        <a class="boton secundario" href="{{ url_for('prestamos.consultar_prestamos', estado='PENDIENTES') }}">Registrar devolución</a>
+        <a class="boton" href="{{ url_for('prestamos.consultar_prestamos', estado='PENDIENTES') }}">Registrar devolución</a>
         <a class="boton secundario" href="{{ url_for('prestamos.registrar_prestamo') }}">Registrar préstamo</a>
       {% else %}
         <a class="boton" href="{{ url_for('recursos.consultar_recursos') }}">Buscar un recurso</a>
@@ -36,8 +35,8 @@
       {% if resumen.reservas_pendientes is defined %}
         {{ tarjeta_indicadora('Reservas pendientes' if encargado else 'Mis reservas pendientes',resumen.reservas_pendientes,url_for('reservas.consultar_reservas',estado='PENDIENTES'),'Atender reservas' if encargado else 'Ver mis reservas') }}
       {% endif %}
-      {% if resumen.bienes_disponibles is defined %}
-        {{ tarjeta_indicadora('Bienes disponibles',resumen.bienes_disponibles,url_for('recursos.consultar_recursos',solo_disponibles='1'),'Consultar catálogo','disponibilidad') }}
+      {% if encargado %}
+        {{ tarjeta_indicadora('Solicitudes de ampliación',solicitudes_pendientes,url_for('ampliaciones.consultar_solicitudes_ampliacion',estado='PENDIENTE'),'Revisar solicitudes') }}
       {% endif %}
     </section>
   {% endif %}

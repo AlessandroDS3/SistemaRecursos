@@ -8,6 +8,10 @@
   </article>
 {% endmacro %}
 
+{% macro disponibilidad_recurso(disponibles, total) -%}
+  {{ (disponibles|string ~ '/' ~ total|string ~ ' disponibles') if total else 'Sin bienes registrados' }}
+{%- endmacro %}
+
 {% macro selector_reporte(reportes, tipo_actual) %}
   <form class="selector-reporte" method="get" action="{{ url_for('reportes.consultar_reportes') }}">
     <label>
@@ -23,7 +27,7 @@
 {% endmacro %}
 
 {% macro texto_estado(valor) -%}
-  {{ {'DANADO': 'Dañado', 'DANIO': 'Daño', 'TARDIA': 'Tardía', 'REPARACION': 'Reparación', 'REPOSICION': 'Reposición', 'RECUPERACION': 'Recuperación', 'VERIFICACION': 'Verificación'}.get(valor, valor|replace('_', ' ')|capitalize) }}
+  {{ {'PENDIENTE_ACTIVACION': 'Pendiente de activación', 'DANADO': 'Dañado', 'DANIO': 'Daño', 'TARDIA': 'Tardía', 'REPARACION': 'Reparación', 'REPOSICION': 'Reposición', 'RECUPERACION': 'Recuperación', 'VERIFICACION': 'Verificación'}.get(valor, valor|replace('_', ' ')|capitalize) }}
 {%- endmacro %}
 
 {% macro insignia_de_estado(valor, texto='') %}

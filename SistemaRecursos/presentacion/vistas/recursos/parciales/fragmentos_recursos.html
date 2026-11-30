@@ -20,10 +20,11 @@
   </svg>
 {% endmacro %}
 
-{% macro formulario_recurso(datos, categorias, accion, primer_bien=false, volver='', en_dialogo=false) %}
+{% macro formulario_recurso(datos, categorias, accion, primer_bien=false, volver='', en_dialogo=false, retorno='') %}
   <form method="post" action="{{ accion }}" class="formulario">
     {{ campo_oculto_csrf() }}
-    {% if en_dialogo %}<input type="hidden" name="_formulario" value="registro-recurso">{% endif %}
+    {% if en_dialogo %}<input type="hidden" name="_formulario" value="{{ 'editar-recurso' if datos.get('id_recurso') else 'registro-recurso' }}">{% endif %}
+    {% if retorno %}<input type="hidden" name="retorno" value="{{ retorno }}">{% endif %}
     {% if datos.get("id_recurso") %}
       <input type="hidden" name="version" value="{{ valor_formulario('version', datos.version) }}">
     {% endif %}
@@ -37,22 +38,24 @@
         <option value="">Seleccione una categoría</option>
         {% for c in categorias %}
           <option value="{{ c.id_categoria }}"
-                  {% if c.id_categoria==datos.get('id_categoria') %}selected{% endif %}>{{ c.nombre }}
+                  {% if c.id_categoria|string == valor_formulario('id_categoria',datos.get('id_categoria'))|string %}selected{% endif %}>{{ c.nombre }}
           </option>
         {% endfor %}
         </select>
       </label>
-      {{ campo_de_formulario('marca','Marca (opcional)',datos.get('marca',''),maximo=80) }}
-      {{ campo_de_formulario('modelo','Modelo (opcional)',datos.get('modelo',''),maximo=80) }}
+      {{ campo_de_formulario('marca','Marca',datos.get('marca',''),maximo=80) }}
+      {{ campo_de_formulario('modelo','Modelo',datos.get('modelo',''),maximo=80) }}
     </div>
     <label>
-      Descripción general (opcional)<textarea name="descripcion" rows="3" maxlength="255">{{ datos.get('descripcion','') or '' }}
+      Descripción general<textarea name="descripcion" rows="3" maxlength="255" placeholder="Opcional">{{ valor_formulario('descripcion',datos.get('descripcion','')) or '' }}
 </textarea>
     </label>
     {% if primer_bien %}
-      <fieldset>
-        <legend>Primer bien material (opcional)</legend>
-        <p class="suave">Si vas a registrar el primer bien, indica su código de inventario. Para agregarlo después, deja estos campos vacíos.</p>
+      <input type="hidden" name="_primer_bien_opcional" value="1">
+      {% set agregar = valor_formulario('agregar_primer_bien','') == '1' or (request.method == 'POST' and not request.form.get('_primer_bien_opcional') and request.form.get('codigo_inventario')) %}
+      <label class="opcion-primer-bien"><input type="checkbox" name="agregar_primer_bien" value="1" data-primer-bien {% if agregar %}checked{% endif %}> Agregar primer bien material</label>
+      <fieldset data-campos-primer-bien {% if not agregar %}hidden disabled{% endif %}>
+        <legend>Primer bien material</legend>
         <div class="rejilla cuatro-columnas">
           {{ campo_de_formulario('codigo_inventario','Código de inventario',maximo=40) }}
           {{ campo_de_formulario('numero_serie','Serie del fabricante (opcional)',maximo=60) }}
@@ -60,11 +63,10 @@
           {{ campo_de_formulario('ubicacion','Ubicación (opcional)',maximo=120) }}
         </div>
         {{ campo_de_formulario('descripcion_bien','Descripción del bien (opcional)') }}
-        <p class="suave">Estado inicial: disponible. El identificador del sistema y la fecha de registro se generan automáticamente.</p>
       </fieldset>
     {% endif %}
     <div class="acciones">
-      <button type="submit">Guardar</button>
+      <button type="submit">{{ 'Guardar cambios' if datos.get('id_recurso') else 'Registrar recurso' }}</button>
       {% if en_dialogo %}<button type="button" class="secundario" data-cerrar-dialogo>Cancelar</button>
       {% elif volver == 'administracion' %}<a href="{{ url_for('recursos.consultar_administracion_recursos') }}">Cancelar</a>
       {% elif volver == 'catalogo' and datos.get('id_recurso') %}<a href="{{ url_for('recursos.consultar_recurso',identificador=datos.id_recurso) }}">Cancelar</a>{% endif %}
@@ -85,12 +87,16 @@
           <div class="acciones-fila">
             <button type="button" class="boton-icono" data-abrir-dialogo="editar-categoria-{{ c.id_categoria }}"
                     aria-label="Editar categoría {{ c.nombre }}" title="Editar categoría">{{ mostrar_icono_del_recurso('editar') }}</button>
+            {% if c.tiene_recursos or c.tiene_politicas %}
+              <details class="motivo-eliminacion"><summary>Eliminar categoría</summary><p>No se puede eliminar: tiene {{ 'recursos registrados' if c.tiene_recursos else 'políticas de préstamo' }}.</p></details>
+            {% else %}
             <form method="post" action="{{ url_for('recursos.eliminar_categoria', identificador=c.id_categoria) }}"
-                  data-confirmar="¿Deseas eliminar la categoría {{ c.nombre }}?">
+                  data-confirmar-titulo="Eliminar categoría" data-confirmar="¿Eliminar la categoría «{{ c.nombre }}»?">
               {{ campo_oculto_csrf() }}
               <input type="hidden" name="volver" value="{{ volver }}">
               <button class="boton-icono" aria-label="Eliminar categoría {{ c.nombre }}" title="Eliminar categoría">{{ mostrar_icono_del_recurso('eliminar') }}</button>
             </form>
+            {% endif %}
           </div>
         </article>
       {% else %}<p class="sin-recursos">Aún no hay categorías. Crea la primera para registrar recursos.</p>{% endfor %}

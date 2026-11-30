@@ -81,7 +81,7 @@ class PantallasCierreTest(unittest.TestCase):
                           return_value=crear_ficha_de_bien_de_prueba()):
             html = cliente.get('/bienes/5').get_data(as_text=True)
         self.assertIn('SR-2026-7F3K9Q', html)
-        self.assertIn('Serie del fabricante', html)
+        self.assertIn('Número de serie', html)
         self.assertIn('Enviar a mantenimiento', html)
         registro = dict(fecha=AHORA, observacion='Pantalla', estado_anterior='DISPONIBLE',
                         estado_nuevo='MANTENIMIENTO', responsable='Admin', entregado_a='Taller escolar')
@@ -271,7 +271,7 @@ class PantallasCierreTest(unittest.TestCase):
         cliente = self.crear_cliente_para_rol('ADMINISTRADOR')
         politicas = self.servicios['politicas']
         politica = dict(id_politica=1, id_categoria=1, tipo_persona='ESTUDIANTE',
-                        plazo_maximo=3, unidad_plazo='DIAS', permite_salida=False, version='v')
+                        plazo_maximo=3, unidad_plazo='DIAS', permite_salida=True, version='v')
         with patch.object(self.servicios['recursos'], 'consultar_categorias',
                           return_value=[dict(id_categoria=1, nombre='Equipos')]), \
                 patch.object(politicas, 'consultar_politicas_prestamo', return_value=[politica]), \
@@ -280,12 +280,16 @@ class PantallasCierreTest(unittest.TestCase):
             respuesta = cliente.get('/politicas')
         html = respuesta.get_data(as_text=True)
         self.assertEqual(respuesta.status_code, 200)
-        self.assertIn('Horario de atención (Lima)', html)
-        self.assertIn('Límite de bienes por tipo de persona', html)
+        self.assertIn('Horario de atención', html)
+        self.assertIn('Hora local de Lima.', html)
+        self.assertIn('Límite de bienes por persona', html)
         self.assertIn('Plazos de reserva', html)
         self.assertEqual(html.count('<button type="submit" form="configuracion-general">'), 1)
         self.assertIn('action="/politicas/1/editar"', html)
         self.assertIn('action="/politicas/nueva"', html)
+        self.assertIn('name="permite_salida" value="1"', html)
+        self.assertNotIn('Permite salida de la institución', html)
+        self.assertIn('Cómo se calculan los plazos', html)
 
 
 if __name__ == '__main__':

@@ -17,9 +17,6 @@ def registrar_inicio(app, servicios):
                 None if gestionar else usuario.dni
             )
 
-        if usuario.tiene_permiso('CATALOGO_CONSULTAR'):
-            resumen['bienes_disponibles'] = servicios['recursos'].contar_bienes_disponibles()
-
         solicitudes = (
             servicios['ampliaciones'].contar_solicitudes_ampliacion_pendientes()
             if gestionar

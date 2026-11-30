@@ -56,6 +56,7 @@ class ControladorPersona:
     @requiere_permiso('PERSONAS_CONSULTAR')
     def consultar_persona(self, documento):
         persona, _ = self.servicio.consultar_persona(documento)
+        tiene_cuenta = g.usuario.tiene_permiso('USUARIOS_GESTIONAR') and self.cuentas.tiene_cuenta(documento)
         return render_template(
             VISTA_PERSONA,
             modo='detalle',
@@ -63,8 +64,8 @@ class ControladorPersona:
             puede_desactivar=self._puede_desactivar_persona(persona),
             cambios_tipo=(self.servicio.consultar_cambios_tipo_persona(documento)
                            if g.usuario.rol == 'ADMINISTRADOR' else []),
-            tiene_cuenta=g.usuario.tiene_permiso('USUARIOS_GESTIONAR')
-            and self.cuentas.tiene_cuenta(documento),
+            tiene_cuenta=tiene_cuenta,
+            cuenta=self.cuentas.consultar_cuenta(documento) if tiene_cuenta else None,
         )
 
     @requiere_permiso('PERSONAS_GESTIONAR')

@@ -1,77 +1,54 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
 {% from 'parciales/formularios.html' import campo_oculto_csrf,campo_de_formulario,selector_de_opciones %}
+{% from 'parciales/componentes.html' import insignia_de_estado %}
+{% block scripts %}<script src="{{ url_for('static',filename='cuentas.js') }}" defer></script>{% endblock %}
 {% block contenido %}
-  {% if modo == 'codigo' %}
-    <h1>{{ 'Acceso restablecido' if restablecida else 'Cuenta creada' }}</h1>
-    <section class="panel estrecho" aria-label="Código de activación">
-      <p>Persona {{ documento }}</p>
-      <dl>
-        <dt>Nombre de usuario</dt>
-        <dd><strong>{{ creada.nombre_usuario }}</strong></dd>
-        <dt>Código de activación</dt>
-        <dd><code>{{ creada.codigo_activacion }}</code></dd>
-      </dl>
-      <p>Entrega el código a la persona por un canal privado. Podrá usarlo una vez durante las próximas 24 horas para elegir su contraseña en «Activar cuenta».</p>
-      <a class="boton" href="{{ url_for('personas.consultar_persona', documento=documento) }}">Volver a la persona</a>
-    </section>
-  {% else %}
-    <h1>
-      {{ 'Crear' if nueva else 'Editar' }}
-      cuenta
-    </h1>
-    <p>
-      Persona:
-      {{ documento }}
-    </p>
-    <form method="post" class="formulario panel estrecho"
-          action="{{ url_for('cuentas.registrar_cuenta' if nueva else 'cuentas.editar_cuenta', documento=documento) }}">
-      {{ campo_oculto_csrf() }}
-      {% if not nueva %}
-        <input type="hidden" name="version" value="{{ valor_formulario('version', cuenta.version) if request.endpoint == 'cuentas.editar_cuenta' else cuenta.version }}">
-      {% endif %}
-      {{ campo_de_formulario('nombre_usuario','Nombre de usuario',cuenta.nombre_usuario,requerido=true,maximo=50) }}
-      {% if nueva %}
-        <p class="suave">{{ 'Escribe un nombre de usuario para esta persona.' if cuenta.requiere_nombre else 'Puedes editar el nombre sugerido por correo institucional o CUI.' }}</p>
-      {% endif %}
-      {% if not nueva %}
-        {{ selector_de_opciones('estado_cuenta','Estado',estados,cuenta.estado_cuenta) }}
-        {% if g.usuario.tiene_permiso('ROLES_GESTIONAR') %}
-          {{ selector_de_opciones('rol', 'Rol de la cuenta', roles, cuenta.rol) }}
-        {% else %}
-          <p>Rol: {{ cuenta.rol|replace('_', ' ')|capitalize }}</p>
-        {% endif %}
-      {% endif %}
-      <div class="acciones">
-        <button>Guardar</button>
-        <a href="{{ url_for('personas.consultar_persona',documento=documento) }}">Cancelar</a>
-      </div>
-    </form>
-    {% if not nueva and cuenta.rol != 'ADMINISTRADOR' and cuenta.estado_cuenta == 'ACTIVA' and cuenta.estado_persona == 'ACTIVA' %}
-      <details class="panel estrecho" {% if request.endpoint == 'cuentas.restablecer_clave' %}open{% endif %}>
-        <summary>Restablecer acceso</summary>
-        <form method="post" class="formulario" action="{{ url_for('cuentas.restablecer_clave', documento=documento) }}">
+  <div class="gestion-cuenta">
+    <nav class="ruta-personas" aria-label="Ruta de navegación"><a href="{{ url_for('personas.consultar_personas') }}">Personas</a> / <a href="{{ url_for('personas.consultar_persona',documento=documento) }}">{{ cuenta.nombre_persona or ((cuenta.nombres|default('')) ~ ' ' ~ (cuenta.apellidos|default('')))|trim or documento }}</a></nav>
+    {% if modo == 'codigo' or nueva %}
+      <section class="panel alta-cuenta-independiente">{% include 'personas_usuarios/parcial_alta_cuenta.html' %}</section>
+    {% else %}
+      <h1>Gestionar cuenta</h1>
+      <section class="panel panel-gestion-cuenta">
+        <header class="identidad-gestion-cuenta">
+          <div><strong>{{ ((cuenta.nombres|default('')) ~ ' ' ~ (cuenta.apellidos|default('')))|trim or ('Persona ' ~ documento) }}</strong><p class="suave">DNI: {{ documento }}</p></div>
+          {{ insignia_de_estado('INACTIVA' if cuenta.estado_persona == 'INACTIVA' else 'PENDIENTE_ACTIVACION' if cuenta.activacion_pendiente and cuenta.estado_cuenta == 'ACTIVA' else cuenta.estado_cuenta, 'Sin acceso' if cuenta.estado_persona == 'INACTIVA' else none) }}
+        </header>
+        <form method="post" class="formulario" action="{{ url_for('cuentas.editar_cuenta',documento=documento) }}">
           {{ campo_oculto_csrf() }}
-          <input type="hidden" name="version" value="{{ valor_formulario('version', cuenta.version) if request.endpoint == 'cuentas.restablecer_clave' else cuenta.version }}">
-          {{ campo_de_formulario('motivo', 'Motivo del restablecimiento', requerido=true, maximo=255) }}
-          <p>Se cerrarán las sesiones de esta cuenta y se generará un código de activación.</p>
-          <button class="secundario">Generar código de activación</button>
+          <input type="hidden" name="version" value="{{ valor_formulario('version',cuenta.version) if request.endpoint == 'cuentas.editar_cuenta' else cuenta.version }}">
+          <div class="rejilla campos-cuenta">
+            {{ campo_de_formulario('nombre_usuario','Nombre de usuario',cuenta.nombre_usuario,requerido=true,maximo=50) }}
+            {{ selector_de_opciones('estado_cuenta','Estado de la cuenta',estados,cuenta.estado_cuenta) }}
+            {% if g.usuario.tiene_permiso('ROLES_GESTIONAR') %}
+              {{ selector_de_opciones('rol','Rol',roles,cuenta.rol) }}
+            {% else %}<p>Rol: {{ cuenta.rol|replace('_',' ')|capitalize }}</p>{% endif %}
+          </div>
+          {% if matriz %}<button type="button" class="enlace-permisos" data-abrir-dialogo="permisos-cuenta">Consultar permisos del rol</button>{% endif %}
+          <div class="acciones"><button>Guardar cambios</button><a class="boton secundario" href="{{ url_for('personas.consultar_persona',documento=documento) }}">Cancelar</a></div>
         </form>
-      </details>
+        {% if cuenta.rol != 'ADMINISTRADOR' and cuenta.estado_cuenta == 'ACTIVA' and cuenta.estado_persona == 'ACTIVA' %}
+          <details class="restablecer-cuenta" {% if request.endpoint == 'cuentas.restablecer_clave' %}open{% endif %}>
+            <summary>Restablecer acceso</summary>
+            <form method="post" class="formulario" action="{{ url_for('cuentas.restablecer_clave',documento=documento) }}">
+              {{ campo_oculto_csrf() }}
+              <input type="hidden" name="version" value="{{ valor_formulario('version',cuenta.version) if request.endpoint == 'cuentas.restablecer_clave' else cuenta.version }}">
+              {{ campo_de_formulario('motivo','Motivo del restablecimiento',requerido=true,maximo=255) }}
+              <p class="suave">Se cerrarán las sesiones de esta cuenta y se generará un código de activación.</p>
+              <button class="secundario">Generar código de activación</button>
+            </form>
+          </details>
+        {% endif %}
+      </section>
+      {% if matriz %}
+        <dialog id="permisos-cuenta" class="dialogo-recursos dialogo-recurso-amplio" aria-labelledby="titulo-permisos-cuenta">
+          <header class="cabecera-dialogo"><h2 id="titulo-permisos-cuenta">Permisos por rol</h2><button type="button" class="secundario" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
+          <div class="tabla"><table>
+            <thead><tr><th scope="col">Permiso</th>{% for rol in roles %}<th scope="col">{{ rol|replace('_',' ')|capitalize }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for codigo, descripcion in permisos.items() %}<tr><th scope="row">{{ descripcion }}</th>{% for rol in roles %}<td>{{ 'Sí' if codigo in matriz[rol] else 'No' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+          </table></div>
+        </dialog>
+      {% endif %}
     {% endif %}
-    {% if matriz %}
-      <details class="panel">
-        <summary>Permisos por rol</summary>
-        <div class="tabla">
-          <table>
-            <thead><tr><th scope="col">Permiso</th>{% for rol in roles %}<th scope="col">{{ rol|replace('_', ' ')|capitalize }}</th>{% endfor %}</tr></thead>
-            <tbody>
-              {% for codigo, descripcion in permisos.items() %}
-                <tr><th scope="row">{{ descripcion }}</th>{% for rol in roles %}<td>{{ 'Sí' if codigo in matriz[rol] else 'No' }}</td>{% endfor %}</tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </details>
-    {% endif %}
-  {% endif %}
+  </div>
 {% endblock %}

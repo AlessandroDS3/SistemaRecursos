@@ -1,0 +1,31 @@
+{% from 'parciales/formularios.html' import campo_oculto_csrf,campo_de_formulario %}
+<div data-contenido-cuenta data-resultado="{{ 'creada' if modo == 'codigo' else 'formulario' }}">
+  <header class="cabecera-dialogo">
+    <h2 id="titulo-dialogo-cuenta">{{ ('Acceso restablecido' if restablecida else 'Cuenta creada') if modo == 'codigo' else 'Crear cuenta' }}</h2>
+    {% if request.headers.get('X-Cuenta-Dialogo') == '1' %}
+      <button type="button" class="secundario cerrar-cuenta" data-cerrar-cuenta aria-label="Cerrar">×</button>
+    {% endif %}
+  </header>
+  <p class="identidad-cuenta"><strong>{{ cuenta.nombre_persona or ((cuenta.nombres|default('')) ~ ' ' ~ (cuenta.apellidos|default('')))|trim or ('Persona ' ~ documento) }}</strong></p>
+  {% if modo != 'codigo' %}<p class="suave">DNI: {{ documento }}</p>{% endif %}
+  {% if g.error_formulario and request.headers.get('X-Cuenta-Dialogo') == '1' %}<p class="aviso" role="alert">{{ g.error_formulario }}</p>{% endif %}
+  {% if modo == 'codigo' %}
+    <dl class="datos-cuenta-creada">
+      <dt>Nombre de usuario</dt><dd><strong>{{ creada.nombre_usuario }}</strong></dd>
+      <dt>Código de activación</dt>
+      <dd class="codigo-cuenta"><code data-codigo-activacion>{{ creada.codigo_activacion }}</code><button type="button" class="secundario" data-copiar-codigo>Copiar</button></dd>
+    </dl>
+    <p class="suave">Válido durante 24 horas y para un solo uso. Entregar por un canal privado.</p>
+    <p class="suave" data-estado-copia role="status"></p>
+    <a class="boton finalizar-cuenta" data-finalizar-cuenta href="{{ url_for('personas.consultar_persona',documento=documento) }}">Finalizar</a>
+  {% else %}
+    <form method="post" class="formulario" data-formulario-alta-cuenta action="{{ url_for('cuentas.registrar_cuenta',documento=documento) }}">
+      {{ campo_oculto_csrf() }}
+      {{ campo_de_formulario('nombre_usuario','Nombre de usuario',cuenta.nombre_usuario,maximo=50) }}
+      <div class="acciones">
+        <button>Crear cuenta</button>
+        <a class="boton secundario" data-cerrar-cuenta href="{{ url_for('personas.consultar_persona',documento=documento) }}">Cancelar</a>
+      </div>
+    </form>
+  {% endif %}
+</div>

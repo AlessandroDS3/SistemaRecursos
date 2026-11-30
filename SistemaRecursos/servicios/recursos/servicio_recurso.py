@@ -81,9 +81,13 @@ class ServicioAplicacionRecurso:
             ):
                 raise Conflicto('El recurso conserva su categoría mientras tenga bienes pendientes de devolución o regularización.')
             id_recurso_guardado = operacion.guardar_recurso(recurso)
-            if identificador is None:
+            if identificador is None and (
+                datos.get('_primer_bien_opcional') != '1' or datos.get('agregar_primer_bien') == '1'
+            ):
                 descriptivos = {campo: datos[campo] for campo in CAMPOS_DESCRIPTIVOS_BIEN if campo in datos}
-                if any(str(valor).strip() for valor in descriptivos.values() if valor is not None):
+                if datos.get('agregar_primer_bien') == '1' or any(
+                    str(valor).strip() for valor in descriptivos.values() if valor is not None
+                ):
                     bien = BienMaterial.desde_diccionario(descriptivos, id_recurso=id_recurso_guardado)
                     operacion.guardar_bien_material(bien)
         return id_recurso_guardado

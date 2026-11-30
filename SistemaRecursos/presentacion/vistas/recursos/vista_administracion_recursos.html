@@ -3,6 +3,7 @@
 {% from 'parciales/componentes.html' import tarjeta_indicadora, insignia_de_estado %}
 {% from 'recursos/parciales/fragmentos_recursos.html' import formulario_recurso, panel_de_categorias, mostrar_icono_del_recurso, acciones_tras_registrar_recurso %}
 {% block titulo %}Administración de recursos · UNSA{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='inventario.js') }}" defer></script>{% endblock %}
 {% block contenido %}
   {% set vista_categorias = vista_categorias_forzada|default(false) or request.args.get('vista') == 'categorias' %}
   {% set filtros = dict(q=request.args.get('q',''), id_categoria=request.args.get('id_categoria',''), estado=request.args.get('estado','')) %}
@@ -71,36 +72,39 @@
                 <td>{{ r.categoria }}</td>
                 <td>
                   <button type="button" class="cantidad-bienes" data-desplegar-bienes="bienes-recurso-{{ r.id_recurso }}"
-                          aria-controls="bienes-recurso-{{ r.id_recurso }}" aria-expanded="false"
-                          aria-label="Ver bienes de {{ r.nombre }}">{{ grupo.bienes|length }} {{ mostrar_icono_del_recurso('desplegar') }}</button>
+                          aria-controls="bienes-recurso-{{ r.id_recurso }}" aria-expanded="{{ 'true' if request.args.get('desplegar') == r.id_recurso|string else 'false' }}"
+                          aria-label="Ver bienes de {{ r.nombre }}">{{ grupo.bienes|selectattr('estado','equalto','DISPONIBLE')|list|length }} / {{ grupo.bienes|length }} {{ mostrar_icono_del_recurso('desplegar') }}</button>
                 </td>
                 <td>
                   <div class="acciones-fila">
-                    <a class="boton-icono" href="{{ url_for('recursos.editar_recurso', identificador=r.id_recurso, volver='administracion') }}"
+                    <a class="boton-icono" data-editar-inventario data-recurso="{{ r.id_recurso }}" href="{{ url_for('recursos.editar_recurso', identificador=r.id_recurso, volver='administracion') }}"
                        aria-label="Editar {{ r.nombre }}" title="Editar recurso">{{ mostrar_icono_del_recurso('editar') }}</a>
+                    {% if r.tiene_bienes or r.tiene_reservas %}
+                      <details class="motivo-eliminacion"><summary>Eliminar recurso</summary><p>No se puede eliminar: tiene {{ 'bienes registrados' if r.tiene_bienes else 'reservas asociadas' }}.</p></details>
+                    {% else %}
                     <form method="post" action="{{ url_for('recursos.eliminar_recurso', identificador=r.id_recurso, **filtros) }}"
-                          data-confirmar="¿Deseas eliminar el recurso {{ r.nombre }}?">
+                          data-confirmar-titulo="Eliminar recurso" data-confirmar="¿Deseas eliminar el recurso {{ r.nombre }}?">
                       {{ campo_oculto_csrf() }}
                       <input type="hidden" name="volver" value="administracion">
                       <button class="boton-icono" aria-label="Eliminar {{ r.nombre }}" title="Eliminar recurso">{{ mostrar_icono_del_recurso('eliminar') }}</button>
                     </form>
+                    {% endif %}
                   </div>
                 </td>
               </tr>
-              <tr id="bienes-recurso-{{ r.id_recurso }}" class="fila-inventario" hidden>
+              <tr id="bienes-recurso-{{ r.id_recurso }}" class="fila-inventario" {% if request.args.get('desplegar') != r.id_recurso|string %}hidden{% endif %}>
                 <td colspan="4">
                   <section class="inventario-desplegado" aria-label="Bienes de {{ r.nombre }}">
                     <div class="encabezado-seccion">
-                      <h2>Bienes de {{ r.nombre }}</h2>
+                      <h2>Bienes materiales</h2>
                       <a class="boton secundario" href="{{ url_for('bienes.registrar_bien_material', id_recurso=r.id_recurso) }}">+ Agregar bien</a>
                     </div>
                     {% if grupo.bienes %}
                       <table>
-                        <thead><tr><th scope="col">Inventario</th><th scope="col">Estado</th><th scope="col">Ubicación</th><th scope="col">Acciones</th></tr></thead>
+                        <thead><tr><th scope="col">Código de inventario</th><th scope="col">Estado</th><th scope="col">Ubicación</th></tr></thead>
                         <tbody>
                           {% for b in grupo.bienes %}
-                            <tr><td>{{ b.codigo_inventario }}</td><td>{{ insignia_de_estado(b.estado) }}</td><td>{{ b.ubicacion or '—' }}</td>
-                              <td><a href="{{ url_for('bienes.consultar_bien_material', identificador=b.id_bien) }}">Ver bien</a></td></tr>
+                            <tr><td><a href="{{ url_for('bienes.consultar_bien_material',identificador=b.id_bien) }}">{{ b.codigo_inventario }}</a></td><td>{{ insignia_de_estado(b.estado) }}</td><td>{{ b.ubicacion or '—' }}</td></tr>
                           {% endfor %}
                         </tbody>
                       </table>
@@ -136,4 +140,5 @@
       <a class="boton" href="{{ url_for('recursos.consultar_administracion_recursos', vista='categorias') }}">Ir a categorías</a>
     {% endif %}
   </dialog>
+  {% if g.usuario.tiene_permiso('RECURSOS_GESTIONAR') %}{% include 'recursos/parciales/dialogo_edicion.html' %}{% endif %}
 {% endblock %}

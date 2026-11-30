@@ -1,15 +1,18 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
 from dominio.gestion_recursos.bien_material import ESTADOS_BIEN
+from dominio.gestion_personas_usuarios.persona import TIPOS_PERSONA
 from presentacion.seguridad import requiere_permiso
 from presentacion.formularios import recuperar_formulario_tras_error
+from presentacion.navegacion_inventario import retorno_administracion
 
 
 VISTA_RECURSO = 'recursos/vista_recurso.html'
 RUTA_ADMINISTRACION_RECURSOS = 'recursos.consultar_administracion_recursos'
 
 class ControladorRecurso:
-    def __init__(self, servicio, bienes, politicas):
+    def __init__(self, servicio, bienes, politicas, personas):
         self.servicio, self.bienes, self.politicas = servicio, bienes, politicas
+        self.personas = personas
         self.blueprint = Blueprint('recursos', __name__, url_prefix='/recursos')
         for ruta, nombre, funcion, metodos in (
             ('', 'consultar_recursos', self.consultar_recursos, ['GET']),
@@ -57,6 +60,14 @@ class ControladorRecurso:
     def consultar_recurso(self, identificador):
         recurso = self.servicio.consultar_recurso(identificador)
         bienes = self.bienes.consultar_bienes_materiales({'id_recurso': identificador})
+        politicas_por_tipo = {
+            p['tipo_persona']: p for p in self.politicas.consultar_politicas_prestamo()
+            if p['id_categoria'] == recurso['id_categoria']
+        }
+        politica_usuario = None
+        if not g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR'):
+            persona, _ = self.personas.consultar_persona(g.usuario.dni)
+            politica_usuario = politicas_por_tipo.get(persona.tipo.value)
         return render_template(
             VISTA_RECURSO,
             modo='detalle',
@@ -65,11 +76,9 @@ class ControladorRecurso:
             categoria=self.servicio.consultar_categoria(recurso['id_categoria']),
             bienes=bienes,
             disponibles=sum(b['estado'] == 'DISPONIBLE' for b in bienes),
-            politicas=[
-                p
-                for p in self.politicas.consultar_politicas_prestamo()
-                if p['id_categoria'] == recurso['id_categoria']
-            ],
+            politicas_por_tipo=politicas_por_tipo,
+            politica_usuario=politica_usuario,
+            tipos_persona=TIPOS_PERSONA,
         )
 
     @requiere_permiso('RECURSOS_GESTIONAR')
@@ -105,6 +114,7 @@ class ControladorRecurso:
         lambda self, identificador: self._mostrar_formulario_recurso(identificador),
         recargar=lambda self, identificador: url_for(
             'recursos.editar_recurso', identificador=identificador, volver=request.form.get('volver'),
+            retorno=retorno_administracion() or None,
         ),
     )
     def editar_recurso(self, identificador):
@@ -117,6 +127,8 @@ class ControladorRecurso:
 
     def _redirigir_recurso_guardado(self, identificador):
         flash('Recurso guardado.')
+        if retorno_administracion():
+            return redirect(retorno_administracion())
         if request.form.get('volver') == 'administracion':
             return redirect(url_for(RUTA_ADMINISTRACION_RECURSOS))
         return redirect(url_for('recursos.consultar_recurso', identificador=identificador))
@@ -126,10 +138,12 @@ class ControladorRecurso:
             self.servicio.consultar_recurso(identificador) if identificador is not None else {}
         )
         return render_template(
-            VISTA_RECURSO,
+            ('recursos/parciales/editar_recurso.html'
+             if identificador is not None and request.headers.get('X-Inventario-Dialogo') == '1' else VISTA_RECURSO),
             modo='formulario',
             recurso=recurso,
             categorias=self.servicio.consultar_categorias(),
+            retorno=retorno_administracion(),
             volver=(
                 request.values.get('volver')
                 if request.values.get('volver') in ('administracion', 'catalogo')

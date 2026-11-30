@@ -1,0 +1,54 @@
+{% from 'parciales/formularios.html' import campo_oculto_csrf,campo_de_formulario,selector_de_opciones %}
+<div class="configuracion-politicas">
+  <section class="panel" aria-labelledby="titulo-limites">
+    <form method="post" action="{{ url_for('politicas.guardar_limites_articulos') }}" class="formulario limites-persona">
+      {{ campo_oculto_csrf() }}
+      <h2 id="titulo-limites">Límite de bienes por persona</h2>
+      <div class="rejilla limites-tipos">
+        {% for tipo in tipos %}
+          {% set actual = limites|selectattr('tipo_persona','equalto',tipo)|first|default({}) %}
+          <label>{{ tipo|capitalize }}<input name="maximo_{{ tipo }}" type="number" min="1" step="1" required value="{{ valor_formulario('maximo_' ~ tipo,actual.maximo_articulos|default('')) }}" {% if g.usuario.rol != 'ADMINISTRADOR' %}readonly{% endif %}></label>
+        {% endfor %}
+      </div>
+      <p class="suave">Los bienes prestados pendientes y las reservas activas ocupan cupo por cada participante.</p>
+      {% if g.usuario.rol == 'ADMINISTRADOR' %}<div class="acciones"><button>Guardar límites</button></div>{% endif %}
+    </form>
+  </section>
+  <section class="panel" aria-labelledby="titulo-horario">
+    <form method="post" action="{{ url_for('politicas.guardar_horario_y_plazos_de_reserva') }}" id="configuracion-general" class="formulario horario-plazos">
+      {{ campo_oculto_csrf() }}
+      <div class="rejilla bloques-configuracion">
+        <section class="horario-atencion">
+          <h2 id="titulo-horario">Horario de atención</h2>
+          <fieldset class="dias-atencion">
+            <legend class="solo-lectores">Días de atención</legend>
+            <div>{% for dia,nombre in dias_semana %}<label class="check" title="{{ nombre }}"><input type="checkbox" name="dias_atencion" value="{{ dia }}" {% if dia|string in dias_elegidos %}checked{% endif %}>{{ nombre[:3] }}</label>{% endfor %}</div>
+          </fieldset>
+          <div class="rejilla horas-atencion">
+            {{ campo_de_formulario('hora_apertura','Apertura',configuracion.hora_apertura|default('08:00')|hora,tipo='time',requerido=true) }}
+            {{ campo_de_formulario('hora_cierre','Cierre',configuracion.hora_cierre|default('16:00')|hora,tipo='time',requerido=true) }}
+          </div>
+        </section>
+        <section class="plazos-reserva" aria-labelledby="titulo-plazos">
+        <h2 id="titulo-plazos">Plazos de reserva</h2>
+        <div class="rejilla plazos-reserva-campos">
+          {% for campo,titulo,valor,unidad,unidad_actual,explicacion in (
+              ('plazo_espera','Espera',configuracion.plazo_espera|default(2),'unidad_espera',configuracion.unidad_espera|default('DIAS'),'Desde la fecha y hora solicitadas.'),
+              ('plazo_retiro','Retiro',configuracion.plazo_retiro|default(24),'unidad_retiro',configuracion.unidad_retiro|default('HORAS'),'Desde la hora reservada o la preparación, si es posterior.')) %}
+            <fieldset data-plazo-reserva>
+              <legend>{{ titulo }}</legend>
+              <div class="cantidad-unidad">
+                {{ campo_de_formulario(campo,'Cantidad para ' ~ titulo|lower,valor,tipo='number',requerido=true,formulario='configuracion-general') }}
+                {{ selector_de_opciones(unidad,'Unidad para ' ~ titulo|lower,('HORAS','DIAS'),unidad_actual,formulario='configuracion-general') }}
+              </div>
+              <small class="suave">{{ explicacion }}</small>
+            </fieldset>
+          {% endfor %}
+        </div>
+        </section>
+      </div>
+      <div class="acciones"><button type="submit" form="configuracion-general">Guardar horario y plazos</button></div>
+    </form>
+  </section>
+  <p class="suave hora-local-politicas">Hora local de Lima.</p>
+</div>

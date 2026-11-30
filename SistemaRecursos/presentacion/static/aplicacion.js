@@ -289,10 +289,32 @@ document.querySelectorAll('[data-filtrar-filas]').forEach(campo => {
   const limpiar = document.querySelector(`[data-limpiar-busqueda="${campo.dataset.filtrarFilas}"]`);
   limpiar?.addEventListener('click', () => { campo.value = ''; filtrarFilasPorBusqueda(); campo.focus(); });
 });
-document.querySelectorAll('form[data-confirmar]').forEach(formulario => {
-  formulario.addEventListener('submit', evento => {
-    if (!window.confirm(formulario.dataset.confirmar)) evento.preventDefault();
+// Confirmaciones dentro del sistema, con foco contenido y Escape para cancelar.
+const confirmacionesAceptadas = new WeakSet();
+document.addEventListener('submit', evento => {
+  const formulario = evento.target;
+  if (!formulario.matches('form[data-confirmar]')) return;
+  if (confirmacionesAceptadas.has(formulario)) { confirmacionesAceptadas.delete(formulario); return; }
+  evento.preventDefault();
+  const origen = evento.submitter;
+  const dialogo = document.createElement('dialog');
+  dialogo.className = 'dialogo-recursos dialogo-confirmacion';
+  dialogo.setAttribute('aria-labelledby', 'titulo-confirmacion');
+  const titulo = document.createElement('h2'); titulo.id = 'titulo-confirmacion';
+  titulo.textContent = formulario.dataset.confirmarTitulo || 'Confirmar acción';
+  const pregunta = document.createElement('p'); pregunta.textContent = formulario.dataset.confirmar;
+  const aviso = document.createElement('p'); aviso.className = 'suave'; aviso.textContent = 'Esta acción no se puede deshacer.';
+  const acciones = document.createElement('div'); acciones.className = 'acciones';
+  const cancelar = document.createElement('button'); cancelar.type = 'button'; cancelar.className = 'secundario'; cancelar.textContent = 'Cancelar';
+  const aceptar = document.createElement('button'); aceptar.type = 'button'; aceptar.className = 'boton-peligro'; aceptar.textContent = formulario.dataset.confirmarTitulo || 'Confirmar';
+  acciones.append(cancelar, aceptar); dialogo.append(titulo, pregunta, aviso, acciones); document.body.append(dialogo);
+  cancelar.addEventListener('click', () => dialogo.close());
+  dialogo.addEventListener('close', () => { dialogo.remove(); origen?.focus(); });
+  aceptar.addEventListener('click', () => {
+    aceptar.disabled = true; confirmacionesAceptadas.add(formulario); dialogo.close();
+    formulario.requestSubmit(origen || undefined);
   });
+  dialogo.showModal(); cancelar.focus();
 });
 
 const formularioReserva = document.querySelector('[data-formulario-reserva]');

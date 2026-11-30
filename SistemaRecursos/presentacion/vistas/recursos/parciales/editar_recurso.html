@@ -1,0 +1,6 @@
+{% from 'recursos/parciales/fragmentos_recursos.html' import formulario_recurso %}
+<div data-fragmento-inventario>
+  <header class="cabecera-dialogo"><h2 id="titulo-edicion-inventario">Editar recurso</h2><button type="button" class="boton-icono" data-cerrar-inventario aria-label="Cerrar">×</button></header>
+  {% include 'recursos/parciales/error_dialogo.html' %}
+  {{ formulario_recurso(recurso,categorias,url_for('recursos.editar_recurso',identificador=recurso.id_recurso),volver=volver,en_dialogo=true,retorno=retorno) }}
+</div>

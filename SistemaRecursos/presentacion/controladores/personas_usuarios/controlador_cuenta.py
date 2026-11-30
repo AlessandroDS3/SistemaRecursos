@@ -100,10 +100,13 @@ class ControladorCuenta:
                                                   request.form.get('version'), g.usuario.id_usuario)
         return self._mostrar_codigo_de_activacion(documento, acceso, 200)
 
-    @staticmethod
-    def _mostrar_codigo_de_activacion(documento, creada, codigo_http):
-        respuesta = make_response(render_template('personas_usuarios/vista_cuenta.html', modo='codigo',
+    def _mostrar_codigo_de_activacion(self, documento, creada, codigo_http):
+        plantilla = ('personas_usuarios/parcial_alta_cuenta.html'
+                     if request.headers.get('X-Cuenta-Dialogo') == '1'
+                     else 'personas_usuarios/vista_cuenta.html')
+        respuesta = make_response(render_template(plantilla, modo='codigo',
                                                   creada=creada, documento=documento,
+                                                  cuenta=self.servicio.consultar_cuenta(documento),
                                                   restablecida=codigo_http == 200), codigo_http)
         respuesta.headers['Cache-Control'] = 'no-store, private'
         respuesta.headers['Pragma'] = 'no-cache'
@@ -117,7 +120,9 @@ class ControladorCuenta:
             else self.servicio.consultar_cuenta(documento)
         )
         return render_template(
-            'personas_usuarios/vista_cuenta.html',
+            ('personas_usuarios/parcial_alta_cuenta.html'
+             if nueva and request.headers.get('X-Cuenta-Dialogo') == '1'
+             else 'personas_usuarios/vista_cuenta.html'),
             modo='formulario',
             documento=documento,
             cuenta=cuenta,

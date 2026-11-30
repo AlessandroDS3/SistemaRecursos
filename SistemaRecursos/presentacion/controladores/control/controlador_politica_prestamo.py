@@ -97,6 +97,8 @@ class ControladorPoliticaPrestamo:
             modo='formulario',
             politica=politica,
             categoria_seleccionada=request.args.get('id_categoria', ''),
+            tipo_seleccionado=(request.args.get('tipo_persona')
+                               if request.args.get('tipo_persona') in TIPOS_PERSONA else TIPOS_PERSONA[0]),
             version=version,
             tipos=TIPOS_PERSONA,
             categorias=self.recursos.consultar_categorias(),

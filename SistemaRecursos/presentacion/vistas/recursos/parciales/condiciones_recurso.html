@@ -1,0 +1,13 @@
+{% macro condicion(p) -%}
+  {% if p %}{{ p.plazo_maximo }} {{ ('hora' if p.plazo_maximo == 1 else 'horas') if p.unidad_plazo == 'HORAS' else ('día' if p.plazo_maximo == 1 else 'días') }} · {{ 'Permite salida de la institución' if p.permite_salida else 'Uso dentro de la institución' }}{% else %}Sin política de préstamo configurada{% endif %}
+{%- endmacro %}
+{% if g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR') %}
+  <details class="condiciones-recurso">
+    <summary>Condiciones de préstamo</summary>
+    <dl class="rejilla">
+      {% for tipo in tipos_persona %}<div><dt>{{ tipo|capitalize }}</dt><dd>{{ condicion(politicas_por_tipo.get(tipo)) }}</dd></div>{% endfor %}
+    </dl>
+  </details>
+{% else %}
+  <div class="condiciones-recurso"><p>{{ condicion(politica_usuario) }}</p></div>
+{% endif %}

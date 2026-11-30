@@ -1,0 +1,23 @@
+{% from 'parciales/formularios.html' import campo_oculto_csrf,campo_de_formulario %}
+{% macro formulario_bien(bien,recursos,hoy,retorno='',en_dialogo=false) %}
+  {% if bien.id_bien %}<div class="referencia-bien"><strong>{{ bien.recurso }}</strong><p>{{ bien.identificador_sistema }}</p></div>{% endif %}
+  <form method="post" class="formulario" action="{{ url_for('bienes.editar_bien_material',identificador=bien.id_bien) if bien.id_bien else url_for('bienes.registrar_bien_material') }}">
+    {{ campo_oculto_csrf() }}
+    {% if bien.id_bien %}<input type="hidden" name="version" value="{{ valor_formulario('version',bien.version) }}">{% endif %}
+    {% if retorno %}<input type="hidden" name="retorno" value="{{ retorno }}">{% endif %}
+    {% if not bien.id_bien %}
+      <label>Recurso<select name="id_recurso" required>{% for r in recursos %}<option value="{{ r.id_recurso }}" {% if r.id_recurso|string == valor_formulario('id_recurso',bien.id_recurso)|string %}selected{% endif %}>{{ r.nombre }}</option>{% endfor %}</select></label>
+    {% endif %}
+    <div class="rejilla campos-inventario">
+      {{ campo_de_formulario('codigo_inventario','Código de inventario',bien.codigo_inventario,requerido=true,maximo=40) }}
+      {{ campo_de_formulario('numero_serie','Número de serie',bien.numero_serie,maximo=60) }}
+      <label>Fecha de adquisición<input type="date" name="fecha_adquisicion" value="{{ valor_formulario('fecha_adquisicion',bien.fecha_adquisicion) or '' }}" max="{{ hoy }}"></label>
+      {{ campo_de_formulario('ubicacion','Ubicación',bien.ubicacion,maximo=120) }}
+    </div>
+    <label>Descripción<textarea name="descripcion_bien" rows="3" maxlength="255" placeholder="Opcional">{{ valor_formulario('descripcion_bien',bien.descripcion_bien) or '' }}</textarea></label>
+    <div class="acciones"><button>{{ 'Guardar cambios' if bien.id_bien else 'Registrar bien' }}</button>
+      {% if en_dialogo %}<button type="button" class="secundario" data-cerrar-inventario>Cancelar</button>
+      {% else %}<a class="boton secundario" href="{{ url_for('bienes.consultar_bien_material',identificador=bien.id_bien) if bien.id_bien else url_for('recursos.consultar_recurso',identificador=bien.id_recurso) if bien.id_recurso else url_for('recursos.consultar_administracion_recursos') }}">Cancelar</a>{% endif %}
+    </div>
+  </form>
+{% endmacro %}

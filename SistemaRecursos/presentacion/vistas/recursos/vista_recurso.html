@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% from 'parciales/formularios.html' import campo_oculto_csrf, campo_de_formulario %}
-{% from 'parciales/componentes.html' import insignia_de_estado %}
+{% from 'parciales/componentes.html' import insignia_de_estado, disponibilidad_recurso %}
 {% from 'recursos/parciales/fragmentos_recursos.html' import formulario_recurso, panel_de_categorias, acciones_tras_registrar_recurso as acciones_registro %}
+{% block scripts %}<script src="{{ url_for('static',filename='inventario.js') }}" defer></script>{% endblock %}
 {% block contenido %}
   {% if modo=="lista" %}
     <div class="cabecera">
@@ -63,8 +64,7 @@
           </div>
           <footer class="pie-tarjeta">
             <div>
-              <strong>{{ 'Sin bienes disponibles' if not r.disponibles else r.disponibles ~ (' bien disponible' if r.disponibles == 1 else ' bienes disponibles') }}</strong>
-              <small>{{ r.total }} {{ 'bien registrado' if r.total == 1 else 'bienes registrados' }}</small>
+              <strong>{{ disponibilidad_recurso(r.disponibles,r.total) }}</strong>
             </div>
             <a class="boton secundario"
                href="{{ url_for('recursos.consultar_recurso',identificador=r.id_recurso) }}">Ver detalle</a>
@@ -89,7 +89,7 @@
       </div>
       <div class="acciones">
         {% if g.usuario.tiene_permiso('RECURSOS_GESTIONAR') %}
-          <a class="boton secundario" href="{{ url_for('recursos.editar_recurso',identificador=recurso.id_recurso,volver='catalogo') }}">Editar recurso</a>
+          <a class="boton secundario" data-editar-inventario href="{{ url_for('recursos.editar_recurso',identificador=recurso.id_recurso,volver='catalogo') }}">Editar recurso</a>
           <a class="boton secundario" href="{{ url_for('bienes.registrar_bien_material',id_recurso=recurso.id_recurso) }}">Agregar bien material</a>
         {% endif %}
         {% if gestionar_prestamos and disponibles %}
@@ -109,21 +109,7 @@
         <dt>Marca y modelo</dt><dd>{{ recurso.marca or 'Sin marca' }} {{ recurso.modelo or '' }}</dd>
         <dt>Descripción</dt><dd>{{ recurso.descripcion or 'Sin descripción' }}</dd>
       </dl>
-    </section>
-    <section class="panel">
-      <h2>Políticas de esta categoría</h2>
-      <ul>
-        {% for p in politicas %}
-          <li>{{ p.tipo_persona|capitalize }}: {{ p.plazo_maximo }} {{ p.unidad_plazo|lower }} · {{ 'Permite salida de la institución' if p.permite_salida else 'Uso dentro de la institución' }}
-            {% if g.usuario.tiene_permiso('POLITICAS_GESTIONAR') %}
-              <a href="{{ url_for('politicas.editar_politica_prestamo',identificador=p.id_politica) }}">Editar</a>
-            {% endif %}
-          </li>
-        {% else %}<li>No hay políticas vigentes para esta categoría.</li>{% endfor %}
-      </ul>
-      {% if g.usuario.tiene_permiso('POLITICAS_GESTIONAR') %}
-        <a class="boton secundario" href="{{ url_for('politicas.registrar_politica_prestamo',id_categoria=recurso.id_categoria) }}">Configurar política</a>
-      {% endif %}
+      {% include 'recursos/parciales/condiciones_recurso.html' %}
     </section>
     <section class="panel panel-tabla">
       <h2>Bienes físicos de este recurso</h2>
@@ -174,7 +160,7 @@
       <details class="panel">
         <summary>Eliminar recurso</summary>
         <p>Solo se pueden eliminar recursos sin bienes ni reservas asociados.</p>
-        <form method="post" action="{{ url_for('recursos.eliminar_recurso',identificador=recurso.id_recurso) }}">
+        <form method="post" action="{{ url_for('recursos.eliminar_recurso',identificador=recurso.id_recurso) }}" data-confirmar-titulo="Eliminar recurso" data-confirmar="¿Eliminar el recurso {{ recurso.nombre }}?">
           {{ campo_oculto_csrf() }}
           <button class="secundario">Eliminar recurso</button>
         </form>
@@ -199,7 +185,8 @@
       {% endif %}
     </div>
     <section class="panel">
-      {{ formulario_recurso(recurso,categorias,request.path,primer_bien=not recurso,volver=volver|default('')) }}
+      {{ formulario_recurso(recurso,categorias,request.path,primer_bien=not recurso,volver=volver|default(''),retorno=retorno|default('')) }}
     </section>
   {% endif %}
+  {% if g.usuario.tiene_permiso('RECURSOS_GESTIONAR') %}{% include 'recursos/parciales/dialogo_edicion.html' %}{% endif %}
 {% endblock %}

@@ -23,8 +23,7 @@ from dominio.compartido.validacion import LIMA, Conflicto
 from dominio.gestion_control.politica_prestamo import PoliticaPrestamo
 from dominio.gestion_prestamos.prestamo import Prestamo
 from dominio.gestion_prestamos.solicitud_ampliacion import SolicitudAmpliacion
-from herramientas.migrar_mantenimiento import migrar_mantenimiento
-from herramientas.migrar_prestamos import migrar_prestamos
+from tests.soporte_sql import ejecutar_archivo_sql
 from repositorio.personas_usuarios.repositorio_persona_sql import RepositorioPersonaSQL
 from repositorio.prestamos.repositorio_ampliacion_prestamo_sql import RepositorioAmpliacionPrestamoSQL
 from repositorio.prestamos.repositorio_prestamo_sql import RepositorioPrestamoSQL
@@ -303,6 +302,17 @@ class CierreMySQLTest(BaseMySQLTest):
         activas = self.servicios['politicas'].consultar_politicas_prestamo()
         self.assertEqual([politica['plazo_maximo'] for politica in activas], [4])
         self.assertEqual(self.consultar_detalle_por_prestamo_y_bien(prestamo, 1)['id_politica'], 1)
+
+    def test_primer_bien_opcional_ignora_campos_al_desmarcar_y_exige_codigo_al_marcar(self):
+        recursos = self.servicios['recursos']
+        datos = dict(nombre='Recurso sin primer bien',id_categoria='1',_primer_bien_opcional='1',
+                     codigo_inventario='OCULTO',ubicacion='Dato conservado')
+        identificador = recursos.registrar_recurso(datos,1)
+        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT id_bien FROM bien_material WHERE id_recurso=%s',(identificador,)), [])
+        with self.assertRaises(ValueError):
+            recursos.registrar_recurso(dict(nombre='Recurso incompleto',id_categoria='1',
+                _primer_bien_opcional='1',agregar_primer_bien='1'),1)
+        self.assertEqual(self.ejecutar_sql_de_prueba("SELECT id_recurso FROM recurso WHERE nombre='Recurso incompleto'"), [])
 
     def test_alta_de_recurso_y_primer_bien_es_atomica(self):
         cliente, _ = self.enviar_formulario_de_inicio_de_sesion(self.crear_aplicacion_de_prueba(), 'admin')
@@ -649,8 +659,8 @@ class CierreMySQLTest(BaseMySQLTest):
             (entidad,id_entidad,estado_anterior,estado_nuevo,fecha,dni_responsable,observacion)
             VALUES ('BIEN_MATERIAL',1,'DANADO','MANTENIMIENTO','2026-11-20 12:00:01','10000001',
                     'Mantenimiento #7 abierto: Teclado')""")
-        self.assertEqual(migrar_mantenimiento(self.conexion), (2, 1))
-        self.assertEqual(migrar_mantenimiento(self.conexion), (2, 0))
+        self.assertEqual(ejecutar_archivo_sql(self.conexion, 'migrar_mantenimiento.sql'), [dict(verificados=2, insertados=1)])
+        self.assertEqual(ejecutar_archivo_sql(self.conexion, 'migrar_mantenimiento.sql'), [dict(verificados=2, insertados=0)])
         recepcion, envio = self.servicios['bienes'].consultar_historial_bien_material(1)
         self.assertEqual(envio['fecha'], datetime(2026, 11, 20, 12))
         self.assertEqual(json.loads(envio['datos'])['fecha_fin_estimada'], '2026-11-21')
@@ -1059,8 +1069,8 @@ class CierreMySQLTest(BaseMySQLTest):
                 VALUES (7,'20000001',1,2,'2026-11-20','2026-11-21','ATENDIDA',3)""")
             cur.execute("""INSERT INTO historial_estado(entidad,id_entidad,estado_nuevo,fecha,datos)
                 VALUES ('RESERVA',7,'ATENDIDA','2026-11-21',JSON_OBJECT('nota','entrega'))""")
-        self.assertTrue(migrar_prestamos(self.conexion))
-        self.assertFalse(migrar_prestamos(self.conexion))
+        self.assertEqual(ejecutar_archivo_sql(self.conexion, 'migrar_prestamos.sql'), [dict(cambiada=1)])
+        self.assertEqual(ejecutar_archivo_sql(self.conexion, 'migrar_prestamos.sql'), [dict(cambiada=0)])
         detalle = self.servicios['reservas'].consultar_reserva(3, '20000002')
         self.assertEqual((detalle['estado'], detalle['participantes'], detalle['id_prestamo_ref']),
                          ('ATENDIDA', ['20000002'], prestamo))

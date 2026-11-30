@@ -15,7 +15,7 @@ def consultar_y_bloquear_cuentas_para_edicion(repo) -> list[dict]:
 class RepositorioCuentaSQL(RepositorioSQL):
     def consultar_persona_para_cuenta(self, documento: str, bloquear=False) -> dict | None:
         return self.consultar_sql(
-            '''SELECT p.dni,p.correo,p.estado,e.cui FROM persona p
+            '''SELECT p.dni,p.nombres,p.apellidos,p.correo,p.estado,e.cui FROM persona p
             LEFT JOIN estudiante e ON e.dni=p.dni WHERE p.dni=%s'''
             + (' FOR UPDATE' if bloquear else ''),
             (documento,),
@@ -51,7 +51,8 @@ class RepositorioCuentaSQL(RepositorioSQL):
     def consultar_cuenta(self, documento: str) -> dict | None:
         return self.consultar_sql(
             '''SELECT u.id_usuario,u.dni_persona,u.nombre_usuario,u.contrasena_hash,
-            u.rol,u.estado_cuenta,u.debe_cambiar_clave,u.ultimo_acceso,p.estado AS estado_persona
+            u.rol,u.estado_cuenta,u.debe_cambiar_clave,u.ultimo_acceso,p.estado AS estado_persona,
+            p.nombres,p.apellidos
             FROM usuario_sistema u JOIN persona p ON p.dni=u.dni_persona WHERE u.dni_persona=%s''',
             (documento,),
             una=True,
@@ -87,7 +88,7 @@ class RepositorioCuentaSQL(RepositorioSQL):
 
             RepositorioPersonaSQL(self.conexion, self._cursor).guardar_persona(persona_nueva)
         elif persona_nueva is not None:
-            raise Conflicto('El DNI ya está registrado. Usa solo --dni y --usuario.')
+            raise Conflicto('El DNI ya está registrado. Usa el DNI existente sin datos de una persona nueva.')
         elif persona['estado'] != 'ACTIVA':
             raise ValueError('La persona debe estar activa para crear su cuenta.')
         return self._insertar_cuenta(documento, nombre, hash_clave, 'ADMINISTRADOR')

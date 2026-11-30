@@ -5,7 +5,9 @@ from repositorio.recursos.repositorio_bien_material_sql import RepositorioBienMa
 
 class RepositorioRecursoSQL(RepositorioSQL):
     def consultar_recursos(self, filtros: dict, contar_bienes=True) -> list[dict]:
-        columnas = '''r.*,c.nombre AS categoria'''
+        columnas = '''r.*,c.nombre AS categoria,
+            EXISTS(SELECT 1 FROM bien_material b WHERE b.id_recurso=r.id_recurso) AS tiene_bienes,
+            EXISTS(SELECT 1 FROM detalle_reserva d WHERE d.id_recurso=r.id_recurso) AS tiene_reservas'''
         if contar_bienes:
             columnas += ''',
             (SELECT COUNT(*) FROM bien_material b WHERE b.id_recurso=r.id_recurso) AS total,
@@ -100,7 +102,10 @@ class RepositorioRecursoSQL(RepositorioSQL):
         self.ejecutar_escritura_sql('DELETE FROM recurso WHERE id_recurso=%s', (identificador,))
 
     def consultar_categorias(self) -> list[dict]:
-        return self.consultar_sql('SELECT * FROM categoria_recurso ORDER BY nombre')
+        return self.consultar_sql('''SELECT c.*,
+            EXISTS(SELECT 1 FROM recurso r WHERE r.id_categoria=c.id_categoria) AS tiene_recursos,
+            EXISTS(SELECT 1 FROM politica_prestamo p WHERE p.id_categoria=c.id_categoria) AS tiene_politicas
+            FROM categoria_recurso c ORDER BY c.nombre''')
 
     def consultar_categoria(self, identificador: int, bloquear: bool = False) -> dict | None:
         return self.consultar_sql(

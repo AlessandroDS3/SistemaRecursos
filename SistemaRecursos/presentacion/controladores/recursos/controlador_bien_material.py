@@ -2,6 +2,9 @@ from flask import Blueprint, flash, g, redirect, render_template, request, sessi
 from dominio.gestion_recursos.bien_material import ESTADOS_BIEN, ESTADOS_MANUALES
 from presentacion.seguridad import requiere_permiso
 from presentacion.formularios import recuperar_formulario_tras_error
+from presentacion.navegacion_inventario import retorno_administracion
+from datetime import datetime
+from dominio.compartido.validacion import LIMA
 
 
 VISTA_BIEN_MATERIAL = 'recursos/vista_bien_material.html'
@@ -82,7 +85,8 @@ class ControladorBienMaterial:
     @requiere_permiso('RECURSOS_GESTIONAR')
     @recuperar_formulario_tras_error(
         lambda self, identificador: self._mostrar_formulario_bien_material(identificador),
-        recargar=lambda self, identificador: url_for('bienes.editar_bien_material', identificador=identificador),
+        recargar=lambda self, identificador: url_for('bienes.editar_bien_material', identificador=identificador,
+                                                   retorno=retorno_administracion() or None),
     )
     def editar_bien_material(self, identificador):
         if request.method == 'POST':
@@ -90,6 +94,8 @@ class ControladorBienMaterial:
                 identificador, request.form.to_dict(), g.usuario.id_usuario
             )
             flash('Bien actualizado.')
+            if retorno_administracion():
+                return redirect(retorno_administracion())
             return redirect(
                 url_for(RUTA_BIEN_MATERIAL, identificador=id_bien_guardado)
             )
@@ -105,9 +111,12 @@ class ControladorBienMaterial:
             else:
                 bien['id_recurso'] = request.form.get('id_recurso')
         return render_template(
-            VISTA_BIEN_MATERIAL,
+            ('recursos/parciales/editar_bien.html'
+             if identificador and request.headers.get('X-Inventario-Dialogo') == '1' else VISTA_BIEN_MATERIAL),
             modo='formulario',
             bien=bien,
+            retorno=retorno_administracion(),
+            hoy=datetime.now(LIMA).date().isoformat(),
             recursos=self.recursos.consultar_recursos({}) if identificador is None else [],
         )
 

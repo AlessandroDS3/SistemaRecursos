@@ -95,7 +95,7 @@ def registrar_controladores(app, servicios):
         ControladorAcceso(servicios['acceso']),
         ControladorCuenta(servicios['cuentas']),
         ControladorPersona(servicios['personas'], servicios['cuentas']),
-        ControladorRecurso(servicios['recursos'], servicios['bienes'], servicios['politicas']),
+        ControladorRecurso(servicios['recursos'], servicios['bienes'], servicios['politicas'], servicios['personas']),
         ControladorBienMaterial(servicios['bienes'], servicios['recursos']),
         ControladorPoliticaPrestamo(servicios['politicas'], servicios['recursos']),
         prestamos,

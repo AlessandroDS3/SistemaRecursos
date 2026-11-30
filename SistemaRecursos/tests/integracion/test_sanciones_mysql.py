@@ -6,7 +6,6 @@ Cada caso crea una base pruebas_sanciones_* y la elimina al terminar.
 
 from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stdout, redirect_stderr
 from csv import DictReader
 from io import StringIO
 from pathlib import Path
@@ -94,6 +93,36 @@ class SancionesMySQLTest(BaseMySQLTest):
 
     def consultar_sancion_de_prueba(self):
         return self.repo.consultar_sanciones()[0]
+
+    def test_migracion_sql_conserva_sanciones_e_incidencias_y_puede_repetirse(self):
+        from tests.soporte_sql import ejecutar_archivo_sql
+        self.ejecutar_sql_de_prueba('DROP TABLE sancion')
+        self.ejecutar_sql_de_prueba('''CREATE TABLE incidencia (
+            id_incidencia INT PRIMARY KEY,id_detalle INT,tipo VARCHAR(30),estado VARCHAR(30),
+            fecha DATETIME,dni_registrador VARCHAR(8),descripcion VARCHAR(255))''')
+        self.ejecutar_sql_de_prueba('''CREATE TABLE sancion (
+            id_sancion INT AUTO_INCREMENT PRIMARY KEY,id_incidencia_ref INT,motivo VARCHAR(255),
+            descripcion VARCHAR(255),fecha DATETIME,estado VARCHAR(30),fecha_levantamiento DATETIME,
+            dni_levantamiento VARCHAR(8),justificacion_levantamiento VARCHAR(255),gravedad VARCHAR(30),
+            dias_leve INT,dias_grave INT,dias_espera_perdida INT,fecha_inicio_nivel DATETIME,
+            fecha_fin DATETIME,fecha_revision DATETIME,fecha_regularizacion DATETIME,
+            tipo_regularizacion VARCHAR(30),dni_regularizacion VARCHAR(8),
+            observacion_regularizacion VARCHAR(255),id_bien_reposicion INT,fecha_recuperacion_original DATETIME)''')
+        self.ejecutar_sql_de_prueba("""INSERT INTO incidencia VALUES
+            (7,1,'RETRASO','ABIERTA','2026-11-20','10000002','Retraso'),
+            (8,1,'DANIO','CERRADA','2026-11-21','10000002','Sin sancion')""")
+        self.ejecutar_sql_de_prueba("""INSERT INTO sancion
+            (id_sancion,id_incidencia_ref,motivo,descripcion,fecha,estado,gravedad,
+             dias_leve,dias_grave,dias_espera_perdida,fecha_inicio_nivel,fecha_fin)
+            VALUES (9,7,'Retraso','Descripcion anterior','2026-11-20','ACTIVA','LEVE',
+                    14,180,7,'2026-11-20','2026-12-04')""")
+        self.ejecutar_sql_de_prueba('ALTER TABLE sancion AUTO_INCREMENT=100')
+        self.assertEqual(ejecutar_archivo_sql(self.conexion, 'migrar_sanciones.sql'), [dict(cambiada=1)])
+        self.assertEqual(ejecutar_archivo_sql(self.conexion, 'migrar_sanciones.sql'), [dict(cambiada=0)])
+        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT id_sancion,id_detalle,causa FROM sancion'),
+                         [dict(id_sancion=9,id_detalle=1,causa='RETRASO')])
+        self.assertEqual(self.ejecutar_sql_de_prueba("SELECT COUNT(*) n FROM historial_estado WHERE entidad='INCIDENCIA_HISTORICA'"), [dict(n=2)])
+        self.assertEqual(self.ejecutar_sql_de_prueba("SELECT auto_increment n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='sancion'"), [dict(n=100)])
 
     def registrar_devolucion_del_bien_de_prueba(self, condicion='BUENO', *, evaluacion='ATRIBUIBLE'):
         self.prestamos.registrar_devolucion(1, dict(detalles=['1'], condicion_1=condicion,
@@ -823,26 +852,27 @@ class InstalacionDatosPruebaMySQLTest(BaseMySQLTest):
 
 
 class AltaInicialMySQLTest(BaseMySQLTest):
-    def ejecutar_alta(self, argumentos):
-        from herramientas.crear_administrador import ejecutar_desde_consola
+    def setUp(self):
+        super().setUp()
+        from tests.soporte_sql import instalar_alta_sql
+        instalar_alta_sql(self.conexion)
 
-        entorno = dict(DB_HOST='127.0.0.1', DB_PORT=str(self.config['port']),
-                       DB_NAME=self.nombre_base, DB_USER='root', DB_PASSWORD=self.config['password'])
-        salida, errores = StringIO(), StringIO()
-        with patch.dict(os.environ, entorno), redirect_stdout(salida), redirect_stderr(errores):
-            resultado = ejecutar_desde_consola(argumentos)
-        return resultado, salida.getvalue(), errores.getvalue()
+    def ejecutar_alta(self, dni, usuario, persona=None):
+        import json
+        with self.conexion.abrir_sesion(guardar_cambios=True) as cursor:
+            cursor.execute('CALL sr_crear_administrador(%s,%s,%s)',
+                           (dni, usuario, json.dumps(persona) if persona is not None else None))
+            resultado = cursor.fetchone()
+            while cursor.nextset():
+                pass
+            return resultado
 
-    def test_alta_inicial_en_base_vacia(self):
-        args = ['--dni', '10000001', '--nombres', 'Ana', '--apellidos', 'Prueba',
-                '--correo', 'ana@example.edu', '--codigo-empleado', 'ADM001',
-                '--area', 'Administración', '--usuario', 'ana']
-        resultado, salida, errores = self.ejecutar_alta(args)
-        self.assertEqual(resultado, 0, errores)
-        args[1] = '10000002'
-        self.assertEqual(self.ejecutar_alta(args)[0], 1)
-        codigo = salida.splitlines()[1].split(': ', 1)[1]
-        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT dni FROM persona'), [{'dni': '10000001'}])
+    def test_alta_inicial_en_base_vacia_y_activacion_web(self):
+        resultado = self.ejecutar_alta('10000001', 'ana', dict(
+            tipo='ADMINISTRATIVO', nombres='Ana', apellidos='Prueba', correo='ana@example.edu',
+            codigo_empleado='ADM001', area='Administracion'))
+        with self.assertRaises(mysql.connector.Error):
+            self.ejecutar_alta('10000002', 'otra')
         with patch('app.obtener_clave_de_sesion_flask', return_value='prueba-alta-inicial'):
             app = create_app(dict(TESTING=True, MYSQL_CONFIG=self.config))
         cliente = app.test_client()
@@ -850,8 +880,9 @@ class AltaInicialMySQLTest(BaseMySQLTest):
         with cliente.session_transaction() as sesion:
             csrf = sesion['csrf']
         clave = 'UnaClaveNueva2026!'
-        respuesta = cliente.post('/cuentas/activar', data=dict(csrf_token=csrf, usuario='ana', codigo=codigo,
-                                                              clave_nueva=clave, confirmacion=clave))
+        respuesta = cliente.post('/cuentas/activar', data=dict(
+            csrf_token=csrf, usuario='ana', codigo=resultado['codigo_activacion'],
+            clave_nueva=clave, confirmacion=clave))
         self.assertEqual(respuesta.status_code, 302)
         self.assertEqual(respuesta.location, '/login')
         cliente.get('/login')
@@ -860,73 +891,25 @@ class AltaInicialMySQLTest(BaseMySQLTest):
         self.assertEqual(cliente.post('/login', data=dict(csrf_token=csrf, usuario='ana', clave=clave)).location, '/')
         self.assertEqual(self.ejecutar_sql_de_prueba('SELECT rol FROM usuario_sistema'), [{'rol': 'ADMINISTRADOR'}])
 
-    def test_alta_inicial_con_dni_conserva_los_datos_del_estudiante(self):
-        with self.conexion.abrir_sesion(guardar_cambios=True) as cursor:
-            cursor.execute("""INSERT INTO persona(dni,nombres,apellidos,correo)
-                VALUES('20000001','Ana','Prueba','ana@example.edu')""")
-            cursor.execute("INSERT INTO estudiante(dni,cui) VALUES('20000001','20100001')")
-
-        args = ['--dni', '20000001', '--usuario', 'ana']
-        resultado, _, error = self.ejecutar_alta([
-            *args, '--nombres', 'Otro', '--apellidos', 'Nombre', '--correo', 'otro@example.edu',
-            '--codigo-empleado', 'ADM001', '--area', 'Administración',
-        ])
-        self.assertEqual(resultado, 1)
-        self.assertIn('El DNI ya está registrado', error)
-
-        resultado, salida, errores = self.ejecutar_alta(args)
-        self.assertEqual(resultado, 0, errores)
-        self.assertIn('Código de activación:', salida)
-        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT dni_persona,nombre_usuario,rol FROM usuario_sistema'),
-                         [dict(dni_persona='20000001', nombre_usuario='ana', rol='ADMINISTRADOR')])
-        self.assertEqual(self.ejecutar_sql_de_prueba('''SELECT p.nombres,p.apellidos,p.correo,e.cui FROM persona p
-            JOIN estudiante e ON e.dni=p.dni'''),
-            [dict(nombres='Ana', apellidos='Prueba', correo='ana@example.edu', cui='20100001')])
+    def test_alta_conserva_persona_existente(self):
+        self.ejecutar_sql_de_prueba("INSERT INTO persona(dni,nombres,apellidos,correo) VALUES('20000001','Ana','Prueba','ana@example.edu')")
+        self.ejecutar_sql_de_prueba("INSERT INTO estudiante(dni,cui) VALUES('20000001','20100001')")
+        with self.assertRaises(mysql.connector.Error):
+            self.ejecutar_alta('20000001', 'ana', dict(tipo='ADMINISTRATIVO'))
+        self.ejecutar_alta('20000001', 'ana')
+        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT cui FROM estudiante'), [dict(cui='20100001')])
         self.assertEqual(self.ejecutar_sql_de_prueba('SELECT dni FROM administrativo'), [])
 
-    def test_alta_inicial_con_dni_rechaza_personas_inactivas_o_inexistentes(self):
-        self.ejecutar_sql_de_prueba("""INSERT INTO persona(dni,nombres,apellidos,estado,correo)
-            VALUES('20000001','Ana','Prueba','INACTIVA','ana@example.org')""")
-        for dni, mensaje in (('20000001', 'La persona debe estar activa'), ('20000002', 'El DNI no está registrado')):
-            with self.subTest(dni=dni):
-                resultado, _, error = self.ejecutar_alta(['--dni', dni, '--usuario', 'ana'])
-                self.assertEqual(resultado, 1)
-                self.assertIn(mensaje, error)
-        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT id_usuario FROM usuario_sistema'), [])
-
-    def test_alta_inicial_registra_estudiante_nuevo(self):
-        args = [
-            '--tipo', 'ESTUDIANTE', '--dni', '20000001', '--usuario', 'ana',
-            '--nombres', 'Ana', '--apellidos', 'Prueba', '--cui', '20100001',
-        ]
-        resultado, _, errores = self.ejecutar_alta(args)
-        self.assertEqual(resultado, 1)
-        self.assertIn('Correo: obligatorio', errores)
-        resultado, _, errores = self.ejecutar_alta([*args, '--correo', 'ana@example.edu'])
-        self.assertEqual(resultado, 0, errores)
-        self.assertEqual(self.ejecutar_sql_de_prueba('''SELECT e.dni,e.cui,e.estado_matricula,u.rol
-            FROM estudiante e JOIN usuario_sistema u ON u.dni_persona=e.dni'''),
-            [dict(dni='20000001', cui='20100001', estado_matricula='VIGENTE', rol='ADMINISTRADOR')])
-        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT dni FROM administrativo'), [])
-
-    def test_alta_inicial_registra_docente_nuevo(self):
-        args = [
-            '--tipo', 'docente', '--dni', '10000001', '--usuario', 'ana',
-            '--nombres', 'Ana', '--apellidos', 'Prueba', '--correo', 'ana@example.edu',
-            '--codigo-docente', 'DOC001', '--departamento-academico', 'Ingeniería',
-            '--facultad', 'Ingeniería', '--escuela-profesional', 'Sistemas',
-        ]
-        with self.assertRaises(SystemExit) as salida:
-            self.ejecutar_alta([*args, '--codigo-empleado', 'ADM001'])
-        self.assertEqual(salida.exception.code, 2)
+    def test_alta_invalida_revierte_persona_y_cuenta(self):
+        with self.assertRaises(mysql.connector.Error):
+            self.ejecutar_alta('20000001', 'ana', dict(tipo='ESTUDIANTE', nombres='Ana', apellidos='Prueba', cui='20100001'))
         self.assertEqual(self.ejecutar_sql_de_prueba('SELECT dni FROM persona'), [])
-
-        resultado, _, errores = self.ejecutar_alta(args)
-        self.assertEqual(resultado, 0, errores)
-        self.assertEqual(self.ejecutar_sql_de_prueba('''SELECT d.dni,d.codigo_docente,d.escuela_profesional,u.rol
-            FROM docente d JOIN usuario_sistema u ON u.dni_persona=d.dni'''),
-            [dict(dni='10000001', codigo_docente='DOC001', escuela_profesional='Sistemas', rol='ADMINISTRADOR')])
-        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT dni FROM administrativo'), [])
+        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT id_usuario FROM usuario_sistema'), [])
+        with self.assertRaises(mysql.connector.Error):
+            self.ejecutar_alta('20000001', 'ana')
+        self.ejecutar_sql_de_prueba("INSERT INTO persona(dni,nombres,apellidos,correo,estado) VALUES('20000001','Ana','Prueba','ana@example.edu','INACTIVA')")
+        with self.assertRaises(mysql.connector.Error):
+            self.ejecutar_alta('20000001', 'ana')
 
 
 if __name__ == '__main__':

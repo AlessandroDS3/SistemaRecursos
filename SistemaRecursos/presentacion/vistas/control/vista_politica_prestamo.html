@@ -1,83 +1,17 @@
 {% extends "base.html" %}
 {% from 'parciales/formularios.html' import campo_oculto_csrf,campo_de_formulario,selector_de_opciones %}
+{% block scripts %}<script src="{{ url_for('static',filename='politicas.js') }}" defer></script>{% endblock %}
 {% block contenido %}
   {% if modo=="lista" %}
     <h1>Políticas de préstamo</h1>
-    <section class="panel configuracion-compacta" aria-label="Límites de bienes y horario">
-      <form method="post" action="{{ url_for('politicas.guardar_limites_articulos') }}" class="bloque-maximos">
-        {{ campo_oculto_csrf() }}
-        <h2>Límite de bienes por tipo de persona</h2>
-        <p class="suave">Cada bien prestado pendiente o incluido en una reserva activa ocupa un cupo. En reservas y préstamos grupales, cuenta para cada integrante.</p>
-        <div class="campos-configuracion-compacta">
-          {% for tipo in tipos %}
-            {% set actual = limites|selectattr('tipo_persona','equalto',tipo)|first|default({}) %}
-            <label>{{ tipo|capitalize }}
-              <input name="maximo_{{ tipo }}" type="number" min="1" step="1" required
-                     value="{{ actual.maximo_articulos|default('') }}"
-                     {% if g.usuario.rol != 'ADMINISTRADOR' %}readonly{% endif %}>
-            </label>
-          {% endfor %}
-          {% if g.usuario.rol == 'ADMINISTRADOR' %}<button class="secundario">Guardar límites</button>{% endif %}
-        </div>
-      </form>
-      <form method="post" action="{{ url_for('politicas.guardar_horario_y_plazos_de_reserva') }}" id="configuracion-general" class="bloque-horario">
-        {{ campo_oculto_csrf() }}
-        <h2>Horario de atención (Lima)</h2>
-        <fieldset class="dias-atencion">
-          <legend>Días</legend>
-          <div>
-            {% for dia, nombre in dias_semana %}
-              <label class="check">
-                <input type="checkbox" name="dias_atencion" value="{{ dia }}"
-                       {% if dia|string in dias_elegidos %}checked{% endif %}>
-                {{ nombre }}
-              </label>
-            {% endfor %}
-          </div>
-        </fieldset>
-        <div class="campos-configuracion-compacta">
-          {{ campo_de_formulario('hora_apertura','Apertura',configuracion.hora_apertura|default('08:00')|hora,tipo='time',requerido=true) }}
-          {{ campo_de_formulario('hora_cierre','Cierre',configuracion.hora_cierre|default('16:00')|hora,tipo='time',requerido=true) }}
-        </div>
-      </form>
-    </section>
-    <section class="panel">
-      <h2>Plazos de reserva</h2>
-      <p class="suave">Máximo por plazo: 30 días o 720 horas.</p>
-      <div class="rejilla dos-columnas">
-        <fieldset>
-          <legend>Espera</legend>
-          <p class="suave">Desde la fecha y hora solicitadas.</p>
-          <div class="rejilla dos-columnas">
-            {{ campo_de_formulario('plazo_espera','Plazo',configuracion.plazo_espera|default(2),tipo='number',requerido=true,formulario='configuracion-general') }}
-            {{ selector_de_opciones('unidad_espera','Unidad',('HORAS','DIAS'),configuracion.unidad_espera|default('DIAS'),formulario='configuracion-general') }}
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>Retiro</legend>
-          <p class="suave">Desde la hora reservada o desde la preparación si es posterior.</p>
-          <div class="rejilla dos-columnas">
-            {{ campo_de_formulario('plazo_retiro','Plazo',configuracion.plazo_retiro|default(24),tipo='number',requerido=true,formulario='configuracion-general') }}
-            {{ selector_de_opciones('unidad_retiro','Unidad',('HORAS','DIAS'),configuracion.unidad_retiro|default('HORAS'),formulario='configuracion-general') }}
-          </div>
-        </fieldset>
-      </div>
-      <div class="acciones acciones-configuracion">
-        <button type="submit" form="configuracion-general">Guardar horario y plazos de reserva</button>
-      </div>
-    </section>
+    {% include 'control/parciales/configuracion_prestamos.html' %}
     <section class="panel politicas-panel">
       <h2>Plazos de préstamo</h2>
-      <p class="suave">Los plazos por horas terminan como máximo al cierre. Si un plazo en días vence en un día sin atención, pasa al siguiente día de atención.</p>
+      <details class="ayuda-plazos-politicas"><summary>Cómo se calculan los plazos</summary><p class="suave">Los plazos por horas terminan como máximo al cierre. Si un plazo en días vence en un día sin atención, pasa al siguiente día de atención.</p></details>
       <div class="busqueda-local">
-        <label>
-          Buscar categoría<input type="search"
-                                 data-filtrar-filas="politicas-matriz"
-                                 placeholder="Nombre de la categoría">
+        <label>Buscar categoría
+          <span class="buscador-politicas"><input type="search" data-filtrar-filas="politicas-matriz" placeholder="Nombre de la categoría"><button type="button" data-limpiar-busqueda="politicas-matriz" aria-label="Limpiar búsqueda" title="Limpiar búsqueda">×</button></span>
         </label>
-        <button type="button"
-                class="secundario"
-                data-limpiar-busqueda="politicas-matriz">Limpiar búsqueda</button>
       </div>
       <div class="tabla">
         <table class="politicas-matriz" id="politicas-matriz">
@@ -116,11 +50,8 @@
                           </select>
                         </label>
                       </div>
-                      <label class="check">
-                      <input type="checkbox"
-                             name="permite_salida"
-                             value="1"
-                             {% if p.get('permite_salida') %}checked{% endif %}>Permite salida de la institución</label>
+                      <input type="hidden" name="permite_salida" value="{{ '1' if p.get('permite_salida') else '0' }}">
+                      <a class="editar-politica-enlace" href="{{ url_for('politicas.editar_politica_prestamo',identificador=p.id_politica) if p else url_for('politicas.registrar_politica_prestamo',id_categoria=c.id_categoria,tipo_persona=tipo) }}">{{ 'Editar política' if p else 'Configurar política' }}</a>
                       <button class="secundario" data-guardar-cambios>Guardar</button>
                     </form>
                   </td>
@@ -134,7 +65,6 @@
           </tbody>
         </table>
       </div>
-      <p class="suave">Los cambios de política se aplican a nuevas entregas.</p>
     </section>
     <a href="{{ url_for('prestamos.consultar_prestamos') }}">Ir a préstamos</a>
   {% else %}
@@ -149,7 +79,7 @@
       <input type="hidden" name="_formulario" value="{{ formulario_politica }}">
       <input type="hidden" name="version" value="{{ valor_formulario('version', version, formulario_politica) }}">
       <div class="rejilla">
-        {{ selector_de_opciones('tipo_persona','Tipo de persona',tipos,politica.tipo_persona,formulario=formulario_politica) }}
+        {{ selector_de_opciones('tipo_persona','Tipo de persona',tipos,politica.tipo_persona|default(tipo_seleccionado),formulario=formulario_politica) }}
         <label>
           Categoría
           <select name="id_categoria" required>
@@ -162,6 +92,7 @@
         </label>
         {{ campo_de_formulario('plazo_maximo','Plazo máximo',politica.plazo_maximo,tipo='number',requerido=true,formulario=formulario_politica) }}
         {{ selector_de_opciones('unidad_plazo','Unidad',('HORAS','DIAS'),politica.unidad_plazo,formulario=formulario_politica) }}
+        {% if politica %}
         <label class="check">
           <input name="permite_salida"
                  type="checkbox"
@@ -169,7 +100,9 @@
                  {% if politica.permite_salida %}checked{% endif %}>
           Permite salida de la institución
         </label>
+        {% else %}<input type="hidden" name="permite_salida" value="0">{% endif %}
       </div>
+      {% if politica %}<p class="suave">Los cambios de política se aplican a nuevas entregas.</p>{% endif %}
       <button>Guardar</button>
     </form>
     {% if politica %}
