@@ -10,22 +10,22 @@
   {% endfor %}
 </nav>
 <section class="panel panel-tabla"><div class="tabla" role="region" aria-label="Solicitudes de ampliación"><table>
-  <thead><tr><th scope="col">Solicitud</th><th scope="col">Solicitante / DNI</th><th scope="col">Bien / préstamo</th><th scope="col">Plazo actual</th><th scope="col">Tiempo solicitado</th><th scope="col">Nuevo plazo estimado</th><th scope="col">Motivo</th><th scope="col">Estado</th><th scope="col">Acciones / resolución</th></tr></thead>
+  <thead><tr><th scope="col">Solicitud</th><th scope="col">Solicitante / DNI</th><th scope="col">Bien / préstamo</th><th scope="col">Fecha límite de devolución actual</th><th scope="col">Tiempo solicitado</th><th scope="col">Nueva fecha límite estimada</th><th scope="col">Motivo</th><th scope="col">Estado</th><th scope="col">Acciones / resolución</th></tr></thead>
   <tbody>{% for s in solicitudes %}<tr>
     <td>#{{ s.id_solicitud }}<small>{{ s.fecha_solicitud|fecha }}</small></td>
     <td>{{ s.solicitante }}<small>DNI: {{ s.dni_solicitante }}</small></td>
     <td>{{ s.recurso }}<small>{{ s.codigo_inventario }}</small><a href="{{ url_for('prestamos.consultar_prestamo',identificador=s.id_prestamo) }}">Préstamo #{{ s.id_prestamo }}</a></td>
     <td>{{ s.fecha_limite_devolucion|fecha }}</td>
     <td>{{ s.cantidad }} {{ 'horas' if s.unidad == 'HORAS' else 'días' }}</td>
-    <td>{% if s.fecha_estimada %}{{ s.fecha_estimada|fecha }}{% elif s.estado == 'PENDIENTE' %}{{ s.impedimento|default('No disponible') }}{% else %}—{% endif %}</td>
+    <td>{% if s.fecha_limite_estimada %}{{ s.fecha_limite_estimada|fecha }}{% elif s.estado == 'PENDIENTE' %}{{ s.impedimento|default('No disponible') }}{% else %}—{% endif %}</td>
     <td>{{ s.motivo }}</td><td>{{ etiqueta_estado(s.estado) }}</td>
     <td>{% if s.estado == 'PENDIENTE' and not s.operador_participa %}
       {{ acciones_solicitud(s,estado=estado) }}
     {% elif s.estado == 'PENDIENTE' %}Debe resolverla otro operador.
     {% else %}
-      <small>Plazo anterior: {{ s.fecha_limite_anterior|fecha }}</small>
+      <small>Fecha límite anterior: {{ s.fecha_limite_anterior|fecha }}</small>
       {% if s.fecha_limite_nueva %}<small>Nuevo plazo concedido: {{ s.fecha_limite_nueva|fecha }}</small>{% endif %}
-      <small>{{ s.responsable_resolucion or 'Resolución automática' }} · {{ s.fecha_resolucion|fecha if s.fecha_resolucion else '—' }}</small>
+      <small>{{ s.resuelto_por or 'Resolución automática' }} · {{ s.fecha_resolucion|fecha if s.fecha_resolucion else '—' }}</small>
       {% if s.observacion_resolucion %}<small>{{ s.observacion_resolucion }}</small>{% endif %}
     {% endif %}</td>
   </tr>{% else %}<tr><td colspan="9" class="sin-recursos">No hay solicitudes en esta lista.</td></tr>{% endfor %}</tbody>

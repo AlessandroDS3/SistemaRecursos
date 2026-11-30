@@ -28,7 +28,7 @@ PERMISOS = {
     ROLES_GESTIONAR: 'Asignar roles a cuentas',
     'RECURSOS_GESTIONAR': 'Gestionar recursos y bienes',
     'POLITICAS_GESTIONAR': 'Administrar políticas',
-    'REPORTES_CONSULTAR': 'Consultar reportes y descargar CSV',
+    'REPORTES_CONSULTAR': 'Consultar reportes y descargar CSV y PDF',
 }
 
 _PERMISOS_USUARIO = frozenset({

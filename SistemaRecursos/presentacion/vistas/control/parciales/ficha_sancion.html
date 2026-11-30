@@ -23,7 +23,7 @@
 <section class="panel">
   <h2>Datos de la sanción</h2>
   <div class="ficha-resumen datos-sancion">
-    <div><small>Responsable</small><strong>{{ sancion.responsable }}</strong><small>DNI: {{ sancion.dni_persona }}</small></div>
+    <div><small>Solicitante</small><strong>{{ sancion.solicitante }}</strong><small>DNI: {{ sancion.dni_persona }}</small></div>
     <div><small>Préstamo</small><a href="{{ prestamo_url }}">#{{ sancion.id_prestamo }}</a></div>
     <div><small>Causa</small>{{ texto_estado(sancion.causa) }}</div>
     <div><small>Fecha de aplicación</small>{{ sancion.fecha|fecha }}</div>
@@ -37,7 +37,7 @@
     <div><small>Motivo</small><div class="motivo-sancion">{{ sancion.motivo }}</div></div>
   </div>
   {% if sancion.participantes %}
-    <p>Integrantes afectados</p>
+    <p>Otros participantes afectados</p>
     <ul>{% for p in sancion.participantes %}<li>{{ p.nombre }} · {{ p.dni_persona }}</li>{% endfor %}</ul>
   {% endif %}
   {% if sancion.observacion_regularizacion %}
@@ -78,7 +78,7 @@
   {% if sancion.revision_administrador %}<p class="aviso" role="status">La sanción grave venció sin regularización. El bloqueo sigue activo. Requiere revisión del administrador.</p>{% endif %}
 </section>
 
-{% if activa and caso_propio %}<p class="aviso">Otro responsable autorizado debe revisar esta sanción.</p>{% endif %}
+{% if activa and caso_propio %}<p class="aviso">Otro operador autorizado debe revisar esta sanción.</p>{% endif %}
 {% if activa and sancion.pendiente_de_cumplimiento %}
   <p class="aviso" role="status">El plazo y la regularización están completos. La próxima revisión marcará la sanción como cumplida.
     <a href="{{ url_for('sanciones.consultar_sancion', identificador=sancion.id_sancion, **contexto_sancion) }}">Actualizar estado</a>

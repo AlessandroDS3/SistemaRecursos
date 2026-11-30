@@ -793,7 +793,7 @@ WHERE d.fecha_devolucion IS NULL AND d.fecha_regularizacion IS NULL
   AND b.estado='PRESTADO' AND p.estado IN ('ACTIVO','VENCIDO','PARCIALMENTE_DEVUELTO')
 ORDER BY p.id_prestamo, d.id_detalle;
 
--- Integrantes adicionales de los prestamos grupales.
+-- Otros participantes adicionales de los prestamos grupales.
 SELECT p.id_prestamo, p.tipo_prestamo, pe.nombres, pe.apellidos,
        CASE WHEN e.dni IS NOT NULL THEN 'ESTUDIANTE'
             WHEN doc.dni IS NOT NULL THEN 'DOCENTE' ELSE 'ADMINISTRATIVO' END AS tipo_persona

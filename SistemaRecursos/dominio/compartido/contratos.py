@@ -10,7 +10,7 @@ class FilaHistorialEstado(TypedDict):
     fecha: datetime
     estado_anterior: str | None
     estado_nuevo: str
-    responsable: str | None
+    registrado_por: str | None
     observacion: str | None
     dni_responsable: str | None
     dni_objetivo: str | None

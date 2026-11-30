@@ -23,18 +23,18 @@ class ControladorAmpliacionPrestamo:
         self.mostrar_ficha_del_prestamo = mostrar_ficha_del_prestamo
         self.blueprint = Blueprint('ampliaciones', __name__)
         self.blueprint.add_url_rule(
-            '/prestamos/<int:identificador>/detalles/<int:detalle_id>/ampliacion-previa',
+            '/prestamos/<int:identificador>/detalles/<int:id_detalle>/ampliacion-previa',
             'previsualizar_ampliacion_prestamo',
             self.previsualizar_ampliacion_prestamo,
         )
         self.blueprint.add_url_rule(
-            '/prestamos/<int:identificador>/detalles/<int:detalle_id>/ampliar',
+            '/prestamos/<int:identificador>/detalles/<int:id_detalle>/ampliar',
             'ampliar_prestamo',
             self.ampliar_prestamo,
             methods=['POST'],
         )
         self.blueprint.add_url_rule(
-            '/prestamos/<int:identificador>/detalles/<int:detalle_id>/solicitar-ampliacion',
+            '/prestamos/<int:identificador>/detalles/<int:id_detalle>/solicitar-ampliacion',
             'solicitar_ampliacion',
             self.solicitar_ampliacion,
             methods=['POST'],
@@ -56,13 +56,13 @@ class ControladorAmpliacionPrestamo:
         )
 
     @requiere_permiso('PRESTAMOS_GESTIONAR', 'PRESTAMOS_PROPIOS_CONSULTAR')
-    def previsualizar_ampliacion_prestamo(self, identificador, detalle_id):
+    def previsualizar_ampliacion_prestamo(self, identificador, id_detalle):
         try:
             if request.args.get('condiciones') == '1':
                 return jsonify(self.servicio.consultar_condiciones_ampliacion(
-                    identificador, detalle_id, request.args, g.usuario.id_usuario))
+                    identificador, id_detalle, request.args, g.usuario.id_usuario))
             nueva = self.servicio.previsualizar_ampliacion_prestamo(
-                identificador, detalle_id, request.args, g.usuario.id_usuario
+                identificador, id_detalle, request.args, g.usuario.id_usuario
             )
         except NoEncontrado as error:
             return jsonify(error=str(error)), 404
@@ -70,26 +70,26 @@ class ControladorAmpliacionPrestamo:
             return jsonify(error=str(error)), 403
         except ValueError as error:
             return jsonify(error=str(error)), 409 if isinstance(error, Conflicto) else 400
-        return jsonify(fecha=nueva.replace(tzinfo=timezone.utc).isoformat())
+        return jsonify(fecha_limite_nueva=nueva.replace(tzinfo=timezone.utc).isoformat())
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(
-        lambda self, identificador, detalle_id: self.mostrar_ficha_del_prestamo(identificador)
+        lambda self, identificador, id_detalle: self.mostrar_ficha_del_prestamo(identificador)
     )
-    def ampliar_prestamo(self, identificador, detalle_id):
+    def ampliar_prestamo(self, identificador, id_detalle):
         self.servicio.ampliar_prestamo(
-            identificador, detalle_id, request.form.to_dict(), g.usuario.id_usuario
+            identificador, id_detalle, request.form.to_dict(), g.usuario.id_usuario
         )
         flash('Plazo ampliado.')
         return redirect(obtener_url_del_detalle_de_prestamo(identificador))
 
     @requiere_permiso('PRESTAMOS_PROPIOS_CONSULTAR')
     @recuperar_formulario_tras_error(
-        lambda self, identificador, detalle_id: self.mostrar_ficha_del_prestamo(identificador, vista_propia=True)
+        lambda self, identificador, id_detalle: self.mostrar_ficha_del_prestamo(identificador, vista_propia=True)
     )
-    def solicitar_ampliacion(self, identificador, detalle_id):
+    def solicitar_ampliacion(self, identificador, id_detalle):
         self.servicio.solicitar_ampliacion(
-            identificador, detalle_id, request.form.to_dict(), g.usuario.id_usuario
+            identificador, id_detalle, request.form.to_dict(), g.usuario.id_usuario
         )
         flash('Solicitud enviada. El encargado la revisará.')
         return redirect(obtener_url_del_detalle_de_prestamo(identificador))
@@ -112,7 +112,7 @@ class ControladorAmpliacionPrestamo:
         self.servicio.aprobar_solicitud_ampliacion(
             identificador, request.form.to_dict(), g.usuario.id_usuario
         )
-        flash('Solicitud aprobada; el plazo se actualizó.')
+        flash('Solicitud aprobada; la fecha límite de devolución se actualizó.')
         return self._redirigir_al_origen_de_la_solicitud()
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')

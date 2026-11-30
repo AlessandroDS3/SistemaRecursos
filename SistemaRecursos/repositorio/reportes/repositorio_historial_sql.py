@@ -137,7 +137,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
             p.id_prestamo,p.dni_persona,p.tipo_prestamo,
             solicitud.id_detalle AS id_detalle_solicitud,
             CONCAT(per.nombres,' ',per.apellidos) AS solicitante,
-            CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
+            CONCAT(reg.nombres,' ',reg.apellidos) AS registrado_por
             FROM historial_estado h JOIN prestamo p ON p.id_prestamo=h.id_entidad
             JOIN persona per ON per.dni=p.dni_persona
             LEFT JOIN persona reg ON reg.dni=h.dni_responsable
@@ -145,7 +145,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
                 ON h.estado_nuevo='SOLICITUD_RECHAZADA' AND h.datos->>'$.id_detalle' IS NULL
                 AND EXISTS (SELECT 1 FROM detalle_prestamo origen
                     WHERE origen.id_detalle=solicitud.id_detalle AND origen.id_prestamo=p.id_prestamo)
-                AND solicitud.id_solicitud=CAST(SUBSTRING(REGEXP_SUBSTR(h.observacion, '^Solicitud #[0-9]+'), 12) AS UNSIGNED)
+                AND solicitud.id_solicitud=CAST(REGEXP_SUBSTR(REGEXP_SUBSTR(h.observacion, '^Solicitud( de ampliación)? #[0-9]+'), '[0-9]+$') AS UNSIGNED)
             WHERE h.entidad='PRESTAMO' AND {alcance_evento}
             ORDER BY h.fecha,h.id_historial_estado''',
             parametros_evento,
@@ -157,7 +157,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
             parametros_evento += (valor, valor)
         resultado['rectificaciones_devolucion'] = self.consultar_sql(
             f'''SELECT h.*,d.id_detalle,{CONTEXTO_DETALLE},
-            CONCAT(reg.nombres,' ',reg.apellidos) AS registrador,
+            CONCAT(reg.nombres,' ',reg.apellidos) AS registrado_por,
             CONCAT(rec.nombres,' ',rec.apellidos) AS receptor_original
             {TABLAS_DETALLE}
             JOIN historial_estado h ON h.entidad='RECTIFICACION_DEVOLUCION' AND h.id_entidad=d.id_detalle
@@ -174,7 +174,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
         resultado['incidencias_historicas'] = self.consultar_sql(
             f'''SELECT h.*,{CONTEXTO_DETALLE},
             h.datos->>'$.id_incidencia' AS id_incidencia,h.datos->>'$.causa' AS causa,
-            CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
+            CONCAT(reg.nombres,' ',reg.apellidos) AS registrado_por
             {TABLAS_DETALLE} JOIN historial_estado h ON h.entidad='INCIDENCIA_HISTORICA' AND h.id_entidad=d.id_detalle
             LEFT JOIN persona reg ON reg.dni=h.dni_responsable
             WHERE {alcance_evento} ORDER BY h.fecha,h.id_historial_estado''',
@@ -182,7 +182,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
         )
         resultado['sanciones'] = self.consultar_sql(
             f'''SELECT s.*,{CONTEXTO_DETALLE},
-            CONCAT(lev.nombres,' ',lev.apellidos) AS cerrada_por
+            CONCAT(lev.nombres,' ',lev.apellidos) AS cerrado_por
             {TABLAS_DETALLE} JOIN sancion s ON s.id_detalle=d.id_detalle
             LEFT JOIN persona lev ON lev.dni=s.dni_cierre
             WHERE {alcance_personal} ORDER BY s.fecha,s.id_sancion''',
@@ -192,8 +192,8 @@ class RepositorioHistorialSQL(RepositorioSQL):
         if not por_bien and not solo_prestamos:
             resultado['sanciones_administradas'] = self.consultar_sql(
                 f"""SELECT s.*,{CONTEXTO_DETALLE},
-                CONCAT(lev.nombres,' ',lev.apellidos) AS cerrada_por,
-                CONCAT(reg.nombres,' ',reg.apellidos) AS regularizada_por
+                CONCAT(lev.nombres,' ',lev.apellidos) AS cerrado_por,
+                CONCAT(reg.nombres,' ',reg.apellidos) AS regularizado_por
                 {TABLAS_DETALLE} JOIN sancion s ON s.id_detalle=d.id_detalle
                 LEFT JOIN persona lev ON lev.dni=s.dni_cierre
                 LEFT JOIN persona reg ON reg.dni=s.dni_regularizacion
@@ -205,7 +205,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
         resultado['historial_sanciones'] = self.consultar_sql(
             f'''SELECT h.*,
             s.id_sancion,{CONTEXTO_DETALLE},
-            CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
+            CONCAT(reg.nombres,' ',reg.apellidos) AS registrado_por
             {TABLAS_DETALLE} JOIN sancion s ON s.id_detalle=d.id_detalle
             JOIN historial_estado h ON h.entidad='SANCION' AND h.id_entidad=s.id_sancion
             LEFT JOIN persona reg ON reg.dni=h.dni_responsable
@@ -220,7 +220,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
                 '''SELECT h.*,
                 h.datos->>'$.entregado_a' AS entregado_a,
                 b.codigo_inventario,r.nombre AS recurso,
-                CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
+                CONCAT(reg.nombres,' ',reg.apellidos) AS registrado_por
                 FROM historial_estado h JOIN bien_material b ON b.id_bien=h.id_entidad
                 JOIN recurso r ON r.id_recurso=b.id_recurso
                 LEFT JOIN persona reg ON reg.dni=h.dni_responsable
@@ -255,7 +255,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
                 f'''SELECT h.*,
                 re.id_reserva,re.dni_persona,re.participantes,
                 CONCAT(per.nombres,' ',per.apellidos) AS solicitante,
-                CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
+                CONCAT(reg.nombres,' ',reg.apellidos) AS registrado_por
                 FROM reserva re JOIN persona per ON per.dni=re.dni_persona
                 JOIN historial_estado h ON h.entidad='RESERVA' AND h.id_entidad=re.id_reserva
                 LEFT JOIN persona reg ON reg.dni=h.dni_responsable
@@ -266,7 +266,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
             condicion_ampliacion = 'd.id_bien=%s' if por_bien else f'({ALCANCE_PERSONA} OR a.dni_solicitante=%s OR a.dni_resolucion=%s)'
             resultado['ampliaciones'] = self.consultar_sql(
                 f"""SELECT a.*, {CONTEXTO_DETALLE},
-                CONCAT(res.nombres,' ',res.apellidos) AS resuelta_por
+                CONCAT(res.nombres,' ',res.apellidos) AS resuelto_por
                 {TABLAS_DETALLE} JOIN solicitud_ampliacion a ON a.id_detalle=d.id_detalle
                 LEFT JOIN persona res ON res.dni=a.dni_resolucion
                 WHERE {condicion_ampliacion} ORDER BY a.fecha_solicitud,a.id_solicitud""",
@@ -274,7 +274,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
             )
             if not por_bien:
                 resultado['otros_eventos'] = self.consultar_sql(
-                    """SELECT h.*, CONCAT(reg.nombres,' ',reg.apellidos) AS registrador
+                    """SELECT h.*, CONCAT(reg.nombres,' ',reg.apellidos) AS registrado_por
                     FROM historial_estado h LEFT JOIN persona reg ON reg.dni=h.dni_responsable
                     WHERE (h.dni_responsable=%s OR h.dni_objetivo=%s)
                     AND h.entidad NOT IN ('PRESTAMO','RESERVA','SANCION','RECTIFICACION_DEVOLUCION','INCIDENCIA_HISTORICA')

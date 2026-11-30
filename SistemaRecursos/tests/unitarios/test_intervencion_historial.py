@@ -18,7 +18,7 @@ class IntervencionHistorialTest(unittest.TestCase):
             fecha_resolucion=datetime(2026, 1, 2), estado='APROBADA')]
         resultado = construir_cronologia_historial(datos)
         self.assertEqual(len(resultado['filas']), 1)
-        self.assertEqual(resultado['filas'][0]['intervencion'], 'Administradora')
+        self.assertEqual(resultado['filas'][0]['intervencion'], 'Gestión administrativa')
         self.assertEqual(resultado['filas'][0]['estado_nuevo'], 'APROBADA')
         self.assertEqual(resultado['sanciones'], [])
 

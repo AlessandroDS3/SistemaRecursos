@@ -150,8 +150,8 @@ def validar_clave(clave: str) -> str:
     return clave
 
 
-def proteger_administradores(cuentas: list[dict], actual: dict, nueva: dict, actor: int) -> None:
-    if actual['id_usuario'] == actor and nueva['estado_cuenta'] != 'ACTIVA':
+def proteger_administradores(cuentas: list[dict], actual: dict, nueva: dict, id_usuario_operador: int) -> None:
+    if actual['id_usuario'] == id_usuario_operador and nueva['estado_cuenta'] != 'ACTIVA':
         raise ValueError('No puedes desactivar tu propia cuenta.')
 
     def es_cuenta_administradora_activa(c):

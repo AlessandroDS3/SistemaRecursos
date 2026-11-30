@@ -66,8 +66,8 @@ def _formatear_celda_del_reporte_pdf(fila, columna):
         return valor.strftime('%d/%m/%Y')
     if columna.formato == 'persona':
         partes = [_texto_pdf(valor), 'DNI: ' + _texto_pdf(fila['dni_persona'])]
-        if fila.get('integrantes'):
-            partes.append('Integrantes: ' + _texto_pdf(fila['integrantes']))
+        if fila.get('participantes_adicionales'):
+            partes.append('Otros participantes: ' + _texto_pdf(fila['participantes_adicionales']))
         return '<br/>'.join(partes)
     if columna.formato == 'bien':
         return _texto_pdf(valor) + '<br/>' + _texto_pdf(fila['recurso'])
@@ -91,7 +91,7 @@ def _calcular_peso_de_columna_pdf(columna):
     if columna.nombre in ('motivo', 'observacion', 'observaciones_devolucion',
                           'justificacion_cierre', 'condiciones', 'incidencia_cierre'):
         return 2.3
-    if columna.nombre in ('recurso', 'registrador', 'marca', 'modelo'):
+    if columna.nombre in ('recurso', 'registrado_por', 'marca', 'modelo'):
         return 1.5
     if columna.formato in ('prestamo', 'reserva', 'numero'):
         return 0.8
@@ -211,7 +211,7 @@ def _ficha_historial(sujeto, por_bien):
             ('Bien material', f"{sujeto['codigo_inventario']} · {sujeto['recurso']}"),
             ('Categoría', sujeto['categoria']),
             ('Identificador del sistema', sujeto.get('identificador_sistema')),
-            ('Serie del fabricante', sujeto['numero_serie']),
+            ('Número de serie', sujeto['numero_serie']),
             ('Ubicación', sujeto['ubicacion']),
             ('Estado actual del bien', etiqueta_reporte(sujeto['estado'])),
         ]
@@ -229,11 +229,11 @@ def _detalle_prestamo_pdf(detalle):
     )
     if detalle['dni_encargado_devolucion']:
         recibido += f"\nDNI: {detalle['dni_encargado_devolucion']}"
-    condiciones = [f"Entrega: {etiqueta_reporte(detalle['condicion_entrega'])}"]
+    condiciones = [f"Condición de entrega: {etiqueta_reporte(detalle['condicion_entrega'])}"]
     if detalle['observaciones_entrega']:
         condiciones.append(detalle['observaciones_entrega'])
     if detalle['condicion_devolucion']:
-        condiciones.append(f"Devolución: {etiqueta_reporte(detalle['condicion_devolucion'])}")
+        condiciones.append(f"Condición de devolución: {etiqueta_reporte(detalle['condicion_devolucion'])}")
     if detalle.get('evaluacion_danio'):
         condiciones.append(etiqueta_reporte(detalle['evaluacion_danio']))
     if detalle['observaciones_devolucion']:
@@ -252,15 +252,15 @@ def _construir_ficha_de_prestamo_pdf(prestamo, ancho):
         ('Solicitante', f"{prestamo['solicitante']} · DNI: {prestamo['dni_persona']}"),
         ('Entregado por', f"{entregado} · DNI: {prestamo['dni_encargado']}"),
         ('Fecha de entrega', _formatear_fecha_pdf_en_lima(prestamo['fecha_entrega'])),
-        ('Integrantes', prestamo['integrantes']),
+        ('Otros participantes', prestamo['participantes_adicionales']),
         ('Observaciones', prestamo['observaciones_prestamo']),
     ]
     columnas = (
-        CampoVistaReporte('codigo_inventario', 'Bien', 'bien'),
+        CampoVistaReporte('codigo_inventario', 'Código de inventario', 'bien'),
         CampoVistaReporte('situacion', 'Situación del bien', 'estado'),
-        CampoVistaReporte('fecha_limite_devolucion', 'Plazo vigente', 'fecha'),
-        CampoVistaReporte('fecha_devolucion', 'Devolución', 'fecha'),
-        CampoVistaReporte('recibido', 'Recibida por'),
+        CampoVistaReporte('fecha_limite_devolucion', 'Fecha límite de devolución', 'fecha'),
+        CampoVistaReporte('fecha_devolucion', 'Fecha de devolución', 'fecha'),
+        CampoVistaReporte('recibido', 'Recibido por'),
         CampoVistaReporte('condiciones', 'Condiciones y observaciones'),
     )
     filas = [_detalle_prestamo_pdf(detalle) for detalle in prestamo['detalles']]
@@ -286,7 +286,7 @@ def _tabla_sanciones_pdf(sanciones, ancho):
         cierre = etiqueta_cierre_sancion(sancion)
         if cierre:
             fecha = _formatear_fecha_pdf_en_lima(sancion['fecha_cierre'])
-            operador = sancion.get('cerrada_por')
+            operador = sancion.get('cerrado_por')
             textos.append(f'{cierre}: {fecha}' + (f' · {operador}' if operador else ''))
             if sancion.get('justificacion_cierre'):
                 textos.append(sancion['justificacion_cierre'])
@@ -301,17 +301,17 @@ def _tabla_sanciones_pdf(sanciones, ancho):
 
 def _tabla_reservas_pdf(reservas, ancho):
     columnas = (
-        CampoVistaReporte('solicitud', 'Solicitud'),
+        CampoVistaReporte('reserva', 'Reserva'),
         CampoVistaReporte('recurso_asignado', 'Recurso'),
         CampoVistaReporte('solicitante', 'Solicitante', 'persona'),
-        CampoVistaReporte('fecha_solicitud', 'Registrada', 'fecha'),
-        CampoVistaReporte('fecha_requerida', 'Retiro solicitado', 'fecha'),
+        CampoVistaReporte('fecha_solicitud', 'Fecha de solicitud', 'fecha'),
+        CampoVistaReporte('fecha_requerida', 'Fecha requerida de retiro', 'fecha'),
         CampoVistaReporte('estado', 'Estado actual', 'estado'),
     )
     filas = [
         dict(
             reserva,
-            solicitud=f"#{reserva['id_reserva']}",
+            reserva=f"#{reserva['id_reserva']}",
             recurso_asignado='\n'.join(
                 f"{bien['recurso']} · {bien['codigo_inventario'] or 'Sin bien asignado'}"
                 for bien in reserva['bienes']
@@ -347,14 +347,14 @@ def generar_pdf_historial(historial, generado_en=None):
         if not historial['prestamos_agrupados']:
             contenido.append(Paragraph('No hay préstamos registrados.', TEXTO))
         if not historial['propio'] and historial['reservas']:
-            contenido.append(Paragraph('Solicitudes y reservas', SECCION))
+            contenido.append(Paragraph('Reservas', SECCION))
             contenido.append(_tabla_reservas_pdf(historial['reservas'], ancho))
 
         if not historial['propio']:
             contenido.append(Paragraph('Ampliaciones', SECCION))
             columnas_ampliaciones = tuple(CampoVistaReporte(n, e) for n, e in (
-                ('id_solicitud', 'Solicitud'), ('id_prestamo', 'Prestamo'),
-                ('codigo_inventario', 'Bien'), ('estado', 'Estado'), ('resuelta_por', 'Resuelta por')))
+                ('id_solicitud', 'Solicitud de ampliación'), ('id_prestamo', 'Préstamo'),
+                ('codigo_inventario', 'Código de inventario'), ('estado', 'Estado'), ('resuelto_por', 'Resuelto por')))
             contenido.append(_tabla_pdf(columnas_ampliaciones, historial.get('ampliaciones', []), ancho))
         if historial['sanciones']:
             contenido.append(Paragraph('Sanciones', SECCION))

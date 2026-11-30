@@ -54,16 +54,16 @@ class ServicioAplicacionRecurso:
             raise NoEncontrado('Recurso inexistente.')
         return dict(fila, version=calcular_version_recurso(fila))
 
-    def registrar_recurso(self, datos: dict, actor: int) -> int:
-        return self._validar_y_guardar_recurso(datos, actor)
+    def registrar_recurso(self, datos: dict, id_usuario_operador: int) -> int:
+        return self._validar_y_guardar_recurso(datos, id_usuario_operador)
 
-    def editar_recurso(self, identificador: int, datos: dict, actor: int) -> int:
-        return self._validar_y_guardar_recurso(datos, actor, validar_entero(identificador))
+    def editar_recurso(self, identificador: int, datos: dict, id_usuario_operador: int) -> int:
+        return self._validar_y_guardar_recurso(datos, id_usuario_operador, validar_entero(identificador))
 
-    def _validar_y_guardar_recurso(self, datos: dict, actor: int, identificador: int | None = None) -> int:
-        actor = validar_entero(actor)
+    def _validar_y_guardar_recurso(self, datos: dict, id_usuario_operador: int, identificador: int | None = None) -> int:
+        id_usuario_operador = validar_entero(id_usuario_operador)
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')
             actual = None
             if identificador is not None:
                 actual = operacion.consultar_recurso(identificador, bloquear=True)
@@ -92,10 +92,10 @@ class ServicioAplicacionRecurso:
                     operacion.guardar_bien_material(bien)
         return id_recurso_guardado
 
-    def eliminar_recurso(self, identificador: int, actor: int) -> None:
-        identificador, actor = validar_entero(identificador), validar_entero(actor)
+    def eliminar_recurso(self, identificador: int, id_usuario_operador: int) -> None:
+        identificador, id_usuario_operador = validar_entero(identificador), validar_entero(id_usuario_operador)
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')
             if operacion.consultar_recurso(identificador, bloquear=True) is None:
                 raise NoEncontrado('Recurso inexistente.')
             relaciones = operacion.consultar_relaciones_recurso(identificador)
@@ -119,16 +119,16 @@ class ServicioAplicacionRecurso:
             raise NoEncontrado('Categoría inexistente.')
         return dict(fila, version=calcular_version_categoria(fila))
 
-    def registrar_categoria(self, datos: dict, actor: int) -> int:
-        return self._validar_y_guardar_categoria(datos, actor)
+    def registrar_categoria(self, datos: dict, id_usuario_operador: int) -> int:
+        return self._validar_y_guardar_categoria(datos, id_usuario_operador)
 
-    def editar_categoria(self, identificador: int, datos: dict, actor: int) -> int:
-        return self._validar_y_guardar_categoria(datos, actor, validar_entero(identificador))
+    def editar_categoria(self, identificador: int, datos: dict, id_usuario_operador: int) -> int:
+        return self._validar_y_guardar_categoria(datos, id_usuario_operador, validar_entero(identificador))
 
-    def _validar_y_guardar_categoria(self, datos: dict, actor: int, identificador: int | None = None) -> int:
-        actor = validar_entero(actor)
+    def _validar_y_guardar_categoria(self, datos: dict, id_usuario_operador: int, identificador: int | None = None) -> int:
+        id_usuario_operador = validar_entero(id_usuario_operador)
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')
             actual = None
             if identificador is not None:
                 actual = operacion.consultar_categoria(identificador, bloquear=True)
@@ -142,10 +142,10 @@ class ServicioAplicacionRecurso:
             )
             return operacion.guardar_categoria(categoria.nombre, categoria.descripcion or '', categoria.id_categoria)
 
-    def eliminar_categoria(self, identificador: int, actor: int) -> None:
-        identificador, actor = validar_entero(identificador), validar_entero(actor)
+    def eliminar_categoria(self, identificador: int, id_usuario_operador: int) -> None:
+        identificador, id_usuario_operador = validar_entero(identificador), validar_entero(id_usuario_operador)
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')
             if operacion.consultar_categoria(identificador, bloquear=True) is None:
                 raise NoEncontrado('Categoría inexistente.')
             relaciones = operacion.consultar_relaciones_categoria(identificador)

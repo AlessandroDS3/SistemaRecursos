@@ -76,7 +76,7 @@ class ControladorReserva:
             modo='formulario',
             recursos=self.servicio.consultar_recursos_para_reserva(g.usuario.dni),
             lineas=lineas or [(request.args.get('id_recurso', ''), '1')],
-            tipo_prestamo=request.form.get('tipo_prestamo', 'INDIVIDUAL'),
+            tipo_reserva=request.form.get('tipo_reserva', 'INDIVIDUAL'),
             participantes=request.form.get('participantes', ''),
             volver=obtener_url_de_regreso_a_reservas(),
         )

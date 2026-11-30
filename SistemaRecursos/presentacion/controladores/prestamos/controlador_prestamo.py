@@ -14,7 +14,7 @@ def _preparar_bien_para_formulario_prestamo(bien):
         id_recurso=bien['id_recurso'],
         id_categoria=bien['id_categoria'],
         codigo_inventario=bien['codigo_inventario'],
-        recurso_nombre=bien['recurso'],
+        recurso=bien['recurso'],
         ubicacion=bien['ubicacion'],
         estado=bien['estado'],
     )
@@ -39,9 +39,9 @@ class ControladorPrestamo:
             ('', 'consultar_prestamos', self.consultar_prestamos, ['GET']),
             ('/nuevo', 'registrar_prestamo', self.registrar_prestamo, ['GET', 'POST']),
             ('/autorizaciones', 'autorizar_operacion_propia', self.autorizar_operacion_propia, ['POST']),
-            ('/<int:identificador>/detalles/<int:detalle_id>/discrepancia',
+            ('/<int:identificador>/detalles/<int:id_detalle>/discrepancia',
              'registrar_discrepancia_devolucion', self.registrar_discrepancia_devolucion, ['POST']),
-            ('/<int:identificador>/detalles/<int:detalle_id>/rectificar',
+            ('/<int:identificador>/detalles/<int:id_detalle>/rectificar',
              'rectificar_devolucion', self.rectificar_devolucion, ['POST']),
             ('/<int:identificador>', 'consultar_prestamo', self.consultar_prestamo, ['GET']),
             (
@@ -51,7 +51,7 @@ class ControladorPrestamo:
                 ['POST'],
             ),
             (
-                '/<int:identificador>/detalles/<int:detalle_id>/perdida',
+                '/<int:identificador>/detalles/<int:id_detalle>/perdida',
                 'registrar_perdida_bien_material',
                 self.registrar_perdida_bien_material,
                 ['POST'],
@@ -191,28 +191,28 @@ class ControladorPrestamo:
         return redirect(obtener_url_del_detalle_de_prestamo(identificador))
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self, identificador, detalle_id: self.consultar_prestamo(identificador))
-    def registrar_discrepancia_devolucion(self, identificador, detalle_id):
+    @recuperar_formulario_tras_error(lambda self, identificador, id_detalle: self.consultar_prestamo(identificador))
+    def registrar_discrepancia_devolucion(self, identificador, id_detalle):
         self.servicio.registrar_discrepancia_devolucion(
-            identificador, detalle_id, request.form.get('motivo'), g.usuario.id_usuario,
+            identificador, id_detalle, request.form.get('motivo'), g.usuario.id_usuario,
         )
         flash('Discrepancia anotada. El bien sigue pendiente de devolución.')
         return redirect(obtener_url_del_detalle_de_prestamo(identificador) + '#devolucion')
 
     @requiere_permiso('USUARIOS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self, identificador, detalle_id: self.consultar_prestamo(identificador))
-    def rectificar_devolucion(self, identificador, detalle_id):
-        self.servicio.rectificar_devolucion(identificador, detalle_id, request.form.get('motivo'), g.usuario.id_usuario)
+    @recuperar_formulario_tras_error(lambda self, identificador, id_detalle: self.consultar_prestamo(identificador))
+    def rectificar_devolucion(self, identificador, id_detalle):
+        self.servicio.rectificar_devolucion(identificador, id_detalle, request.form.get('motivo'), g.usuario.id_usuario)
         flash('Devolución rectificada. El bien vuelve a quedar pendiente y se conserva el registro anterior.')
         return redirect(obtener_url_del_detalle_de_prestamo(identificador) + '#devolucion')
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(
-        lambda self, identificador, detalle_id: self.consultar_prestamo(identificador)
+        lambda self, identificador, id_detalle: self.consultar_prestamo(identificador)
     )
-    def registrar_perdida_bien_material(self, identificador, detalle_id):
+    def registrar_perdida_bien_material(self, identificador, id_detalle):
         self.servicio.registrar_perdida_bien_material(
-            identificador, detalle_id, request.form.get('motivo'), g.usuario.id_usuario,
+            identificador, id_detalle, request.form.get('motivo'), g.usuario.id_usuario,
             gravedad=request.form.get('gravedad', 'GRAVE'),
         )
         flash('Pérdida registrada. Pendiente de regularización.')

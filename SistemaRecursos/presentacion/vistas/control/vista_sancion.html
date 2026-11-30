@@ -42,12 +42,12 @@
       </form>
       <div class="tabla tabla-sanciones">
         <table>
-          <thead><tr><th>Sanción</th><th>Préstamo y responsable</th><th>Bien material</th><th>Gravedad y motivo</th><th>Periodo y regularización</th><th>Estado</th><th>Acción</th></tr></thead>
+          <thead><tr><th>Sanción</th><th>Préstamo y solicitante</th><th>Bien material</th><th>Gravedad y motivo</th><th>Periodo y regularización</th><th>Estado</th><th>Acción</th></tr></thead>
           <tbody>
             {% for s in sanciones %}
               <tr>
                 <th scope="row">#{{ s.id_sancion }}</th>
-                <td><a href="{{ url_for('prestamos.consultar_prestamo', identificador=s.id_prestamo) }}">#{{ s.id_prestamo }}</a><small>{{ s.responsable }}</small><small>DNI: {{ s.dni_persona }}</small></td>
+                <td><a href="{{ url_for('prestamos.consultar_prestamo', identificador=s.id_prestamo) }}">#{{ s.id_prestamo }}</a><small>{{ s.solicitante }}</small><small>DNI: {{ s.dni_persona }}</small></td>
                 <td>{{ s.recurso }}<small>{{ s.codigo_inventario }}</small></td>
                 <td>{{ insignia_de_estado(s.gravedad) }}<small class="motivo-sancion">{{ s.motivo }}</small></td>
                 <td>{{ s.fecha_fin|fecha if s.fecha_fin else 'Indefinida' }}<small>{{ 'Regularizado' if s.fecha_regularizacion else 'Regularización pendiente' }}</small>

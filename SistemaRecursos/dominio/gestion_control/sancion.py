@@ -193,13 +193,13 @@ class Sancion:
             cambios.update(self.configuracion.calcular_periodo_por_gravedad(gravedad, ahora))
         return replace(self, **cambios)
 
-    def regularizar(self, tipo, observacion, responsable, ahora, id_bien_reposicion=None) -> Sancion:
+    def regularizar(self, tipo, observacion, dni_operador, ahora, id_bien_reposicion=None) -> Sancion:
         _validar_forma_de_regularizacion(self.estado, self.esta_regularizada(), self.causa, tipo)
         return replace(self, tipo_regularizacion=TipoRegularizacionSancion(tipo), fecha_regularizacion=ahora,
-                       dni_regularizacion=responsable, observacion_regularizacion=observacion,
+                       dni_regularizacion=dni_operador, observacion_regularizacion=observacion,
                        id_bien_reposicion=id_bien_reposicion)
 
-    def cerrar(self, estado, justificacion, responsable, ahora) -> Sancion:
+    def cerrar(self, estado, justificacion, dni_operador, ahora) -> Sancion:
         if estado not in (EstadoSancion.CUMPLIDA, EstadoSancion.LEVANTADA, EstadoSancion.ANULADA):
             raise ValueError('Estado de cierre inválido.')
         if estado == EstadoSancion.CUMPLIDA and not self.puede_cumplirse(ahora):
@@ -212,7 +212,7 @@ class Sancion:
         if estado == EstadoSancion.ANULADA and self.estado == EstadoSancion.ANULADA:
             raise Conflicto('La sanción ya fue anulada.')
         return replace(self, estado=EstadoSancion(estado), fecha_cierre=ahora,
-                       dni_cierre=responsable, justificacion_cierre=justificacion)
+                       dni_cierre=dni_operador, justificacion_cierre=justificacion)
 
 
 def sancion_tiene_regularizacion(sancion: VigenciaSancion) -> bool:

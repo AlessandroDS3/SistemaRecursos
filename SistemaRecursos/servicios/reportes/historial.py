@@ -9,7 +9,7 @@ from dominio.gestion_prestamos.ampliacion_prestamo import EVENTO_AMPLIACION_PLAZ
 from dominio.gestion_prestamos.devolucion import EVALUACIONES_DANIO
 from servicios.reportes.catalogo_reportes import COLUMNAS_HISTORIAL
 
-AMPLIACION_HISTORICA = re.compile(r'^(?:Solicitud #[0-9]+ aprobada\.\s+)?Detalle #([0-9]+):')
+AMPLIACION_HISTORICA = re.compile(r'^(?:Solicitud(?: de ampliación)? #[0-9]+ aprobada\.\s+)?Detalle #([0-9]+):')
 DISCREPANCIA_HISTORICA = re.compile(r'^Discrepancia en detalle #([0-9]+):')
 RECTIFICACION_HISTORICA = re.compile(r'^Rectificación de devolución del detalle #([0-9]+)\.')
 CIERRES_SANCION = {
@@ -24,14 +24,14 @@ def _identificar_evento_de_prestamo(movimiento: dict) -> tuple[str | None, int |
     if isinstance(datos, str):
         datos = json.loads(datos)
     if movimiento['estado_nuevo'] == 'SOLICITUD_RECHAZADA':
-        detalle_id = datos.get('id_detalle') if isinstance(datos, dict) else None
-        return 'Solicitud de ampliación rechazada', detalle_id or movimiento.get('id_detalle_solicitud')
+        id_detalle = datos.get('id_detalle') if isinstance(datos, dict) else None
+        return 'Solicitud de ampliación rechazada', id_detalle or movimiento.get('id_detalle_solicitud')
     if isinstance(datos, dict):
-        detalle_id = datos.get('id_detalle')
+        id_detalle = datos.get('id_detalle')
         if datos.get('evento') == EVENTO_AMPLIACION_PLAZO:
-            return 'Ampliación de plazo', detalle_id if type(detalle_id) is int else None
+            return 'Ampliación de plazo', id_detalle if type(id_detalle) is int else None
         if datos.get('evento') == 'DISCREPANCIA_DEVOLUCION':
-            return 'Discrepancia de devolución', detalle_id if type(detalle_id) is int else None
+            return 'Discrepancia de devolución', id_detalle if type(id_detalle) is int else None
     observacion = movimiento.get('observacion') or ''
     for patron, etiqueta in (
         (AMPLIACION_HISTORICA, 'Ampliación de plazo'),
@@ -81,12 +81,12 @@ def construir_cronologia_historial(datos):
         fila.update(valores)
         if fila['id_prestamo'] in por_prestamo:
             detalles = por_prestamo[fila['id_prestamo']]
-            fila['integrantes'] = detalles[0].get('integrantes', '')
+            fila['participantes_adicionales'] = detalles[0].get('participantes_adicionales', '')
             fila['estado_prestamo_actual'] = detalles[0]['estado_prestamo_actual']
         fila['entidad_estado'] = entidad_estado
         anterior, nuevo = fila['estado_anterior'], fila['estado_nuevo']
         fila['transicion'] = f'{anterior or "—"} -> {nuevo}' if nuevo else ''
-        fila['registrador'] = fila['registrador'] or 'No registrado'
+        fila['registrado_por'] = fila['registrado_por'] or 'No registrado'
         if dni:
             roles = []
             if origen.get('dni_persona') == dni or origen.get('dni_solicitante') == dni:
@@ -95,7 +95,7 @@ def construir_cronologia_historial(datos):
             if any(dni in (d.get('participantes_dni') or '').split(',') for d in detalles):
                 roles.append('Participante')
             if fila.get('dni_registrador') == dni:
-                roles.append('Receptora' if evento == 'Devolución del bien' else 'Administradora')
+                roles.append('Recepción' if evento == 'Devolución del bien' else 'Gestión administrativa')
             participantes = origen.get('participantes') or []
             if isinstance(participantes, str):
                 participantes = json.loads(participantes)
@@ -116,7 +116,7 @@ def construir_cronologia_historial(datos):
         if plazo.tzinfo is None:
             plazo = plazo.replace(tzinfo=timezone.utc)
         plazo = plazo.astimezone(LIMA)
-        etiqueta_plazo = 'Plazo original' if plazo_original else 'Plazo vigente'
+        etiqueta_plazo = 'Fecha límite de devolución original' if plazo_original else 'Fecha límite de devolución'
         observacion = ' '.join(
             filter(
                 None,
@@ -133,7 +133,7 @@ def construir_cronologia_historial(datos):
             d['fecha_entrega'],
             'Entrega del bien',
             ref,
-            registrador=d.get('entregado_por'),
+            registrado_por=d.get('entregado_por'),
             dni_registrador=d.get('dni_encargado'),
             entidad_estado='BIEN_MATERIAL',
             estado_nuevo='PRESTADO',
@@ -146,7 +146,7 @@ def construir_cronologia_historial(datos):
                 d['fecha_devolucion'],
                 'Devolución del bien',
                 ref,
-                registrador=d.get('recibido_por'),
+                registrado_por=d.get('recibido_por'),
                 dni_registrador=d.get('dni_encargado_devolucion'),
                 entidad_estado='BIEN_MATERIAL',
                 estado_anterior=d.get('estado_anterior_devolucion'),
@@ -176,7 +176,7 @@ def construir_cronologia_historial(datos):
                 entidad_estado='DETALLE_PRESTAMO', estado_anterior=None, estado_nuevo=None,
                 fecha_devolucion=fecha_original, condicion_devolucion=condicion,
                 observacion=metadatos.get('observacion_original'),
-                registrador=h['receptor_original'], recibido_por=h['receptor_original'],
+                registrado_por=h['receptor_original'], recibido_por=h['receptor_original'],
                 dni_registrador=h['dni_objetivo'],
             )
         agregar_evento_a_cronologia(
@@ -185,19 +185,19 @@ def construir_cronologia_historial(datos):
         )
 
     for h in datos['historial_prestamos']:
-        prestamo_id = h['id_prestamo']
-        detalles = por_prestamo.get(prestamo_id, [])
-        evento, detalle_id = _identificar_evento_de_prestamo(h)
-        if evento == 'Rectificación de devolución' and detalle_id in detalles_rectificados:
+        id_prestamo = h['id_prestamo']
+        detalles = por_prestamo.get(id_prestamo, [])
+        evento, id_detalle = _identificar_evento_de_prestamo(h)
+        if evento == 'Rectificación de devolución' and id_detalle in detalles_rectificados:
             continue
-        referencia = f'Préstamo #{prestamo_id}'
+        referencia = f'Préstamo #{id_prestamo}'
         if evento:
-            afectados = [d for d in detalles if d['id_detalle'] == detalle_id]
+            afectados = [d for d in detalles if d['id_detalle'] == id_detalle]
             if not afectados:
-                if detalle_id is not None or 'id_bien' in (datos.get('sujeto') or {}):
+                if id_detalle is not None or 'id_bien' in (datos.get('sujeto') or {}):
                     continue
             else:
-                referencia += f' / detalle #{detalle_id}'
+                referencia += f' / detalle #{id_detalle}'
         else:
             afectados = detalles
             evento = (
@@ -256,7 +256,7 @@ def construir_cronologia_historial(datos):
             agregar_evento_a_cronologia(
                 s, s['fecha'], 'Sanción aplicada', f'Sanción #{s["id_sancion"]}',
                 entidad_estado='SANCION',
-                registrador=None, estado_nuevo='ACTIVA', observacion=s['motivo'],
+                registrado_por=None, estado_nuevo='ACTIVA', observacion=s['motivo'],
             )
         # El último cierre de datos antiguos puede existir solo en la fila de la sanción.
         estado = s['estado']
@@ -268,7 +268,7 @@ def construir_cronologia_historial(datos):
                 cierre,
                 f'Sanción #{s["id_sancion"]}',
                 entidad_estado='SANCION', estado_anterior=None,
-                registrador=s.get('cerrada_por'),
+                registrado_por=s.get('cerrado_por'),
                 dni_registrador=s.get('dni_cierre'),
                 estado_nuevo=estado,
                 observacion=s.get('justificacion_cierre'),
@@ -298,11 +298,11 @@ def construir_cronologia_historial(datos):
         agregar_evento_a_cronologia(
             r,
             r['fecha_solicitud'],
-            'Solicitud registrada',
-            f'Solicitud #{r["id_reserva"]}',
+            'Reserva registrada',
+            f'Reserva #{r["id_reserva"]}',
             entidad_estado='RESERVA',
             estado_nuevo='EN_ESPERA',
-            registrador=None,
+            registrado_por=None,
             observacion=f'{r.get("observaciones") or ""} Estado actual: {r["estado"]}.',
         )
     for h in datos['historial_reservas']:
@@ -313,8 +313,8 @@ def construir_cronologia_historial(datos):
         agregar_evento_a_cronologia(
             h,
             h['fecha'],
-            'Solicitud registrada' if apertura else 'Estado de solicitud',
-            f'Solicitud #{h["id_reserva"]}',
+            'Reserva registrada' if apertura else 'Estado de reserva',
+            f'Reserva #{h["id_reserva"]}',
             entidad_estado='RESERVA',
             dni_registrador=h.get('dni_responsable'),
             codigo_inventario=', '.join(codigos) or None,
@@ -326,20 +326,20 @@ def construir_cronologia_historial(datos):
         if s.get('dni_regularizacion') == dni and s.get('fecha_regularizacion'):
             agregar_evento_a_cronologia(s, s['fecha_regularizacion'], 'Regularización de sanción',
                 f'Sanción #{s["id_sancion"]}', dni_registrador=dni,
-                registrador=s.get('regularizada_por'), estado_nuevo='REGULARIZADA')
+                registrado_por=s.get('regularizado_por'), estado_nuevo='REGULARIZADA')
         if s.get('dni_cierre') == dni and s.get('fecha_cierre') and s['id_sancion'] not in sanciones_personales and (s['id_sancion'], s['estado']) not in cierres_auditados:
             agregar_evento_a_cronologia(s, s['fecha_cierre'], CIERRES_SANCION.get(s['estado'], 'Cierre de sanción'),
                 f'Sanción #{s["id_sancion"]}', dni_registrador=dni,
-                registrador=s.get('cerrada_por'), estado_nuevo=s['estado'])
+                registrado_por=s.get('cerrado_por'), estado_nuevo=s['estado'])
 
     for a in datos.get('ampliaciones', ()):
         agregar_evento_a_cronologia(a, a['fecha_solicitud'], 'Solicitud de ampliación',
-            f'Préstamo #{a["id_prestamo"]} / solicitud #{a["id_solicitud"]}',
+            f'Préstamo #{a["id_prestamo"]} / solicitud de ampliación #{a["id_solicitud"]}',
             estado_nuevo='PENDIENTE', observacion=a.get('motivo'))
         if a.get('fecha_resolucion'):
             agregar_evento_a_cronologia(a, a['fecha_resolucion'], 'Resolución de ampliación',
-                f'Préstamo #{a["id_prestamo"]} / solicitud #{a["id_solicitud"]}',
-                dni_registrador=a.get('dni_resolucion'), registrador=a.get('resuelta_por'),
+                f'Préstamo #{a["id_prestamo"]} / solicitud de ampliación #{a["id_solicitud"]}',
+                dni_registrador=a.get('dni_resolucion'), registrado_por=a.get('resuelto_por'),
                 estado_nuevo=a['estado'], observacion=a.get('observacion_resolucion'))
     for h in datos.get('otros_eventos', ()):
         agregar_evento_a_cronologia(h, h['fecha'], 'Estado de ' + h['entidad'].lower().replace('_', ' '),

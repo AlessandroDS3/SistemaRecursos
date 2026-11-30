@@ -34,7 +34,7 @@ def recuperar_formulario_tras_error(mostrar, *, recargar=None):
                     'sanciones.aplicar_sancion_a_bien_prestado': 'evaluacion',
                 }.get(request.endpoint)
                 g.formulario_id = (
-                    f'{prefijo}-{request.view_args["detalle_id"]}'
+                    f'{prefijo}-{request.view_args["id_detalle"]}'
                     if prefijo
                     else request.form.get('_formulario', '')
                 )

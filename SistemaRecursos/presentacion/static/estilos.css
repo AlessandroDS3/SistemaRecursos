@@ -2598,7 +2598,7 @@ html [hidden], body[hidden] {
 .datos-prestamo-historial dt { color: var(--suave); }
 .datos-prestamo-historial dd { margin: 0; overflow-wrap: anywhere; }
 .datos-prestamo-historial dd small { display: block; margin-top: 2px; font-size: inherit; color: var(--suave); }
-.integrantes-prestamo-historial { grid-column: 1 / -1; }
+.participantes_adicionales-prestamo-historial { grid-column: 1 / -1; }
 .datos-prestamo-persona { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .datos-prestamo-persona > div { display: flex; flex-wrap: wrap; gap: 0 4px; }
 .datos-prestamo-persona dt::after { content: ':'; }

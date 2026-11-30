@@ -1,5 +1,5 @@
 {% set bienes = reserva.bienes %}
-{% set integrantes = reserva.participantes|default([]) %}
+{% set participantes = reserva.participantes|default([]) %}
 {% set pendiente = reserva.estado in estados_por_accion.cancelar %}
 {% set lista = reserva.estado in estados_por_accion.entregar %}
 {% set vencida = reserva.ventana_atencion == 'VENCIDA' %}
@@ -10,14 +10,14 @@
 <section class="panel">
   <h2>Datos de la reserva</h2>
   <div class="ficha-resumen">
-    <div><small>Titular</small><strong>{{ reserva.solicitante }}</strong><span>DNI: {{ reserva.dni_persona }}</span></div>
-    <div><small>Tipo de reserva</small><span>{{ 'Grupal' if integrantes else 'Individual' }}</span></div>
+    <div><small>Solicitante</small><strong>{{ reserva.solicitante }}</strong><span>DNI: {{ reserva.dni_persona }}</span></div>
+    <div><small>Tipo de reserva</small><span>{{ 'Grupal' if participantes else 'Individual' }}</span></div>
     <div><small>Fecha de solicitud</small><span>{{ reserva.fecha_solicitud|fecha }}</span></div>
-    <div><small>Retiro solicitado</small><span>{{ reserva.fecha_requerida|fecha }}</span></div>
+    <div><small>Fecha requerida de retiro</small><span>{{ reserva.fecha_requerida|fecha }}</span></div>
     <div><small>Fecha de preparación</small><span>{{ reserva.fecha_preparacion|fecha }}</span></div>
-    <div><small>{{ 'Vencimiento del plazo de retiro' if reserva.fecha_preparacion else 'Fin del plazo de espera' }}</small><span>{{ reserva.fecha_limite_vencimiento|fecha }}</span></div>
+    <div><small>{{ 'Vencimiento de la reserva (retiro)' if reserva.fecha_preparacion else 'Vencimiento de la reserva (espera)' }}</small><span>{{ reserva.fecha_limite_vencimiento|fecha }}</span></div>
   </div>
-  {% if integrantes %}<p><strong>DNI de los integrantes:</strong> {{ integrantes|join(', ') }}</p>{% endif %}
+  {% if participantes %}<p><strong>DNI de los participantes:</strong> {{ participantes|join(', ') }}</p>{% endif %}
   {% if reserva.observaciones %}<p><strong>Observaciones:</strong> {{ reserva.observaciones }}</p>{% endif %}
   {% if pendiente and vencida %}<p>Plazo vencido el {{ reserva.fecha_limite_vencimiento|fecha }}.</p>{% endif %}
   {% if not pendiente %}
@@ -37,12 +37,12 @@
           <div>{{ cierre.fecha|fecha }}</div>
         </div>
         <div>
-          <small>Responsable del cierre</small>
+          <small>Cerrado por</small>
           <div>
-            {% if cierre.responsable %}{{ cierre.responsable }}{% endif %}
+            {% if cierre.registrado_por %}{{ cierre.registrado_por }}{% endif %}
             {% if cierre.dni_responsable %}
-              {% if cierre.responsable %} · {% endif %}DNI: {{ cierre.dni_responsable }}
-            {% elif not cierre.responsable %}
+              {% if cierre.registrado_por %} · {% endif %}DNI: {{ cierre.dni_responsable }}
+            {% elif not cierre.registrado_por %}
               {{ 'Sistema' if reserva.estado == 'EXPIRADA' else 'No registrado' }}
             {% endif %}
           </div>
@@ -55,7 +55,7 @@
   {% if prestamo_vinculado %}<div class="acciones"><strong>Resultado de la reserva · Préstamo #{{ reserva.id_prestamo_ref }}</strong><a class="boton" href="{{ url_for('prestamos.consultar_prestamo',identificador=reserva.id_prestamo_ref) }}">Ver préstamo</a></div>{% endif %}
 </section>
 <section class="panel panel-tabla">
-  <div class="cabecera"><h2>Bienes solicitados</h2>
+  <div class="cabecera"><h2>Recursos solicitados</h2>
     {% if gestionar and pendiente and not vencida %}
       {% if reserva.estado in estados_por_accion.preparar %}
       <form method="post" action="{{ url_for('reservas.preparar_reserva',identificador=reserva.id_reserva) }}">{{ campo_oculto_csrf() }}<input type="hidden" name="volver" value="{{ volver }}"><button>Preparar bienes</button></form>
@@ -83,7 +83,7 @@
     {{ campo_oculto_csrf() }}<input type="hidden" name="_formulario" value="entrega-reserva"><input type="hidden" name="volver" value="{{ volver }}">
     <strong>Reserva #{{ reserva.id_reserva }} · {{ reserva.solicitante }}</strong>
     <div class="rejilla">{% for bien in bienes if bien.id_bien %}{{ campo_de_formulario('observacion_entrega_'~bien.id_bien,'Observación de entrega · '~bien.codigo_inventario,formulario='entrega-reserva') }}{% endfor %}</div>
-    {% if g.usuario.dni == reserva.dni_persona or g.usuario.dni in integrantes %}{{ campo_de_formulario('autorizacion','N.º de autorización de otro administrador',tipo='number',requerido=true,formulario='entrega-reserva') }}{% endif %}
+    {% if g.usuario.dni == reserva.dni_persona or g.usuario.dni in participantes %}{{ campo_de_formulario('autorizacion','N.º de autorización de otro administrador',tipo='number',requerido=true,formulario='entrega-reserva') }}{% endif %}
     <label class="check"><input type="checkbox" name="acepta_condiciones" value="1" required>He comunicado las condiciones del préstamo al solicitante.</label>
     <div class="acciones"><button>Entregar y registrar préstamo</button><button type="button" class="secundario" data-cerrar-dialogo>Cancelar</button></div>
   </form>

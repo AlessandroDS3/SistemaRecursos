@@ -107,10 +107,10 @@ class DetallePrestamo:
 
     def aplicar_ampliacion(self, nueva_fecha: datetime) -> 'DetallePrestamo':
         if not self.esta_pendiente() or self.ampliado or nueva_fecha <= self.fecha_limite_devolucion:
-            raise Conflicto('El plazo cambió. Recarga el préstamo.')
+            raise Conflicto('La fecha límite de devolución cambió. Recarga el préstamo.')
         return replace(self, fecha_limite_devolucion=nueva_fecha, ampliado=True)
 
-    def calcular_nuevo_plazo_de_devolucion(
+    def calcular_nueva_fecha_limite_devolucion(
         self, cantidad, unidad, fecha_anterior, ahora: datetime, politica: PoliticaPrestamo,
         horario: HorarioAtencion | None,
     ) -> datetime:
@@ -119,7 +119,7 @@ class DetallePrestamo:
             raise ValueError('Selecciona horas o días.')
         actual = self.fecha_limite_devolucion
         if actual != normalizar_fecha_hora_utc(fecha_anterior):
-            raise Conflicto('El plazo cambió. Recarga antes de volver a ampliar.')
+            raise Conflicto('La fecha límite de devolución cambió. Recarga antes de volver a ampliar.')
         if actual <= ahora or not self.esta_pendiente() or self.estado_bien != EstadoBien.PRESTADO:
             raise Conflicto('Solo se amplían bienes prestados, no vencidos y pendientes de devolución.')
         if self.ampliado:
@@ -159,7 +159,7 @@ class Prestamo:
                        id_participante=p.get('id_participante'),
                    ) for p in fila.get('participantes', ())))
 
-    def es_titular_o_integrante(self, documento: str) -> bool:
+    def es_solicitante_o_participante(self, documento: str) -> bool:
         return self.dni_persona == documento or any(p.dni_persona == documento for p in self.participantes)
 
     def obtener_detalle(self, identificador: int) -> DetallePrestamo:
@@ -233,16 +233,16 @@ def validar_cupo_articulos(persona: PersonaParaPrestamo, cupo: CupoArticulos, nu
     raise Conflicto(f'{nombre} tiene {ocupados}. Esta operación superaría su límite de {cupo.limite}.')
 
 
-def validar_integrantes(
-    titular: str, participantes: list[str] | tuple[str, ...], tipo: str,
+def validar_participantes_adicionales(
+    solicitante: str, participantes: list[str] | tuple[str, ...], tipo: str,
 ) -> list[str]:
     if not isinstance(participantes, (list, tuple)) or len(participantes) > 100:
         raise ValueError('Participantes inválidos.')
     documentos = [validar_dni(d) for d in participantes]
-    if len(set(documentos)) != len(documentos) or titular in documentos:
-        raise ValueError('No repitas al responsable ni a los integrantes.')
+    if len(set(documentos)) != len(documentos) or solicitante in documentos:
+        raise ValueError('No repitas al solicitante ni a los participantes.')
     if tipo not in tuple(TipoPrestamo) or (tipo == TipoPrestamo.GRUPAL) != bool(documentos):
-        raise ValueError('Agrega integrantes para la modalidad grupal o elige individual.')
+        raise ValueError('Agrega otros participantes para un préstamo o reserva grupal, o elige individual.')
     return documentos
 
 
@@ -259,7 +259,7 @@ class SolicitudPrestamo:
     def __post_init__(self):
         self.dni_persona, self.dni_encargado = validar_dni(self.dni_persona), validar_dni(self.dni_encargado)
         self.bienes = validar_identificadores_seleccionados(self.bienes)
-        self.participantes = validar_integrantes(self.dni_persona, self.participantes, self.tipo_prestamo)
+        self.participantes = validar_participantes_adicionales(self.dni_persona, self.participantes, self.tipo_prestamo)
         self.observaciones = validar_texto(self.observaciones, 'Observaciones', 220)
         self.tipo_prestamo = TipoPrestamo(self.tipo_prestamo)
 
@@ -283,9 +283,9 @@ class SolicitudPrestamo:
             solicitante = datos.solicitantes.get(documento)
             validar_elegibilidad_del_solicitante(solicitante.persona if solicitante else None)
         if datos.hay_sancion_activa:
-            raise Conflicto('El solicitante o un integrante tiene una sanción activa.')
+            raise Conflicto('El solicitante o un participante tiene una sanción activa.')
         if datos.hay_bienes_vencidos:
-            raise Conflicto('El solicitante o un integrante tiene bienes vencidos pendientes.')
+            raise Conflicto('El solicitante o un participante tiene bienes vencidos pendientes.')
         for documento in self.solicitantes:
             solicitante = datos.solicitantes[documento]
             validar_cupo_articulos(solicitante.persona, solicitante.cupo, len(self.bienes))

@@ -30,11 +30,11 @@ def crear_ficha_de_bien_de_prueba(**cambios):
 
 def crear_solicitud_de_ampliacion_de_prueba(**cambios):
     return dict(dict(
-        id_solicitud=9, id_prestamo=4, id_detalle=7, codigo_inventario='LAP-5', recurso='Laptop',
+        id_solicitud=9, id_prestamo=4, id_detalle=7, id_bien=5, codigo_inventario='LAP-5', recurso='Laptop',
         solicitante='Lucía Quispe', cantidad=2, unidad='DIAS', motivo='Sustentación',
         fecha_solicitud=AHORA, fecha_limite_anterior=AHORA, fecha_limite_devolucion=AHORA + timedelta(days=1),
         fecha_devolucion=None, fecha_regularizacion=None, estado='PENDIENTE', fecha_resolucion=None,
-        responsable_resolucion=None, fecha_limite_nueva=None, observacion_resolucion=None,
+        resuelto_por=None, fecha_limite_nueva=None, observacion_resolucion=None,
     ), **cambios)
 
 
@@ -44,7 +44,7 @@ def crear_prestamo_de_prueba():
         solicitante='Ana Prueba', dni_persona='20000001', fecha_entrega=AHORA, dni_encargado='10000002',
         observaciones='', participantes=[], historial=[],
         detalles=[dict(
-            id_detalle=7, codigo_inventario='LAP-5', recurso='Laptop', fecha_devolucion=None,
+            id_detalle=7, id_bien=5, codigo_inventario='LAP-5', recurso='Laptop', fecha_devolucion=None,
             fecha_regularizacion=None, estado_bien='PRESTADO', unidad_plazo='DIAS', ampliado=False,
             fecha_limite_devolucion=datetime(2099, 1, 1), condicion_entrega='BUENO',
             condicion_devolucion=None, observaciones_devolucion=None, estado_sancion=None,
@@ -84,7 +84,7 @@ class PantallasCierreTest(unittest.TestCase):
         self.assertIn('Número de serie', html)
         self.assertIn('Enviar a mantenimiento', html)
         registro = dict(fecha=AHORA, observacion='Pantalla', estado_anterior='DISPONIBLE',
-                        estado_nuevo='MANTENIMIENTO', responsable='Admin', entregado_a='Taller escolar')
+                        estado_nuevo='MANTENIMIENTO', registrado_por='Admin', entregado_a='Taller escolar')
         with patch.object(self.servicios['bienes'], 'consultar_detalle_bien_material',
                           return_value=crear_ficha_de_bien_de_prueba(bien=crear_bien_de_prueba(estado='MANTENIMIENTO'),
                                                     historial=[registro], permite_mantenimiento=False,
@@ -228,7 +228,7 @@ class PantallasCierreTest(unittest.TestCase):
     def test_vista_previa_de_ampliacion_informa_los_errores_en_json(self):
         cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
         for error, codigo in ((NoEncontrado('Detalle inexistente.'), 404),
-                              (ValueError('Cantidad inválida.'), 400), (Conflicto('El plazo cambió.'), 409)):
+                              (ValueError('Cantidad inválida.'), 400), (Conflicto('La fecha límite de devolución cambió.'), 409)):
             with self.subTest(codigo=codigo), patch.object(self.servicios['ampliaciones'],
                                                            'previsualizar_ampliacion_prestamo', side_effect=error):
                 respuesta = cliente.get('/prestamos/4/detalles/7/ampliacion-previa')
@@ -242,25 +242,25 @@ class PantallasCierreTest(unittest.TestCase):
         with patch.object(servicio, 'previsualizar_ampliacion_prestamo', return_value=AHORA) as previa:
             respuesta = cliente.get(ruta, query_string=dict(cantidad=1, unidad='DIAS', solicitud=1))
             self.assertEqual(respuesta.status_code, 200)
-            self.assertIn('fecha', respuesta.get_json())
+            self.assertIn('fecha_limite_nueva', respuesta.get_json())
             self.assertEqual(previa.call_args.args[2]['solicitud'], '1')
         with patch.object(servicio, 'consultar_condiciones_ampliacion', return_value=dict(cantidad_maxima=2, unidad='HORAS')):
             self.assertEqual(cliente.get(ruta+'?condiciones=1').get_json(), dict(cantidad_maxima=2, unidad='HORAS'))
-        with patch.object(servicio, 'consultar_condiciones_ampliacion', side_effect=PermissionError('Solo el titular.')):
+        with patch.object(servicio, 'consultar_condiciones_ampliacion', side_effect=PermissionError('Solo el solicitante.')):
             self.assertEqual(cliente.get(ruta+'?condiciones=1').status_code, 403)
 
     def test_rechazo_desde_listado_recupera_dialogo_y_conserva_pestana(self):
         cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
         servicio = self.servicios['ampliaciones']
         ruta = '/ampliaciones/solicitudes/9/rechazar'
-        with patch.object(servicio, 'consultar_solicitudes_ampliacion', return_value=[crear_solicitud_de_ampliacion_de_prueba(dni_solicitante='20000001', fecha_estimada=AHORA)]), patch.object(servicio, 'rechazar_solicitud_ampliacion', side_effect=ValueError('Motivo obligatorio.')):
+        with patch.object(servicio, 'consultar_solicitudes_ampliacion', return_value=[crear_solicitud_de_ampliacion_de_prueba(dni_solicitante='20000001', fecha_limite_estimada=AHORA)]), patch.object(servicio, 'rechazar_solicitud_ampliacion', side_effect=ValueError('Motivo obligatorio.')):
             respuesta = cliente.post(ruta, data=dict(csrf_token='token', estado_lista='', observacion=''))
             html = respuesta.get_data(as_text=True)
             self.assertEqual(respuesta.status_code, 400)
             self.assertIn('id="rechazo-solicitud-9"', html)
             self.assertIn('data-abrir-dialogo="rechazar-solicitud-9"', html)
             self.assertIn('DNI: 20000001', html)
-            self.assertIn('Nuevo plazo estimado', html)
+            self.assertIn('Nueva fecha límite estimada', html)
             self.assertNotIn('>Resolver<', html)
         with patch.object(servicio, 'rechazar_solicitud_ampliacion'):
             respuesta = cliente.post(ruta, data=dict(csrf_token='token', estado_lista='', observacion='Hay reserva.'))
@@ -291,10 +291,10 @@ class PantallasCierreTest(unittest.TestCase):
             preparada = cliente.get('/reservas/6').get_data(as_text=True)
             reserva['ventana_atencion'] = 'VENCIDA'
             vencida = cliente.get('/reservas/6').get_data(as_text=True)
-        self.assertIn('Retiro solicitado', en_espera)
+        self.assertIn('Fecha requerida de retiro', en_espera)
         self.assertIn('<button>Preparar bienes</button>', en_espera)
         self.assertNotIn('action="/reservas/6/entregar"', en_espera)
-        self.assertIn('Retiro solicitado', preparada)
+        self.assertIn('Fecha requerida de retiro', preparada)
         self.assertIn('action="/reservas/6/entregar"', preparada)
         self.assertIn('<button>Entregar y registrar préstamo</button>', preparada)
         self.assertNotIn('action="/reservas/6/entregar"', vencida)

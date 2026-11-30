@@ -66,7 +66,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             (SELECT COUNT(*) FROM detalle_prestamo d WHERE d.id_prestamo=p.id_prestamo) AS total_bienes,
             (SELECT COUNT(*) FROM detalle_prestamo d WHERE d.id_prestamo=p.id_prestamo AND d.fecha_devolucion IS NOT NULL) AS devueltos,
             (SELECT COUNT(*) FROM detalle_prestamo d WHERE d.id_prestamo=p.id_prestamo AND d.fecha_devolucion IS NULL AND d.fecha_regularizacion IS NULL) AS pendientes,
-            (SELECT MIN(d.fecha_limite_devolucion) FROM detalle_prestamo d WHERE d.id_prestamo=p.id_prestamo AND d.fecha_devolucion IS NULL AND d.fecha_regularizacion IS NULL) AS fecha_limite
+            (SELECT MIN(d.fecha_limite_devolucion) FROM detalle_prestamo d WHERE d.id_prestamo=p.id_prestamo AND d.fecha_devolucion IS NULL AND d.fecha_regularizacion IS NULL) AS proxima_fecha_limite_devolucion
             FROM prestamo p JOIN persona per ON per.dni=p.dni_persona WHERE 1=1'''
         parametros = []
         if documento:
@@ -230,10 +230,10 @@ class RepositorioPrestamoSQL(RepositorioSQL):
     def _contar_reservas_activas(self, documentos, reserva_origen=None):
         # La creación de reservas bloquea primero a las personas afectadas.
         marcas = ','.join(['%s'] * len(documentos))
-        integrantes = ' OR '.join('JSON_CONTAINS(re.participantes,JSON_QUOTE(%s))' for _ in documentos)
+        participantes = ' OR '.join('JSON_CONTAINS(re.participantes,JSON_QUOTE(%s))' for _ in documentos)
         sql = f'''SELECT re.dni_persona, re.participantes FROM reserva re
             JOIN detalle_reserva dr ON dr.id_reserva=re.id_reserva
-            WHERE (re.dni_persona IN ({marcas}) OR {integrantes})
+            WHERE (re.dni_persona IN ({marcas}) OR {participantes})
             AND re.estado IN (%s,%s)
             AND (re.fecha_limite_vencimiento IS NULL OR re.fecha_limite_vencimiento>UTC_TIMESTAMP())'''
         parametros = (*documentos, *documentos, *ESTADOS_PENDIENTES)
@@ -431,13 +431,13 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         )
         return fila['evaluacion'] if fila else None
 
-    def _rechazar_ampliacion_pendiente(self, detalle, actor):
+    def _rechazar_ampliacion_pendiente(self, detalle, dni_operador):
         from repositorio.prestamos.repositorio_ampliacion_prestamo_sql import RepositorioAmpliacionPrestamoSQL
 
         ampliaciones = RepositorioAmpliacionPrestamoSQL(self.conexion, self._cursor)
-        ampliaciones.rechazar_pendiente_del_detalle(detalle, actor)
+        ampliaciones.rechazar_pendiente_del_detalle(detalle, dni_operador)
 
-    def cerrar_detalle_por_reposicion(self, detalle, fecha, actor):
+    def cerrar_detalle_por_reposicion(self, detalle, fecha, dni_operador):
         self.ejecutar_escritura_sql(
             '''UPDATE detalle_prestamo SET fecha_regularizacion=%s
             WHERE id_detalle=%s AND fecha_devolucion IS NULL AND fecha_regularizacion IS NULL''',
@@ -445,19 +445,19 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         )
         if self._cursor.rowcount != 1:
             raise Conflicto('El detalle ya fue recibido o regularizado.')
-        self._rechazar_ampliacion_pendiente(detalle, actor)
+        self._rechazar_ampliacion_pendiente(detalle, dni_operador)
 
     def consultar_ultimo_movimiento_bien(self, bien):
         return self.consultar_sql('''SELECT * FROM historial_estado WHERE entidad='BIEN_MATERIAL'
             AND id_entidad=%s ORDER BY id_historial_estado DESC LIMIT 1 FOR SHARE''', (bien,), una=True)
 
-    def rectificar_devolucion(self, detalle, movimiento, motivo, actor):
+    def rectificar_devolucion(self, detalle, movimiento, motivo, dni_operador):
         if self.consultar_sql('''SELECT id_detalle FROM detalle_prestamo WHERE id_bien=%s
                 AND fecha_devolucion IS NULL AND fecha_regularizacion IS NULL LIMIT 1 FOR UPDATE''',
                 (detalle['id_bien'],), una=True):
             raise Conflicto('El bien tiene otro préstamo pendiente.')
         self.registrar_historial_estado(
-            'RECTIFICACION_DEVOLUCION', detalle['id_detalle'], 'DEVUELTO', 'PENDIENTE', actor, motivo,
+            'RECTIFICACION_DEVOLUCION', detalle['id_detalle'], 'DEVUELTO', 'PENDIENTE', dni_operador, motivo,
             dni_objetivo=detalle['dni_encargado_devolucion'],
             datos={'fecha_devolucion_original': detalle['fecha_devolucion'].isoformat(sep=' '),
                    'condicion_original': detalle['condicion_devolucion'],
@@ -468,27 +468,27 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             condicion_devolucion=NULL,observaciones_devolucion=NULL WHERE id_detalle=%s''', (detalle['id_detalle'],))
         self.bienes.cambiar_estado_bien_material(
             detalle['id_bien'], detalle['estado_bien'], movimiento['estado_anterior'],
-            f'Rectificación: {motivo}'[:255], actor,
+            f'Rectificación: {motivo}'[:255], dni_operador,
         )
 
-    def guardar_estado_prestamo(self, prestamo, nuevo, actor, motivo):
+    def guardar_estado_prestamo(self, prestamo, nuevo, dni_operador, motivo):
         self.ejecutar_escritura_sql(
             'UPDATE prestamo SET estado=%s WHERE id_prestamo=%s', (nuevo, prestamo['id_prestamo'])
         )
         self.registrar_historial_estado(
-            'PRESTAMO', prestamo['id_prestamo'], prestamo['estado'], nuevo, actor, motivo
+            'PRESTAMO', prestamo['id_prestamo'], prestamo['estado'], nuevo, dni_operador, motivo
         )
 
-    def registrar_perdida_bien_material(self, prestamo, detalle, actor, motivo):
+    def registrar_perdida_bien_material(self, prestamo, detalle, dni_operador, motivo):
         self.bienes.cambiar_estado_bien_material(
-            detalle['id_bien'], detalle['estado_bien'], EstadoBien.PERDIDO, motivo, actor,
+            detalle['id_bien'], detalle['estado_bien'], EstadoBien.PERDIDO, motivo, dni_operador,
         )
         self.registrar_historial_estado(
             'PRESTAMO',
             prestamo['id_prestamo'],
             prestamo['estado'],
             prestamo['estado'],
-            actor,
+            dni_operador,
             'Pérdida reportada; la devolución continúa pendiente.',
         )
-        self._rechazar_ampliacion_pendiente(detalle['id_detalle'], actor)
+        self._rechazar_ampliacion_pendiente(detalle['id_detalle'], dni_operador)

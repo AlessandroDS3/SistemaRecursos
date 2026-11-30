@@ -64,21 +64,21 @@ class ServicioAplicacionPersona:
                 persona['elegible'] = False
         return personas
 
-    def registrar_persona(self, datos: dict, actor: int) -> str:
-        return self._validar_y_guardar_persona(datos, actor)
+    def registrar_persona(self, datos: dict, id_usuario_operador: int) -> str:
+        return self._validar_y_guardar_persona(datos, id_usuario_operador)
 
-    def editar_persona(self, documento: str, datos: dict, actor: int) -> str:
-        return self._validar_y_guardar_persona(datos, actor, validar_dni(documento))
+    def editar_persona(self, documento: str, datos: dict, id_usuario_operador: int) -> str:
+        return self._validar_y_guardar_persona(datos, id_usuario_operador, validar_dni(documento))
 
-    def desactivar_persona(self, documento: str, actor: int) -> str:
+    def desactivar_persona(self, documento: str, id_usuario_operador: int) -> str:
         persona, version_actual = self.consultar_persona(documento)
         datos = dict(persona.a_diccionario(), estado=EstadoPersona.INACTIVA, version=version_actual)
-        return self._validar_y_guardar_persona(datos, actor, persona.dni, exigir_correo=False)
+        return self._validar_y_guardar_persona(datos, id_usuario_operador, persona.dni, exigir_correo=False)
 
     def _validar_y_guardar_persona(
-        self, datos: dict, actor: int, documento_anterior: str | None = None, *, exigir_correo: bool = True,
+        self, datos: dict, id_usuario_operador: int, documento_anterior: str | None = None, *, exigir_correo: bool = True,
     ) -> str:
-        actor = validar_entero(actor)
+        id_usuario_operador = validar_entero(id_usuario_operador)
         valores = dict(datos)
         if documento_anterior is None:
             valores['estado'] = EstadoPersona.ACTIVA
@@ -93,7 +93,7 @@ class ServicioAplicacionPersona:
             )
         with self.repositorio.transaccion() as operacion:
             cuentas = operacion.consultar_cuentas_con_bloqueo() if bloquear_cuentas else []
-            actor_cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'PERSONAS_GESTIONAR')
+            actor_cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'PERSONAS_GESTIONAR')
             if documento_anterior is None:
                 operacion.guardar_persona(persona)
                 return persona.dni
@@ -122,9 +122,9 @@ class ServicioAplicacionPersona:
                 ):
                     raise PermissionError('Solo un administrador puede desactivar a una persona administradora.')
                 proteger_administradores(
-                    cuentas, cuenta, dict(cuenta, estado_persona=persona.estado), actor
+                    cuentas, cuenta, dict(cuenta, estado_persona=persona.estado), id_usuario_operador
                 )
-                if cuenta['id_usuario'] == actor and persona.estado != EstadoPersona.ACTIVA:
+                if cuenta['id_usuario'] == id_usuario_operador and persona.estado != EstadoPersona.ACTIVA:
                     raise ValueError('No puedes desactivar tu propia persona.')
                 operacion.cerrar_sesiones_de_cuenta(cuenta['id_usuario'])
             if motivo_cambio_tipo is None:

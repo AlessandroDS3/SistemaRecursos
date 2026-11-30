@@ -61,7 +61,7 @@ def fila_de_ejemplo(tipo, indice=0):
             fila[nombre] = '7000000' + str(indice % 10)
         else:
             fila[nombre] = f'{nombre} {indice % 3}'
-    fila.update(tipo_prestamo='GRUPAL', integrantes='Ana Prueba', recurso=f'Recurso {indice % 4}')
+    fila.update(tipo_prestamo='GRUPAL', participantes_adicionales='Ana Prueba', recurso=f'Recurso {indice % 4}')
     return fila
 
 
@@ -128,7 +128,7 @@ class FormatosReportesTest(unittest.TestCase):
                 visibles = {c.nombre for c in reporte.columnas if c.en_tabla}
                 self.assertNotIn('dni_persona', visibles)
                 self.assertEqual(len(reporte.columnas), len(REPORTES[tipo].columnas))
-        self.assertNotIn('recurso', {c.nombre for c in presentar_reporte('atrasados').columnas if c.en_tabla})
+        self.assertNotIn('recurso', {c.nombre for c in presentar_reporte('vencidos').columnas if c.en_tabla})
         formatos = {c.nombre: c.formato for c in presentar_reporte('inventario').columnas}
         self.assertEqual(formatos.get('codigo_inventario'), 'inventario')
 

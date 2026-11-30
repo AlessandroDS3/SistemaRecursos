@@ -2,7 +2,7 @@ const registroReserva = document.querySelector('[data-formulario-reserva]');
 if (registroReserva) {
   const lineas = registroReserva.querySelector('[data-lineas-reserva]');
   const plantilla = registroReserva.querySelector('[data-plantilla-recurso]');
-  const integrantes = registroReserva.querySelector('[data-integrantes-reserva]');
+  const participantes = registroReserva.querySelector('[data-participantes-reserva]');
   const normalizar = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
   let numeroSelector = 0;
 
@@ -92,9 +92,9 @@ if (registroReserva) {
     return entrada;
   }
 
-  function mostrarIntegrantes() {
-    const grupal = registroReserva.elements.tipo_prestamo.value === 'GRUPAL';
-    integrantes.hidden = !grupal;
+  function mostrarParticipantes() {
+    const grupal = registroReserva.elements.tipo_reserva.value === 'GRUPAL';
+    participantes.hidden = !grupal;
     registroReserva.elements.participantes.disabled = !grupal;
     registroReserva.elements.participantes.required = grupal;
   }
@@ -108,6 +108,6 @@ if (registroReserva) {
     if (boton && lineas.children.length > 1) { boton.closest('[data-linea-reserva]').remove(); actualizar(); }
   });
   lineas.addEventListener('input', actualizar);
-  registroReserva.elements.tipo_prestamo.addEventListener('change', mostrarIntegrantes);
-  actualizar(); mostrarIntegrantes();
+  registroReserva.elements.tipo_reserva.addEventListener('change', mostrarParticipantes);
+  actualizar(); mostrarParticipantes();
 }

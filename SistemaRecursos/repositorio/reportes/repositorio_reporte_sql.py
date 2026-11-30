@@ -13,11 +13,11 @@ BUSQUEDA_PRESTAMO = """
     OR EXISTS (
         SELECT 1
         FROM participante_prestamo pp
-        JOIN persona integrante ON integrante.dni = pp.dni_persona
+        JOIN persona participante ON participante.dni = pp.dni_persona
         WHERE pp.id_prestamo = p.id_prestamo
           AND (
               pp.dni_persona LIKE %s
-              OR CONCAT(integrante.nombres, ' ', integrante.apellidos) LIKE %s
+              OR CONCAT(participante.nombres, ' ', participante.apellidos) LIKE %s
           )
     )
 """
@@ -45,14 +45,14 @@ class RepositorioReporteSQL(RepositorioSQL):
         resultado = RepositorioHistorialSQL(self.conexion, self._cursor).consultar_historial(
             filtro, solo_prestamos
         )
-        self._consultar_integrantes_prestamos(resultado['prestamos'])
+        self._consultar_participantes_prestamos(resultado['prestamos'])
         return resultado
 
     def _preparar_consulta_sql_del_reporte(self, filtro):
         funciones = {
             'prestamos': self._consulta_prestamos,
             'devoluciones': self._consulta_devoluciones,
-            'atrasados': self._consulta_atrasados,
+            'vencidos': self._consulta_vencidos,
             'inventario': self._consulta_inventario,
             'reservas': self._consulta_reservas,
             'sanciones': self._consulta_sanciones,
@@ -70,7 +70,7 @@ class RepositorioReporteSQL(RepositorioSQL):
         consulta = self._preparar_consulta_sql_del_reporte(filtro)
         filas = self.consultar_sql(consulta.sql_reporte, consulta.parametros)
         if filtro.tipo in ('prestamos', 'devoluciones', 'sanciones'):
-            self._consultar_integrantes_prestamos(filas)
+            self._consultar_participantes_prestamos(filas)
         return filas
 
     @staticmethod
@@ -103,11 +103,11 @@ class RepositorioReporteSQL(RepositorioSQL):
 
         return condiciones, parametros
 
-    def _agregar_filtros_sql_de_personas(self, filtro, condiciones, parametros, incluir_modalidad=True):
+    def _agregar_filtros_sql_de_personas(self, filtro, condiciones, parametros, incluir_tipo_prestamo=True):
 
-        if incluir_modalidad and filtro.modalidad:
+        if incluir_tipo_prestamo and filtro.tipo_prestamo:
             condiciones.append('p.tipo_prestamo = %s')
-            parametros.append(filtro.modalidad)
+            parametros.append(filtro.tipo_prestamo)
 
         if filtro.tipo_persona:
             tabla = TABLAS_TIPO[filtro.tipo_persona]
@@ -186,9 +186,9 @@ class RepositorioReporteSQL(RepositorioSQL):
             parametros=parametros,
         )
 
-    # Bienes atrasados
+    # Bienes vencidos
 
-    def _consulta_atrasados(self, filtro):
+    def _consulta_vencidos(self, filtro):
 
         condiciones, parametros = self._construir_filtros_sql_comunes(
             filtro, BUSQUEDA_PRESTAMO, 'd.fecha_limite_devolucion'
@@ -260,7 +260,7 @@ class RepositorioReporteSQL(RepositorioSQL):
             parametros=parametros,
         )
 
-    # Solicitudes y reservas
+    # Reservas
 
     def _consulta_reservas(self, filtro):
         busqueda = """
@@ -268,15 +268,15 @@ class RepositorioReporteSQL(RepositorioSQL):
             OR CONCAT(per.nombres, ' ', per.apellidos) LIKE %s
             OR r.nombre LIKE %s
             OR EXISTS (
-                SELECT 1 FROM persona integrante
-                WHERE JSON_CONTAINS(p.participantes, JSON_QUOTE(integrante.dni))
-                  AND (integrante.dni LIKE %s OR CONCAT(integrante.nombres, ' ', integrante.apellidos) LIKE %s)
+                SELECT 1 FROM persona participante
+                WHERE JSON_CONTAINS(p.participantes, JSON_QUOTE(participante.dni))
+                  AND (participante.dni LIKE %s OR CONCAT(participante.nombres, ' ', participante.apellidos) LIKE %s)
             )
         """
         condiciones, parametros = self._construir_filtros_sql_comunes(
             filtro, busqueda, 'p.fecha_solicitud', 'p.estado'
         )
-        self._agregar_filtros_sql_de_personas(filtro, condiciones, parametros, incluir_modalidad=False)
+        self._agregar_filtros_sql_de_personas(filtro, condiciones, parametros, incluir_tipo_prestamo=False)
         where_sql = self._armar_clausula_where(condiciones)
 
         tablas = """
@@ -367,7 +367,7 @@ class RepositorioReporteSQL(RepositorioSQL):
                 c.nombre AS categoria, h.estado_nuevo AS tipo_evento,
                 b.estado AS estado_actual,
                 h.dni_responsable AS dni_registrador,
-                CONCAT(reg.nombres, ' ', reg.apellidos) AS registrador,
+                CONCAT(reg.nombres, ' ', reg.apellidos) AS registrado_por,
                 h.observacion
             {tablas}
             {where_sql}
@@ -414,15 +414,15 @@ class RepositorioReporteSQL(RepositorioSQL):
         """
         return ConsultaReporte(sql_reporte=sql_reporte, parametros=parametros)
 
-    # Integrantes de préstamos grupales
+    # Otros participantes de préstamos grupales
 
-    def _consultar_integrantes_prestamos(self, filas):
+    def _consultar_participantes_prestamos(self, filas):
         identificadores = sorted(
             {fila['id_prestamo'] for fila in filas if fila['tipo_prestamo'] == 'GRUPAL'}
         )
 
         for fila in filas:
-            fila['integrantes'] = ''
+            fila['participantes_adicionales'] = ''
         if not identificadores:
             return
 
@@ -436,12 +436,12 @@ class RepositorioReporteSQL(RepositorioSQL):
             WHERE pp.id_prestamo IN ({marcas})
             ORDER BY pp.id_prestamo, pp.id_participante
         """
-        integrantes = self.consultar_sql(sql, identificadores)
+        participantes = self.consultar_sql(sql, identificadores)
 
         por_prestamo = {identificador: [] for identificador in identificadores}
-        for persona in integrantes:
+        for persona in participantes:
             nombre = f'{persona["nombre"]} ({persona["dni_persona"]})'
             por_prestamo[persona['id_prestamo']].append(nombre)
 
         for fila in filas:
-            fila['integrantes'] = '; '.join(por_prestamo.get(fila['id_prestamo'], []))
+            fila['participantes_adicionales'] = '; '.join(por_prestamo.get(fila['id_prestamo'], []))

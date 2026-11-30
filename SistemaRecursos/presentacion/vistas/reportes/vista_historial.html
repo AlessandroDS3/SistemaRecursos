@@ -45,7 +45,7 @@
   <section class="panel ficha-historial" aria-label="Sujeto del historial">
     {% if filtro.tipo == 'historial_bien' %}
     <div class="identidad-historial"><h2>{{ sujeto.codigo_inventario }} · {{ sujeto.recurso }}</h2>
-      <p>{{ sujeto.categoria }}{% if sujeto.identificador_sistema %} · {{ sujeto.identificador_sistema }}{% endif %}{% if sujeto.numero_serie %} · Serie del fabricante: {{ sujeto.numero_serie }}{% endif %}{% if sujeto.ubicacion %} · {{ sujeto.ubicacion }}{% endif %}</p></div>
+      <p>{{ sujeto.categoria }}{% if sujeto.identificador_sistema %} · {{ sujeto.identificador_sistema }}{% endif %}{% if sujeto.numero_serie %} · Número de serie: {{ sujeto.numero_serie }}{% endif %}{% if sujeto.ubicacion %} · {{ sujeto.ubicacion }}{% endif %}</p></div>
     {% else %}
     <div class="identidad-historial"><h2>{{ sujeto.nombre_completo }}</h2><p>DNI: {{ sujeto.dni }}{% if sujeto.cui %} · CUI: {{ sujeto.cui }}{% endif %}</p></div>
     {% endif %}
@@ -79,7 +79,7 @@
         <td>{{ e.referencia }}{% if e.codigo_inventario %}<small>{{ e.codigo_inventario }} · {{ e.recurso or '' }}</small>{% endif %}{% if e.solicitante and (not propio or e.dni_persona != g.usuario.dni) %}<small>{{ e.solicitante }} · {{ e.dni_persona }}</small>{% endif %}</td>
         {% if not propio and filtro.tipo == "historial_persona" %}<td>{{ e.intervencion }}</td>{% endif %}
         <td>{% if e.entidad_estado %}<small>{{ e.entidad_estado|etiqueta_reporte }}</small>{% endif %}{% if e.estado_anterior %}{{ insignia_de_estado(e.estado_anterior) }} <span aria-label="cambia a">→</span> {% endif %}{% if e.estado_nuevo %}{{ insignia_de_estado(e.estado_nuevo) }}{% else %}—{% endif %}</td>
-        <td>{{ e.registrador }}{% if e.dni_registrador %}<small>DNI: {{ e.dni_registrador }}</small>{% endif %}</td>
+        <td>{{ e.registrado_por }}{% if e.dni_registrador %}<small>DNI: {{ e.dni_registrador }}</small>{% endif %}</td>
         <td class="observacion-historial">{{ e.observacion or '—' }}</td>
       </tr>{% else %}<tr><td colspan="{{ 6 if not propio and filtro.tipo == 'historial_persona' else 5 }}">No hay eventos registrados.</td></tr>{% endfor %}
       </tbody>
@@ -97,10 +97,10 @@
           <div><dt>Entregado por</dt><dd>{{ p.entregado_por or 'No registrado' }}<small>DNI: {{ p.dni_encargado }}</small></dd></div>
           <div><dt>Fecha de entrega</dt><dd>{{ p.fecha_entrega|fecha }}</dd></div>
           {% if p.observaciones_prestamo %}<div><dt>Observaciones</dt><dd>{{ p.observaciones_prestamo }}</dd></div>{% endif %}
-          {% if p.integrantes %}<div class="integrantes-prestamo-historial"><dt>Integrantes</dt><dd>{{ p.integrantes }}</dd></div>{% endif %}
+          {% if p.participantes_adicionales %}<div class="participantes-prestamo-historial"><dt>Otros participantes</dt><dd>{{ p.participantes_adicionales }}</dd></div>{% endif %}
         </dl>
         <div class="tabla tabla-bienes-historial" role="region" aria-label="Bienes del préstamo #{{ p.id_prestamo }}" tabindex="0"><table>
-          <thead><tr><th scope="col">Bien material</th><th scope="col">Situación del bien</th><th scope="col">Plazo vigente</th><th scope="col">Devolución</th></tr></thead>
+          <thead><tr><th scope="col">Bien material</th><th scope="col">Situación del bien</th><th scope="col">Fecha límite de devolución</th><th scope="col">Fecha de devolución</th></tr></thead>
           <tbody>{% for d in p.detalles %}<tr>
             <th scope="row">{{ d.codigo_inventario }}<small>{{ d.recurso }}</small></th>
             <td>{{ insignia_de_estado(d.situacion) }}</td><td>{{ d.fecha_limite_devolucion|fecha }}</td>
@@ -109,14 +109,14 @@
           <tr class="condiciones-bien-historial"><td colspan="4">
             <p><span class="suave">Condición de entrega:</span> {{ d.condicion_entrega|etiqueta_reporte }}{% if d.observaciones_entrega %} · {{ d.observaciones_entrega }}{% endif %}</p>
             {% if d.fecha_devolucion %}
-              <p><span class="suave">Recibida por:</span> {{ d.recibido_por or 'No registrado' }}{% if d.dni_encargado_devolucion %} · DNI: {{ d.dni_encargado_devolucion }}{% endif %}</p>
+              <p><span class="suave">Recibido por:</span> {{ d.recibido_por or 'No registrado' }}{% if d.dni_encargado_devolucion %} · DNI: {{ d.dni_encargado_devolucion }}{% endif %}</p>
             {% endif %}
             {% if d.condicion_devolucion %}<p><span class="suave">Condición de devolución:</span> {{ d.condicion_devolucion|etiqueta_reporte }}{% if d.observaciones_devolucion %} · {{ d.observaciones_devolucion }}{% endif %}</p>
             {% elif d.observaciones_devolucion %}<p>{{ d.observaciones_devolucion }}</p>{% endif %}
             {% if d.evaluacion_danio %}<p><span class="suave">Evaluación del daño:</span> {{ d.evaluacion_danio|etiqueta_reporte }}</p>{% endif %}
           </td></tr>{% endfor %}</tbody>
         </table></div>
-        {% if g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR') or (g.usuario.tiene_permiso('PRESTAMOS_PROPIOS_CONSULTAR') and (g.usuario.dni == p.dni_persona or ('(' ~ g.usuario.dni ~ ')') in (p.integrantes or ''))) %}
+        {% if g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR') or (g.usuario.tiene_permiso('PRESTAMOS_PROPIOS_CONSULTAR') and (g.usuario.dni == p.dni_persona or ('(' ~ g.usuario.dni ~ ')') in (p.participantes_adicionales or ''))) %}
         <a class="abrir-prestamo-historial" href="{{ url_for('prestamos.consultar_prestamo', identificador=p.id_prestamo) }}">Abrir préstamo #{{ p.id_prestamo }}</a>
         {% endif %}
       </div>
@@ -126,8 +126,8 @@
 
   {% if not propio %}
   <section id="reservas-historial" class="seccion-historial"><h2>Reservas</h2>
-    {% if filtro.tipo == 'historial_bien' %}<p class="suave">Solicitudes que conservan una asignación registrada a este bien.</p>{% endif %}
-    <div class="tabla panel"><table><thead><tr><th>Solicitud</th><th>Recurso</th><th>Solicitante</th><th>Registrada</th><th>Retiro solicitado</th><th>Estado actual</th></tr></thead><tbody>
+    {% if filtro.tipo == 'historial_bien' %}<p class="suave">Reservas que conservan una asignación registrada a este bien.</p>{% endif %}
+    <div class="tabla panel"><table><thead><tr><th>Reserva</th><th>Recurso</th><th>Solicitante</th><th>Fecha de solicitud</th><th>Fecha requerida de retiro</th><th>Estado actual</th></tr></thead><tbody>
     {% for r in reservas %}<tr><td>#{{ r.id_reserva }}</td><td>{% for bien in r.bienes %}{{ bien.recurso }}<small>{{ bien.codigo_inventario or 'Sin bien asignado' }}</small>{% endfor %}</td><td>{{ r.solicitante }}<small>DNI: {{ r.dni_persona }}</small></td><td>{{ r.fecha_solicitud|fecha }}</td><td>{{ r.fecha_requerida|fecha }}</td><td>{{ insignia_de_estado(r.estado) }}</td></tr>{% endfor %}
     </tbody></table></div>
   </section>
@@ -136,8 +136,8 @@
 
   {% if not propio %}
   <section id="ampliaciones-historial" class="seccion-historial"><h2>Ampliaciones</h2>
-    <div class="tabla panel"><table><thead><tr><th>Solicitud</th><th>Préstamo y bien</th><th>Fecha</th><th>Estado</th><th>Resolución</th></tr></thead><tbody>
-    {% for a in ampliaciones %}<tr><td>#{{ a.id_solicitud }}</td><td>#{{ a.id_prestamo }} · {{ a.codigo_inventario }}</td><td>{{ a.fecha_solicitud|fecha }}</td><td>{{ insignia_de_estado(a.estado) }}</td><td>{{ a.resuelta_por or '—' }}<small>{{ a.fecha_resolucion|fecha }}</small>{{ a.observacion_resolucion or '' }}</td></tr>
+    <div class="tabla panel"><table><thead><tr><th>Solicitud de ampliación</th><th>Préstamo y bien</th><th>Fecha de solicitud</th><th>Estado</th><th>Resolución</th></tr></thead><tbody>
+    {% for a in ampliaciones %}<tr><td>#{{ a.id_solicitud }}</td><td>#{{ a.id_prestamo }} · {{ a.codigo_inventario }}</td><td>{{ a.fecha_solicitud|fecha }}</td><td>{{ insignia_de_estado(a.estado) }}</td><td>{{ a.resuelto_por or '—' }}<small>{{ a.fecha_resolucion|fecha }}</small>{{ a.observacion_resolucion or '' }}</td></tr>
     {% else %}<tr><td colspan="5">No hay solicitudes de ampliación.</td></tr>{% endfor %}
     </tbody></table></div>
   </section>
@@ -156,7 +156,7 @@
           {{ s.motivo }}
           {% set cierre = s|etiqueta_cierre_sancion %}
           {% if cierre %}
-            <small>{{ cierre }}: {{ s.fecha_cierre|fecha }}{% if s.cerrada_por %} · {{ s.cerrada_por }}{% endif %}</small>
+            <small>{{ cierre }}: {{ s.fecha_cierre|fecha }}{% if s.cerrado_por %} · {{ s.cerrado_por }}{% endif %}</small>
             {% if s.justificacion_cierre %}<small>{{ s.justificacion_cierre }}</small>{% endif %}
           {% endif %}
 

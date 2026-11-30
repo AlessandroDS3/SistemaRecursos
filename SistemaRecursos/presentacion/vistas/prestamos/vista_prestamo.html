@@ -67,8 +67,8 @@
             <tr>
               <th>N.º</th>
               <th>Solicitante</th>
-              <th>Entrega</th>
-              <th>Próximo plazo</th>
+              <th>Fecha de entrega</th>
+              <th>Próxima fecha límite de devolución</th>
               <th>Estado</th>
               <th>Devueltos / total</th>
               <th>Acciones</th>
@@ -87,7 +87,7 @@
                   <small>DNI: {{ p.dni_persona }}</small>
                 </td>
                 <td>{{ p.fecha_entrega|fecha }}</td>
-                <td>{{ p.fecha_limite|fecha if p.fecha_limite else '—' }}</td>
+                <td>{{ p.proxima_fecha_limite_devolucion|fecha if p.proxima_fecha_limite_devolucion else '—' }}</td>
                 <td>{{ insignia_de_estado(p.estado_actual) }}</td>
                 <td>{{ p.devueltos }} / {{ p.total_bienes }}</td>
                 <td>
@@ -139,7 +139,7 @@
             <div class="seleccion-resumen" id="persona-seleccionada" aria-live="polite" hidden>
             </div>
             <div class="rejilla dos-columnas prestamo-opciones">
-              <fieldset class="prestamo-opcion-grupo" id="modalidad">
+              <fieldset class="prestamo-opcion-grupo" id="tipo-prestamo">
                 <legend>
                   Tipo de préstamo
                 </legend>
@@ -176,7 +176,7 @@
               Otros participantes
             </legend>
             <p>
-              El solicitante ya está incluido. Las sanciones afectan a todos los integrantes.
+              El solicitante ya está incluido. Las sanciones afectan a todos los participantes.
             </p>
             <label for="buscar-participante">
               Buscar participante por apellidos, DNI o CUI
@@ -258,7 +258,7 @@
               <dt>
                 Tipo de préstamo
               </dt>
-              <dd id="resumen-modalidad">
+              <dd id="resumen-tipo-prestamo">
                 Individual
               </dd>
             </div>

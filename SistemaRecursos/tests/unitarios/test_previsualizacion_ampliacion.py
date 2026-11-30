@@ -27,7 +27,7 @@ class PrevisualizacionAmpliacionTest(unittest.TestCase):
         self.repo.consultar_restricciones_ampliacion.return_value = RestriccionesAmpliacion(personas=[], sancion=False, reservas_sin_bien=False)
         self.cuenta = dict(dni_persona='20000001', estado_cuenta='ACTIVA', estado_persona='ACTIVA', permisos=['PRESTAMOS_PROPIOS_CONSULTAR'])
         self.repo.consultar_cuenta_con_rol.return_value = self.cuenta
-        self.datos = dict(cantidad='2', unidad='HORAS', fecha_actual=self.actual.isoformat())
+        self.datos = dict(cantidad='2', unidad='HORAS', fecha_limite_anterior=self.actual.isoformat())
 
     def test_maximo_efectivo_respeta_cierre_y_previsualizar_no_escribe(self):
         self.assertEqual(self.servicio.consultar_condiciones_ampliacion(4, 7, {}, 3), dict(cantidad_maxima=2, unidad='HORAS'))
@@ -65,7 +65,7 @@ class PrevisualizacionAmpliacionTest(unittest.TestCase):
     def test_estimacion_listado_se_calcula_con_reglas_del_servidor(self):
         solicitud = dict(id_prestamo=4, id_detalle=7, cantidad=2, unidad='HORAS', fecha_limite_anterior=self.actual, estado='PENDIENTE')
         self.repo.consultar_solicitudes_ampliacion.return_value = [solicitud]
-        self.assertEqual(self.servicio.consultar_solicitudes_ampliacion()[0]['fecha_estimada'], self.actual+timedelta(hours=2))
+        self.assertEqual(self.servicio.consultar_solicitudes_ampliacion()[0]['fecha_limite_estimada'], self.actual+timedelta(hours=2))
         solicitud['cantidad'] = 3
-        solicitud.pop('fecha_estimada')
+        solicitud.pop('fecha_limite_estimada')
         self.assertIn('cierre', self.servicio.consultar_solicitudes_ampliacion()[0]['impedimento'])

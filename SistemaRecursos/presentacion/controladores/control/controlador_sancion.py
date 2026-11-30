@@ -46,7 +46,7 @@ class ControladorSancion:
         ):
             self.blueprint.add_url_rule(ruta, nombre, funcion, methods=['POST'])
         self.blueprint.add_url_rule(
-            '/prestamos/<int:prestamo_id>/detalles/<int:detalle_id>',
+            '/prestamos/<int:id_prestamo>/detalles/<int:id_detalle>',
             'aplicar_sancion_a_bien_prestado', self.evaluar_falta_en_detalle_prestamo, methods=['POST'],
         )
 
@@ -124,10 +124,10 @@ class ControladorSancion:
         return _redirigir_a_sancion(identificador)
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
-    @recuperar_formulario_tras_error(lambda self, prestamo_id, detalle_id: self.mostrar_ficha_del_prestamo(prestamo_id))
-    def evaluar_falta_en_detalle_prestamo(self, prestamo_id, detalle_id):
+    @recuperar_formulario_tras_error(lambda self, id_prestamo, id_detalle: self.mostrar_ficha_del_prestamo(id_prestamo))
+    def evaluar_falta_en_detalle_prestamo(self, id_prestamo, id_detalle):
         identificador = self.servicio.evaluar_falta_en_detalle_prestamo(
-            prestamo_id, detalle_id, request.form, g.usuario.id_usuario,
+            id_prestamo, id_detalle, request.form, g.usuario.id_usuario,
         )
         flash('Sanción registrada.')
         return redirect(url_for(RUTA_SANCION, identificador=identificador, origen='prestamo',

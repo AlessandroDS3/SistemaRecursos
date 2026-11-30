@@ -13,7 +13,7 @@ CAMPOS = '''s.*,d.id_prestamo,d.id_bien,d.id_politica,
     d.fecha_limite_devolucion,d.fecha_devolucion,d.condicion_devolucion,
     d.fecha_regularizacion AS fecha_cierre_regularizacion,b.estado AS estado_bien,
     b.codigo_inventario,b.identificador_sistema,r.nombre AS recurso,r.id_recurso,po.permite_salida,
-    pr.dni_persona,CONCAT(p.nombres,' ',p.apellidos) AS responsable'''
+    pr.dni_persona,CONCAT(p.nombres,' ',p.apellidos) AS solicitante'''
 
 CAMPOS_EDITABLES = (
     'causa', 'gravedad', 'fecha_inicio_nivel', 'fecha_fin', 'motivo', 'estado',
@@ -80,9 +80,9 @@ class RepositorioSancionSQL(RepositorioSQL):
             consulta = filtros['q']
             busqueda = f'%{consulta}%'
             sql += ''' AND (CONCAT(p.nombres,' ',p.apellidos) LIKE %s OR p.dni LIKE %s OR d.id_prestamo=%s
-                OR EXISTS(SELECT 1 FROM participante_prestamo pp JOIN persona integrante ON integrante.dni=pp.dni_persona
-                    WHERE pp.id_prestamo=d.id_prestamo AND (integrante.dni LIKE %s
-                        OR CONCAT(integrante.nombres,' ',integrante.apellidos) LIKE %s)))'''
+                OR EXISTS(SELECT 1 FROM participante_prestamo pp JOIN persona participante ON participante.dni=pp.dni_persona
+                    WHERE pp.id_prestamo=d.id_prestamo AND (participante.dni LIKE %s
+                        OR CONCAT(participante.nombres,' ',participante.apellidos) LIKE %s)))'''
             parametros.extend((busqueda, busqueda, consulta if consulta.isdigit() else 0, busqueda, busqueda))
         return self.consultar_sql(sql + ' ORDER BY s.fecha DESC,s.id_sancion DESC', parametros)
 

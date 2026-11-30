@@ -88,13 +88,10 @@ Se mantienen cuatro capas: reglas en `dominio`, transacciones y casos de uso en
 
 ## Cómo seguir una operación
 
-La guía indica la ruta de Flask, la función del controlador y el recorrido por servicios, reglas y SQL para cada operación. [Guía completa de seguimiento del código](docs/SEGUIMIENTO_DEL_CODIGO.md)
-
-- [Inicio y acceso](docs/SEGUIMIENTO_DEL_CODIGO.md#inicio-y-acceso) · [Personas, cuentas y roles](docs/SEGUIMIENTO_DEL_CODIGO.md#personas-cuentas-y-roles)
-- [Catálogo, categorías, inventario y mantenimiento](docs/SEGUIMIENTO_DEL_CODIGO.md#catálogo-categorías-inventario-y-mantenimiento)
-- [Préstamos y devoluciones](docs/SEGUIMIENTO_DEL_CODIGO.md#préstamos-y-devoluciones) · [Reservas y atención de solicitudes](docs/SEGUIMIENTO_DEL_CODIGO.md#reservas-y-atención-de-solicitudes) · [Ampliaciones de plazo](docs/SEGUIMIENTO_DEL_CODIGO.md#ampliaciones-de-plazo)
-- [Políticas, horario y cupos](docs/SEGUIMIENTO_DEL_CODIGO.md#políticas-horario-y-cupos) · [Sanciones e incidencias](docs/SEGUIMIENTO_DEL_CODIGO.md#sanciones-e-incidencias)
-- [Reportes, historiales y exportaciones](docs/SEGUIMIENTO_DEL_CODIGO.md#reportes-historiales-y-exportaciones) · [Operaciones automáticas y de instalación](docs/SEGUIMIENTO_DEL_CODIGO.md#operaciones-automáticas-y-de-instalación)
+La [descripción y requisitos](docs/DESCRIPCION_Y_REQUISITOS.md#8-implementación-capas-y-módulos)
+explica las capas, los módulos y la colaboración durante una entrega. El
+[manual por rol](docs/MANUAL_POR_ROL.md) describe las operaciones disponibles y la
+[guía de instalación](docs/GUIA_INSTALACION.md) explica la preparación y el arranque.
 
 ## Pruebas
 

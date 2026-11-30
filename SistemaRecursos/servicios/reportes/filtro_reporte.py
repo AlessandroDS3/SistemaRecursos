@@ -11,7 +11,7 @@ class FiltroReporte:
     desde: str | date | None = ''
     hasta: str | date | None = ''
     estado: str = ''
-    modalidad: str = ''
+    tipo_prestamo: str = ''
     tipo_persona: str = ''
     q: str = ''
     id_categoria: str | int = ''

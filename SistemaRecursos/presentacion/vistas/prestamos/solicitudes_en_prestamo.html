@@ -6,7 +6,7 @@
       <div class="tabla">
         <table>
           <thead>
-            <tr><th>Bien</th><th>Solicitud</th><th>Estado</th><th>Resolución</th></tr>
+            <tr><th>Código de inventario</th><th>Solicitud de ampliación</th><th>Estado</th><th>Resolución</th></tr>
           </thead>
           <tbody>
             {% for s in solicitudes %}
@@ -18,9 +18,9 @@
                   {% if s.estado == 'PENDIENTE' and puede_resolver_ampliacion %}
                     {{ acciones_solicitud(s, ficha_prestamo_url) }}
                   {% elif s.estado != 'PENDIENTE' %}
-                    <small>Plazo anterior: {{ s.fecha_limite_anterior|fecha }}</small>
-                    {% if s.fecha_limite_nueva %}Nuevo plazo: {{ s.fecha_limite_nueva|fecha }}{% endif %}
-                    <small>{{ s.responsable_resolucion or 'Resolución automática' }} · {{ s.fecha_resolucion|fecha if s.fecha_resolucion else '—' }}</small>
+                    <small>Fecha límite anterior: {{ s.fecha_limite_anterior|fecha }}</small>
+                    {% if s.fecha_limite_nueva %}Nueva fecha límite: {{ s.fecha_limite_nueva|fecha }}{% endif %}
+                    <small>{{ s.resuelto_por or 'Resolución automática' }} · {{ s.fecha_resolucion|fecha if s.fecha_resolucion else '—' }}</small>
                     {% if s.observacion_resolucion %}<small>{{ s.observacion_resolucion }}</small>{% endif %}
                   {% endif %}
                 </td>

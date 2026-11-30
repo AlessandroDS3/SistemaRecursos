@@ -42,15 +42,15 @@ class ServicioAplicacionCuenta:
         self.repositorio = repositorio
         self.dominios_institucionales = normalizar_dominios_institucionales(dominios_institucionales)
 
-    def cambiar_clave_propia(self, actor: int, actual: str, nueva: str, confirmacion: str) -> None:
-        actor = validar_entero(actor)
+    def cambiar_clave_propia(self, id_usuario_operador: int, actual: str, nueva: str, confirmacion: str) -> None:
+        id_usuario_operador = validar_entero(id_usuario_operador)
         nueva = validar_clave(nueva)
         if nueva != confirmacion:
             raise ValueError('La nueva contraseña y su confirmación no coinciden.')
         if not isinstance(actual, str) or not 1 <= len(actual) <= 256:
             raise ValueError('Introduce tu contraseña actual.')
         with self.repositorio.transaccion() as operacion:
-            fila = operacion.consultar_cuenta_para_cambiar_clave(actor)
+            fila = operacion.consultar_cuenta_para_cambiar_clave(id_usuario_operador)
             if (
                 fila is None
                 or fila['estado_cuenta'] != EstadoCuenta.ACTIVA
@@ -90,12 +90,12 @@ class ServicioAplicacionCuenta:
             op.registrar_historial_estado('CUENTA', identificador, 'PENDIENTE', 'ACTIVADA',
                                          cuenta.dni_persona, 'Contraseña establecida.')
 
-    def restablecer_clave(self, documento, motivo, version_recibida, actor):
-        documento, actor = validar_dni(documento), validar_entero(actor)
+    def restablecer_clave(self, documento, motivo, version_recibida, id_usuario_operador):
+        documento, id_usuario_operador = validar_dni(documento), validar_entero(id_usuario_operador)
         motivo = validar_texto(motivo, 'Motivo del restablecimiento', 255, True)
         with self.repositorio.transaccion() as op:
             cuentas = op.consultar_cuentas_con_bloqueo()
-            administrador = validar_permiso(op.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
+            administrador = validar_permiso(op.consultar_cuenta_con_rol(id_usuario_operador), 'USUARIOS_GESTIONAR')
             cuenta = next((fila for fila in cuentas if fila['dni_persona'] == documento), None)
             if cuenta is None:
                 raise NoEncontrado('Cuenta inexistente.')
@@ -149,11 +149,11 @@ class ServicioAplicacionCuenta:
             raise Conflicto('La persona ya tiene una cuenta de acceso.')
         return persona
 
-    def registrar_cuenta(self, documento: str, nombre: str, actor: int) -> CuentaCreada:
+    def registrar_cuenta(self, documento: str, nombre: str, id_usuario_operador: int) -> CuentaCreada:
         documento = validar_dni(documento)
-        actor = validar_entero(actor)
+        id_usuario_operador = validar_entero(id_usuario_operador)
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'USUARIOS_GESTIONAR')
             persona = self._validar_persona_sin_cuenta(operacion, documento, bloquear=True)
             nombre = (
                 validar_nombre_usuario(nombre)
@@ -204,12 +204,12 @@ class ServicioAplicacionCuenta:
             cambios['rol'] = Rol(datos['rol'])
         return cambios
 
-    def editar_cuenta(self, documento: str, datos: dict, actor: int) -> None:
-        documento, actor = validar_dni(documento), validar_entero(actor)
+    def editar_cuenta(self, documento: str, datos: dict, id_usuario_operador: int) -> None:
+        documento, id_usuario_operador = validar_dni(documento), validar_entero(id_usuario_operador)
         cambios = self._validar_datos_de_edicion_de_cuenta(datos)
         with self.repositorio.transaccion() as operacion:
             cuentas = operacion.consultar_cuentas_con_bloqueo()
-            cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'USUARIOS_GESTIONAR')
+            cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'USUARIOS_GESTIONAR')
             if 'rol' in cambios:
                 validar_permiso(cuenta, 'ROLES_GESTIONAR')
             actual = next((c for c in cuentas if c['dni_persona'] == documento), None)
@@ -220,7 +220,7 @@ class ServicioAplicacionCuenta:
                 if ocupado is not None and ocupado != actual['id_usuario']:
                     raise Conflicto('El nombre de usuario ya está registrado.')
             validar_version_vigente(datos.get('version'), calcular_version_cuenta(actual))
-            cuenta_actor = next((c for c in cuentas if c['id_usuario'] == actor), None)
+            cuenta_actor = next((c for c in cuentas if c['id_usuario'] == id_usuario_operador), None)
             administrador = (
                 cuenta_actor is not None
                 and cuenta_actor['rol'] == 'ADMINISTRADOR'
@@ -228,7 +228,7 @@ class ServicioAplicacionCuenta:
             )
             if (
                 actual['rol'] == 'ADMINISTRADOR'
-                and actual['id_usuario'] != actor
+                and actual['id_usuario'] != id_usuario_operador
                 and not administrador
             ):
                 raise PermissionError(
@@ -242,7 +242,7 @@ class ServicioAplicacionCuenta:
                 usuario = usuario.cambiar_estado(cambios['estado_cuenta'], actual['estado_persona'])
                 cambios['estado_cuenta'] = usuario.estado_cuenta
             nueva = dict(actual, **cambios)
-            proteger_administradores(cuentas, actual, nueva, actor)
+            proteger_administradores(cuentas, actual, nueva, id_usuario_operador)
             operacion.guardar_cambios_cuenta(actual['id_usuario'], cambios)
             if any(actual[campo] != nueva[campo] for campo in ('rol', 'estado_cuenta')):
                 operacion.cerrar_sesiones_de_cuenta(actual['id_usuario'])

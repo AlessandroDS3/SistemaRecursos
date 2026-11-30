@@ -58,7 +58,7 @@ WHERE d.fecha_devolucion IS NOT NULL
 ORDER BY d.fecha_devolucion DESC, p.id_prestamo DESC, d.id_detalle;
 
 
--- 03. Bienes atrasados: filas para pantalla, CSV y PDF.
+-- 03. Bienes vencidos: filas para pantalla, CSV y PDF.
 SELECT
     p.id_prestamo, p.dni_persona,
     CONCAT(per.nombres, ' ', per.apellidos) AS solicitante,
@@ -86,7 +86,7 @@ JOIN categoria_recurso c ON c.id_categoria = r.id_categoria
 ORDER BY r.nombre, b.codigo_inventario, b.id_bien;
 
 
--- 05. Solicitudes y reservas: filas para pantalla, CSV y PDF.
+-- 05. Reservas: filas para pantalla, CSV y PDF.
 SELECT
     p.id_reserva, p.dni_persona,
     CONCAT(per.nombres, ' ', per.apellidos) AS solicitante,
@@ -127,7 +127,7 @@ SELECT
     c.nombre AS categoria, h.estado_nuevo AS tipo_evento,
     b.estado AS estado_actual,
     h.dni_responsable AS dni_registrador,
-    CONCAT(reg.nombres, ' ', reg.apellidos) AS registrador,
+    CONCAT(reg.nombres, ' ', reg.apellidos) AS registrado_por,
     h.observacion
 FROM historial_estado h
 JOIN bien_material b ON b.id_bien = h.id_entidad
@@ -158,7 +158,7 @@ FROM (
 ORDER BY personas.apellidos, personas.nombres, personas.dni;
 
 
--- 09. Integrantes
+-- 09. Otros participantes
 SELECT pp.id_prestamo, pp.dni_persona, CONCAT(p.nombres, ' ', p.apellidos) AS nombre
 FROM participante_prestamo pp
 JOIN persona p ON p.dni = pp.dni_persona

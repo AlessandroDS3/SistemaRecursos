@@ -11,11 +11,11 @@
 <div class="cabecera"><div><p class="etiqueta">{{ prestamo.tipo_prestamo|capitalize }}</p><h1>Préstamo #{{ prestamo.id_prestamo }}</h1></div>{{ insignia_de_estado(prestamo.estado_actual) }}</div>
 <section class="panel">
   <div class="ficha-resumen">
-    <div><small>Titular</small><strong>{{ prestamo.solicitante }}</strong><small>DNI: {{ prestamo.dni_persona }}</small></div>
+    <div><small>Solicitante</small><strong>{{ prestamo.solicitante }}</strong><small>DNI: {{ prestamo.dni_persona }}</small></div>
     <div><small>Fecha de entrega</small><span>{{ prestamo.fecha_entrega|fecha }}</span></div>
     <div><small>Registrado por</small><span>{{ prestamo.encargado_nombre|default('DNI: '~prestamo.dni_encargado,true) }}</span></div>
   </div>
-  {% if prestamo.participantes or prestamo.observaciones %}<details><summary>Integrantes y observaciones</summary>
+  {% if prestamo.participantes or prestamo.observaciones %}<details><summary>Otros participantes y observaciones</summary>
     {% if prestamo.participantes %}<ul>{% for p in prestamo.participantes %}<li>{{ p.nombre }} · {{ p.dni_persona }}</li>{% endfor %}</ul>{% endif %}
     {% if prestamo.observaciones %}<p>{{ prestamo.observaciones }}</p>{% endif %}
   </details>{% endif %}
@@ -27,7 +27,7 @@
       {{ campo_oculto_csrf() }}<input type="hidden" name="_formulario" value="recepcion-prestamo"><input type="hidden" name="volver" value="{{ volver }}">
   {% endif %}
   <div class="tabla tabla-teclado" role="region" aria-labelledby="titulo-devolucion"><table>
-    <thead><tr>{% if recibir %}<th scope="col">Recibir</th>{% endif %}<th scope="col">Bien material</th><th scope="col">Fecha límite</th><th scope="col">Situación</th><th scope="col">Sanción</th><th scope="col">Condición al recibir</th><th scope="col">Observación de devoluci?n</th><th scope="col">Acciones</th></tr></thead>
+    <thead><tr>{% if recibir %}<th scope="col">Recibir</th>{% endif %}<th scope="col">Bien material</th><th scope="col">Fecha límite de devolución</th><th scope="col">Situación</th><th scope="col">Sanción</th><th scope="col">Condición al recibir</th><th scope="col">Observación de devolución</th><th scope="col">Acciones</th></tr></thead>
     {% for d in prestamo.detalles %}
       {% set pendiente = not d.fecha_devolucion and not d.fecha_regularizacion %}
       {% set seleccionado = request.endpoint == 'prestamos.registrar_devolucion' and d.id_detalle|string in request.form.getlist('detalles') %}
@@ -45,13 +45,13 @@
             {% if d.observaciones_entrega %}<small>{{ d.observaciones_entrega }}</small>{% endif %}
             <details class="datos-entrega"><summary>Ver entrega y recepción</summary><dl>
               {% if not puede_solicitar and not puede_ampliar %}
-              <dt>Ampliación</dt><dd>{% if d.fecha_regularizacion %}El bien está regularizado.{% elif d.fecha_devolucion %}El bien ya fue devuelto.{% elif d.estado_bien == 'PERDIDO' %}El bien está reportado como perdido.{% elif d.fecha_limite_devolucion <= ahora %}El plazo está vencido.{% elif d.ampliado %}Este bien ya recibió su única ampliación.{% elif d.id_detalle in detalles_con_solicitud_pendiente %}Primero debe resolverse la solicitud pendiente.{% elif recepcion_propia and gestionar %}Debe ampliar o resolver otro operador.{% else %}Solo el titular puede solicitar una ampliación.{% endif %}</dd>
+              <dt>Ampliación</dt><dd>{% if d.fecha_regularizacion %}El bien está regularizado.{% elif d.fecha_devolucion %}El bien ya fue devuelto.{% elif d.estado_bien == 'PERDIDO' %}El bien está reportado como perdido.{% elif d.fecha_limite_devolucion <= ahora %}El plazo está vencido.{% elif d.ampliado %}Este bien ya recibió su única ampliación.{% elif d.id_detalle in detalles_con_solicitud_pendiente %}Primero debe resolverse la solicitud pendiente.{% elif recepcion_propia and gestionar %}Debe ampliar o resolver otro operador.{% else %}Solo el solicitante puede solicitar una ampliación.{% endif %}</dd>
               {% endif %}
               <dt>Condición de entrega</dt><dd>{{ texto_estado(d.condicion_entrega) if d.condicion_entrega else '—' }}</dd>
               {% if d.observaciones_entrega %}<dt>Observaciones de entrega</dt><dd>{{ d.observaciones_entrega }}</dd>{% endif %}
               {% if d.fecha_devolucion %}<dt>Recepción</dt><dd>{{ d.fecha_devolucion|fecha }} · {{ texto_estado(d.condicion_devolucion) if d.condicion_devolucion else '—' }}</dd>{% endif %}
               {% if d.observaciones_devolucion %}<dt>Observaciones de recepción</dt><dd>{{ d.observaciones_devolucion }}</dd>{% endif %}
-              {% if d.evaluacion_danio %}<dt>Evaluación del daño</dt><dd>{{ d.evaluacion_danio|replace('_',' ')|capitalize }}</dd>{% endif %}
+              {% if d.evaluacion_danio %}<dt>Evaluación del daño</dt><dd>{{ texto_estado(d.evaluacion_danio) }}</dd>{% endif %}
               {% if d.fecha_regularizacion %}<dt>Reposición aceptada</dt><dd>{{ d.fecha_regularizacion|fecha }}. El original no fue devuelto.</dd>{% endif %}
               {% if d.estado_sancion %}<dt>Sanción</dt><dd>#{{ d.id_sancion }} · {{ texto_estado(d.causa_sancion|default('')) }} · {{ texto_estado(d.gravedad) }} · {{ texto_estado(d.estado_sancion) }}{% if d.fecha_fin_sancion %} · {{ d.fecha_fin_sancion|fecha }}{% endif %}</dd>{% endif %}
             </dl></details>
@@ -67,12 +67,12 @@
             <option value="">Seleccionar condición</option>{% for valor in ('BUENO','DANADO') %}<option value="{{ valor }}" {% if valor_formulario('condicion_'~d.id_detalle) == valor %}selected{% endif %}>{{ texto_estado(valor) }}</option>{% endfor %}
           </select></label>
           {% if not recepcion_propia %}<label data-evaluacion-danio>Evaluación del daño<select name="evaluacion_danio_{{ d.id_detalle }}">
-            <option value="">Seleccionar evaluación</option>{% for valor,texto in (('NO_ATRIBUIBLE','No atribuible al usuario'),('SIN_DETERMINAR','Por determinar'),('ATRIBUIBLE','Atribuible al usuario')) %}<option value="{{ valor }}" {% if valor_formulario('evaluacion_danio_'~d.id_detalle) == valor %}selected{% endif %}>{{ texto }}</option>{% endfor %}
+            <option value="">Seleccionar evaluación</option>{% for valor in ('NO_ATRIBUIBLE','SIN_DETERMINAR','ATRIBUIBLE') %}<option value="{{ valor }}" {% if valor_formulario('evaluacion_danio_'~d.id_detalle) == valor %}selected{% endif %}>{{ texto_estado(valor) }}</option>{% endfor %}
           </select></label>
           {% else %}<input type="hidden" name="evaluacion_danio_{{ d.id_detalle }}" value="SIN_DETERMINAR">{% endif %}
 
           </fieldset>{% elif d.fecha_devolucion %}<span>{{ texto_estado(d.condicion_devolucion) if d.condicion_devolucion else '—' }}</span>
-            {% if d.evaluacion_danio %}<small>Evaluación del daño: {{ {'NO_ATRIBUIBLE':'No atribuible al usuario','SIN_DETERMINAR':'Por determinar','ATRIBUIBLE':'Atribuible al usuario'}.get(d.evaluacion_danio, d.evaluacion_danio) }}</small>{% endif %}
+            {% if d.evaluacion_danio %}<small>Evaluación del daño: {{ texto_estado(d.evaluacion_danio) }}</small>{% endif %}
           {% else %}<span class="suave">—</span>{% endif %}</td>
           <td class="recepcion-observacion">{% if recibir and pendiente %}<fieldset data-campos-recepcion {% if not seleccionado %}hidden disabled{% endif %} class="campos-recepcion" aria-label="Observación de {{ d.codigo_inventario }}">
             <label>Observación<textarea name="observacion_{{ d.id_detalle }}" rows="2">{{ valor_formulario('observacion_'~d.id_detalle) }}</textarea></label>

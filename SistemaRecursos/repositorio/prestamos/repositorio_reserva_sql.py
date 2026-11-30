@@ -226,9 +226,9 @@ class RepositorioReservaSQL(RepositorioSQL):
         )
         return fila['id_bien'] if fila else None
 
-    def cambiar_estado_bien_reservado(self, bien, estado, esperado, actor, reserva):
+    def cambiar_estado_bien_reservado(self, bien, estado, esperado, dni_operador, reserva):
         self.bienes.cambiar_estado_bien_material(
-            bien, esperado, estado, f'Reserva #{reserva}.', actor,
+            bien, esperado, estado, f'Reserva #{reserva}.', dni_operador,
         )
 
     def consultar_reservas_vencidas(self) -> list[int]:

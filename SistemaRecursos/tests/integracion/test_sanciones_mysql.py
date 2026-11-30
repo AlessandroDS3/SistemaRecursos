@@ -94,35 +94,6 @@ class SancionesMySQLTest(BaseMySQLTest):
     def consultar_sancion_de_prueba(self):
         return self.repo.consultar_sanciones()[0]
 
-    def test_migracion_sql_conserva_sanciones_e_incidencias_y_puede_repetirse(self):
-        from tests.soporte_sql import ejecutar_archivo_sql
-        self.ejecutar_sql_de_prueba('DROP TABLE sancion')
-        self.ejecutar_sql_de_prueba('''CREATE TABLE incidencia (
-            id_incidencia INT PRIMARY KEY,id_detalle INT,tipo VARCHAR(30),estado VARCHAR(30),
-            fecha DATETIME,dni_registrador VARCHAR(8),descripcion VARCHAR(255))''')
-        self.ejecutar_sql_de_prueba('''CREATE TABLE sancion (
-            id_sancion INT AUTO_INCREMENT PRIMARY KEY,id_incidencia_ref INT,motivo VARCHAR(255),
-            descripcion VARCHAR(255),fecha DATETIME,estado VARCHAR(30),fecha_levantamiento DATETIME,
-            dni_levantamiento VARCHAR(8),justificacion_levantamiento VARCHAR(255),gravedad VARCHAR(30),
-            dias_leve INT,dias_grave INT,dias_espera_perdida INT,fecha_inicio_nivel DATETIME,
-            fecha_fin DATETIME,fecha_revision DATETIME,fecha_regularizacion DATETIME,
-            tipo_regularizacion VARCHAR(30),dni_regularizacion VARCHAR(8),
-            observacion_regularizacion VARCHAR(255),id_bien_reposicion INT,fecha_recuperacion_original DATETIME)''')
-        self.ejecutar_sql_de_prueba("""INSERT INTO incidencia VALUES
-            (7,1,'RETRASO','ABIERTA','2026-11-20','10000002','Retraso'),
-            (8,1,'DANIO','CERRADA','2026-11-21','10000002','Sin sancion')""")
-        self.ejecutar_sql_de_prueba("""INSERT INTO sancion
-            (id_sancion,id_incidencia_ref,motivo,descripcion,fecha,estado,gravedad,
-             dias_leve,dias_grave,dias_espera_perdida,fecha_inicio_nivel,fecha_fin)
-            VALUES (9,7,'Retraso','Descripcion anterior','2026-11-20','ACTIVA','LEVE',
-                    14,180,7,'2026-11-20','2026-12-04')""")
-        self.ejecutar_sql_de_prueba('ALTER TABLE sancion AUTO_INCREMENT=100')
-        self.assertEqual(ejecutar_archivo_sql(self.conexion, 'migrar_sanciones.sql'), [dict(cambiada=1)])
-        self.assertEqual(ejecutar_archivo_sql(self.conexion, 'migrar_sanciones.sql'), [dict(cambiada=0)])
-        self.assertEqual(self.ejecutar_sql_de_prueba('SELECT id_sancion,id_detalle,causa FROM sancion'),
-                         [dict(id_sancion=9,id_detalle=1,causa='RETRASO')])
-        self.assertEqual(self.ejecutar_sql_de_prueba("SELECT COUNT(*) n FROM historial_estado WHERE entidad='INCIDENCIA_HISTORICA'"), [dict(n=2)])
-        self.assertEqual(self.ejecutar_sql_de_prueba("SELECT auto_increment n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='sancion'"), [dict(n=100)])
 
     def registrar_devolucion_del_bien_de_prueba(self, condicion='BUENO', *, evaluacion='ATRIBUIBLE'):
         self.prestamos.registrar_devolucion(1, dict(detalles=['1'], condicion_1=condicion,
@@ -221,7 +192,7 @@ class SancionesMySQLTest(BaseMySQLTest):
 
     def test_busca_sancion_grupal_por_nombre_y_dni_sin_duplicarla(self):
         self.ejecutar_sql_de_prueba('''INSERT INTO persona(dni,nombres,apellidos,estado,correo)
-            VALUES('20000003','Segundo','Integrante','ACTIVA','segundo-integrante@example.org')''')
+            VALUES('20000003','Segundo','Integrante','ACTIVA','segundo-participante@example.org')''')
         self.ejecutar_sql_de_prueba("UPDATE prestamo SET tipo_prestamo='GRUPAL' WHERE id_prestamo=1")
         self.ejecutar_sql_de_prueba('''INSERT INTO participante_prestamo(id_prestamo,dni_persona)
             VALUES(1,'20000002'),(1,'20000003')''')

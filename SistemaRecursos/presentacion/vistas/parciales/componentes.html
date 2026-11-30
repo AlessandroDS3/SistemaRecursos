@@ -27,7 +27,7 @@
 {% endmacro %}
 
 {% macro texto_estado(valor) -%}
-  {{ {'PENDIENTE_ACTIVACION': 'Pendiente de activación', 'DANADO': 'Dañado', 'DANIO': 'Daño', 'TARDIA': 'Tardía', 'REPARACION': 'Reparación', 'REPOSICION': 'Reposición', 'RECUPERACION': 'Recuperación', 'VERIFICACION': 'Verificación'}.get(valor, valor|replace('_', ' ')|capitalize) }}
+  {{ valor|etiqueta_codigo }}
 {%- endmacro %}
 
 {% macro insignia_de_estado(valor, texto='') %}

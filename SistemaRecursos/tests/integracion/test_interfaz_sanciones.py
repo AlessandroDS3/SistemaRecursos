@@ -15,7 +15,7 @@ class InterfazSancionesTest(unittest.TestCase):
         self.servicio = self.app.extensions['servicios']['sanciones']
         self.cliente = crear_cliente_con_sesion_simulada(self, self.app, crear_cuenta_de_prueba('ADMINISTRADOR'))
         self.sancion = dict(
-            id_sancion=10, id_prestamo=15, dni_persona='20000002', responsable='Ana Pérez', participantes=[],
+            id_sancion=10, id_prestamo=15, dni_persona='20000002', solicitante='Ana Pérez', participantes=[],
             causa='DANIO', gravedad='GRAVE', estado='ACTIVA', id_recurso=25, id_bien=85, recurso='Tablet',
             codigo_inventario='TAB-85', identificador_sistema='SR-TAB-85', estado_bien='DANADO',
             fecha=AHORA, fecha_fin=AHORA, fecha_devolucion=AHORA, fecha_regularizacion=None,

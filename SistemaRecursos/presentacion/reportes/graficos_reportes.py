@@ -8,7 +8,7 @@ from presentacion.reportes.formatos_reportes import etiqueta_reporte
 CONFIGURACION = {
     'prestamos': ('situacion', 'Situación de los bienes', 'bienes prestados'),
     'devoluciones': ('cumplimiento', 'Cumplimiento de devoluciones', 'devoluciones'),
-    'atrasados': ('retraso_minutos', 'Tiempo de atraso', 'bienes atrasados'),
+    'vencidos': ('retraso_minutos', 'Tiempo de atraso', 'bienes vencidos'),
     'inventario': ('estado', 'Estado del inventario', 'bienes'),
     'reservas': ('estado', 'Recursos solicitados por estado', 'unidades solicitadas'),
     'sanciones': ('estado', 'Estado de las sanciones', 'sanciones'),
@@ -47,10 +47,10 @@ def preparar_graficos(tipo, filas):
         return None
     campo, titulo, unidad = CONFIGURACION[tipo]
     distribucion = Counter(
-        _clasificar_atraso_por_intervalo(fila[campo]) if tipo == 'atrasados' else etiqueta_reporte(fila[campo])
+        _clasificar_atraso_por_intervalo(fila[campo]) if tipo == 'vencidos' else etiqueta_reporte(fila[campo])
         for fila in filas
     )
-    if tipo == 'atrasados':
+    if tipo == 'vencidos':
         orden = [_clasificar_atraso_por_intervalo(m) for m in (0, 60, 1440, 10080)]
         distribucion = {nombre: distribucion[nombre] for nombre in orden if distribucion[nombre]}
     else:
@@ -75,7 +75,7 @@ def preparar_graficos(tipo, filas):
                             'Por nombre de recurso: los 6 primeros y el resto agrupado.'),
         barras=_calcular_serie_de_frecuencias(principales),
     )
-    if tipo in ('atrasados', 'devoluciones') and filas:
+    if tipo in ('vencidos', 'devoluciones') and filas:
         minutos = [max(0, int(fila['retraso_minutos'])) for fila in filas]
         paso = max(1, ceil((max(minutos) + 1) / 6))
         frecuencias = {f'{i * paso} a <{(i + 1) * paso} min': 0 for i in range(6)}

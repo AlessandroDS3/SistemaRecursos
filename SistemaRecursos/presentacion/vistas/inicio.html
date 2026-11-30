@@ -46,7 +46,7 @@
       <h2>Administración</h2>
       <div class="acciones">
         {% if g.usuario.tiene_permiso('RECURSOS_GESTIONAR') %}
-          <a href="{{ url_for('recursos.consultar_administracion_recursos') }}">Administrar inventario</a>
+          <a href="{{ url_for('recursos.consultar_administracion_recursos') }}">Administrar recursos</a>
         {% endif %}
         {% if g.usuario.tiene_permiso('PERSONAS_GESTIONAR') %}
           <a href="{{ url_for('personas.registrar_persona') }}">Registrar persona</a>

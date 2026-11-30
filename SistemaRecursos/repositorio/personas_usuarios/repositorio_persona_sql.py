@@ -124,7 +124,7 @@ class RepositorioPersonaSQL(RepositorioSQL):
     def cerrar_sesiones_de_cuenta(self, identificador):
         cerrar_sesiones_de_cuenta(self, identificador)
 
-    def cambiar_tipo_persona(self, anterior, persona, motivo, responsable):
+    def cambiar_tipo_persona(self, anterior, persona, motivo, dni_operador):
         tipo_anterior = anterior['tipo']
         datos = persona.a_diccionario()
         if tipo_anterior in TABLAS_TIPO:
@@ -133,7 +133,7 @@ class RepositorioPersonaSQL(RepositorioSQL):
             'dni': persona.dni, **{campo: datos[campo] for campo in CAMPOS_TIPO[persona.tipo]}
         })
         self.registrar_historial_estado(
-            'TIPO_PERSONA', None, tipo_anterior, persona.tipo, responsable, motivo,
+            'TIPO_PERSONA', None, tipo_anterior, persona.tipo, dni_operador, motivo,
             dni_objetivo=persona.dni,
             datos={'datos_institucionales': {campo: anterior[campo] for campo in CAMPOS_TIPO.get(tipo_anterior, ())}},
         )

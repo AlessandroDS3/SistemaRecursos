@@ -55,22 +55,22 @@ class ServicioAplicacionBienMaterial:
         bien = self.consultar_bien_material(identificador)
         if bien['estado'] != 'DISPONIBLE':
             raise Conflicto(
-                'El bien ya no está disponible para préstamo. Selecciona otro ejemplar.'
+                'El bien ya no está disponible para préstamo. Selecciona otro bien.'
             )
         return bien
 
-    def registrar_bien_material(self, datos: dict, actor: int) -> int:
-        return self._validar_y_guardar_bien_material(datos, actor)
+    def registrar_bien_material(self, datos: dict, id_usuario_operador: int) -> int:
+        return self._validar_y_guardar_bien_material(datos, id_usuario_operador)
 
-    def editar_bien_material(self, identificador: int, datos: dict, actor: int) -> int:
-        return self._validar_y_guardar_bien_material(datos, actor, validar_entero(identificador))
+    def editar_bien_material(self, identificador: int, datos: dict, id_usuario_operador: int) -> int:
+        return self._validar_y_guardar_bien_material(datos, id_usuario_operador, validar_entero(identificador))
 
     def _validar_y_guardar_bien_material(
-        self, datos: dict, actor: int, identificador: int | None = None
+        self, datos: dict, id_usuario_operador: int, identificador: int | None = None
     ) -> int:
-        actor = validar_entero(actor)
+        id_usuario_operador = validar_entero(id_usuario_operador)
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')
             actual = (
                 operacion.consultar_bien_material(identificador, bloquear=True)
                 if identificador is not None
@@ -97,12 +97,12 @@ class ServicioAplicacionBienMaterial:
                 raise Conflicto('El código de inventario se conserva mientras el bien tenga un préstamo o una reserva.')
             return operacion.guardar_bien_material(bien)
 
-    def cambiar_estado_bien_material(self, identificador: int, datos: dict, actor: int) -> None:
-        identificador, actor = validar_entero(identificador), validar_entero(actor)
+    def cambiar_estado_bien_material(self, identificador: int, datos: dict, id_usuario_operador: int) -> None:
+        identificador, id_usuario_operador = validar_entero(identificador), validar_entero(id_usuario_operador)
         nuevo = datos.get('estado')
         motivo = validar_texto(datos.get('motivo'), 'Motivo', 255, True)
         with self.repositorio.transaccion() as operacion:
-            cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')
             bien = operacion.consultar_bien_material(identificador, bloquear=True)
             if bien is None:
                 raise NoEncontrado('Bien inexistente.')
@@ -135,10 +135,10 @@ class ServicioAplicacionBienMaterial:
                 fila['entregado_a'] = datos['entregado_a']
         return historial
 
-    def eliminar_bien_material(self, identificador: int, actor: int) -> None:
-        identificador, actor = validar_entero(identificador), validar_entero(actor)
+    def eliminar_bien_material(self, identificador: int, id_usuario_operador: int) -> None:
+        identificador, id_usuario_operador = validar_entero(identificador), validar_entero(id_usuario_operador)
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'RECURSOS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')
             bien = operacion.consultar_bien_material(identificador, bloquear=True)
             if bien is None:
                 raise NoEncontrado('Bien inexistente.')

@@ -38,17 +38,17 @@ botones no salen en el papel.
 | Quiero… | Dónde | Cómo |
 |---|---|---|
 | Buscar un recurso | **Catálogo** | Filtra por nombre, categoría o disponibilidad y abre **Ver detalle** para ver las condiciones del préstamo. |
-| Reservar | **Mis reservas → Nueva reserva** o ficha del recurso | Agrega los recursos y sus cantidades, elige el tipo de reserva y fija una fecha común. Para una grupal, ingresa los DNI de los demás integrantes. |
-| Ver o cancelar mis reservas | **Mis reservas** | Tanto el titular como los integrantes pueden consultar la reserva. El titular puede cancelarla mientras esté pendiente. |
+| Reservar | **Mis reservas → Nueva reserva** o ficha del recurso | Agrega los recursos y sus cantidades, elige el tipo de reserva y fija una fecha común. Para una grupal, ingresa los DNI de los demás participantes. |
+| Ver o cancelar mis reservas | **Mis reservas** | Tanto el solicitante como los participantes pueden consultar la reserva. El solicitante puede cancelarla mientras esté pendiente. |
 | Recibir el préstamo | En el mostrador | El encargado registra la entrega. Los estudiantes necesitan matrícula vigente. |
-| Ver mis préstamos | **Mis préstamos** | Cada bien tiene su propia fecha límite. |
-| **Solicitar ampliación** | **Mis préstamos** → abrir el préstamo → **Solicitar ampliación** | Indica el tiempo adicional y el motivo. El plazo actual sigue vigente hasta la aprobación. Solo la persona responsable puede enviar la solicitud antes del vencimiento. |
+| Ver mis préstamos | **Mis préstamos** | Cada bien tiene su propia fecha límite de devolución. |
+| **Solicitar ampliación** | **Mis préstamos** → abrir el préstamo → **Solicitar ampliación** | Indica el tiempo adicional y el motivo. La fecha límite de devolución se mantiene hasta la aprobación. Solo el solicitante puede enviar la solicitud antes del vencimiento. |
 | Ver o descargar mi historial | **Mis préstamos** → **Mi historial completo** | Se descarga en CSV o PDF. |
 
 **Bloqueos:** si tienes una sanción activa o un bien vencido sin devolver, no podrás reservar
 ni recibir nuevos préstamos. Sí puedes devolver lo que tienes.
 
-Cada bien solicitado ocupa un cupo de todas las personas de la reserva, incluido el titular.
+Cada bien solicitado ocupa un cupo de todas las personas de la reserva, incluido el solicitante.
 Al retirar los bienes, el préstamo ocupa los mismos cupos de la reserva. Puedes reservar con hasta siete
 días de anticipación y cancelar antes de retirar el bien sin penalización.
 
@@ -62,19 +62,19 @@ Además de lo anterior:
 
 1. **Préstamos → + Nuevo préstamo.**
 2. Busca a la persona por apellido, DNI o CUI. El sistema indica si está habilitada.
-3. Elige si es **individual** o **grupal** (en grupal agrega a los integrantes) y si el uso es
+3. Elige si es **individual** o **grupal** (en grupal agrega a los participantes) y si el uso es
    **dentro** o **fuera** de la escuela.
 4. Agrega los bienes por código de inventario o nombre. Cada bien muestra su plazo según la política.
 5. Marca que comunicaste el plazo y las condiciones, y pulsa **Registrar préstamo**.
 
 Las entregas solo se registran dentro del horario de atención. Los bienes en mantenimiento,
 dañados, perdidos o reservados para otra persona no aparecen como disponibles.
-Si una reserva en turno necesita el último ejemplar disponible, atiéndela primero.
-En un préstamo grupal, todos los bienes pendientes cuentan para el cupo de cada integrante.
-Al devolver o regularizar un bien, se libera ese cupo para todos los integrantes.
+Si una reserva en turno necesita el último bien disponible, atiéndela primero.
+En un préstamo grupal, todos los bienes pendientes cuentan para el cupo de cada participante.
+Al devolver o regularizar un bien, se libera ese cupo para todos los participantes.
 Para registrar una entrega o recepción de un préstamo propio o de un grupo al que perteneces,
 ingresa el número de autorización emitido por otro administrador.
-Si estás afectado por una sanción como titular o integrante, otro responsable autorizado
+Si estás afectado por una sanción como solicitante o participante, otro operador autorizado
 debe evaluar, levantar o anular el caso.
 
 ### Reservas
@@ -99,8 +99,8 @@ Si el bien llega tarde, la sanción leve se genera sola.
 ### Ampliaciones
 
 Cada bien admite una ampliación por préstamo. Se bloquea si hay una sanción activa aplicable
-o si las reservas pendientes del mismo recurso requieren un ejemplar que no está disponible.
-El titular puede solicitarla aunque tenga permisos de gestión. Otro operador autorizado
+o si las reservas pendientes del mismo recurso requieren un bien que no está disponible.
+El solicitante puede solicitarla aunque tenga permisos de gestión. Otro operador autorizado
 debe resolver la solicitud o conceder la ampliación directa.
 
 - **Directa:** en la ficha del préstamo, **Ampliar plazo**. El sistema muestra la nueva fecha antes
@@ -152,7 +152,7 @@ Además de todo lo anterior:
   `SR-2026-7F3K9Q`) y su **fecha de registro**. No se escriben a mano y no cambian al editar.
   La **serie del fabricante** es opcional y debe ser única para una misma marca y modelo.
   La **fecha de adquisición** es opcional y debe ser igual o anterior a la fecha actual.
-- El código de inventario queda bloqueado mientras el ejemplar esté prestado o reservado.
+- El código de inventario queda bloqueado mientras el bien esté prestado o reservado.
   La categoría del recurso queda bloqueada mientras tenga un préstamo pendiente.
 
 ### Mantenimiento de bienes
@@ -188,7 +188,7 @@ del bien. Un bien solo vuelve a estar disponible cerrando su mantenimiento.
   antigua sin esos datos requiere revisión y no permite rectificación automática.
 
 En la ficha del préstamo, **Acciones por bien** reúne las opciones de discrepancia, ampliación
-y pérdida de cada ejemplar. La devolución permite seleccionar varios bienes a la vez.
+y pérdida de cada bien. La devolución permite seleccionar varios bienes a la vez.
 
 ### Revisión automática
 

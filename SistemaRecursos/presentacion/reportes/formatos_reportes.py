@@ -1,6 +1,7 @@
 """Formatos y visibilidad del HTML; no alteran los datos ni las columnas del CSV."""
 
 from dataclasses import dataclass, replace
+from dominio.compartido.etiquetas import ETIQUETAS_CODIGOS, etiqueta_codigo
 from dominio.gestion_prestamos.devolucion import EVALUACIONES_DANIO
 from servicios.reportes.catalogo_reportes import CampoReporte, REPORTES
 from servicios.reportes.historial import CIERRES_SANCION
@@ -13,8 +14,8 @@ class CampoVistaReporte(CampoReporte):
 
 
 ETIQUETAS_VALORES = {
+    **ETIQUETAS_CODIGOS,
     **EVALUACIONES_DANIO,
-    'DANADO': 'Dañado', 'TARDIA': 'Tardía', 'PRESTAMO': 'Solicitud de préstamo',
 }
 FORMATOS = {
     'id_prestamo': 'prestamo',
@@ -49,7 +50,7 @@ FORMATOS = {
 
 
 def etiqueta_reporte(valor):
-    return ETIQUETAS_VALORES.get(valor, str(valor).replace('_', ' ').capitalize())
+    return ETIQUETAS_VALORES.get(valor, etiqueta_codigo(valor))
 
 
 def etiqueta_cierre_sancion(sancion):
@@ -85,20 +86,20 @@ def presentar_reporte(tipo):
     ocultos = {
         'dni_persona',
         'tipo_prestamo',
-        'integrantes',
+        'participantes_adicionales',
         'id_bien',
         'dni_registrador',
         'descripcion',
     }
     if tipo.startswith('historial_'):
         visibles = {'fecha', 'evento', 'referencia', 'codigo_inventario',
-                    'solicitante', 'registrador', 'entidad_estado', 'transicion', 'observacion'}
+                    'solicitante', 'registrado_por', 'entidad_estado', 'transicion', 'observacion'}
         if tipo == 'historial_persona':
             visibles.add('intervencion')
         ocultos = {c.nombre for c in reporte.columnas if c.nombre not in visibles}
     if tipo in ('prestamos', 'devoluciones', 'sanciones'):
         ocultos.update(('recurso', 'categoria'))
-    if tipo == 'atrasados':
+    if tipo == 'vencidos':
         ocultos.add('recurso')
     if tipo == 'sanciones':
         # El CSV conserva todos los datos; el detalle de sanción muestra fechas y aceptación.

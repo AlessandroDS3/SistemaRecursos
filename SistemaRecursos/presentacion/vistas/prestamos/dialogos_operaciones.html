@@ -2,7 +2,7 @@
 {% if gestionar and not d.fecha_devolucion and not d.fecha_regularizacion %}
 <dialog id="discrepancia-bien-{{ d.id_detalle }}" class="dialogo-recursos" aria-labelledby="titulo-discrepancia-bien-{{ d.id_detalle }}">
   <header class="cabecera-dialogo"><h2 id="titulo-discrepancia-bien-{{ d.id_detalle }}">Registrar discrepancia</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
-  <form method="post" id="discrepancia-{{ d.id_detalle }}" class="formulario" action="{{ url_for('prestamos.registrar_discrepancia_devolucion', identificador=prestamo.id_prestamo, detalle_id=d.id_detalle) }}">
+  <form method="post" id="discrepancia-{{ d.id_detalle }}" class="formulario" action="{{ url_for('prestamos.registrar_discrepancia_devolucion', identificador=prestamo.id_prestamo, id_detalle=d.id_detalle) }}">
             {{ campo_oculto_csrf() }}<input type="hidden" name="_formulario" value="discrepancia-{{ d.id_detalle }}"><input type="hidden" name="volver" value="{{ volver }}">
             <strong>{{ d.codigo_inventario }} · {{ d.recurso }}</strong>
             {{ campo_de_formulario('motivo','Código, serie o diferencia observada',requerido=true,maximo=200,formulario='discrepancia-'~d.id_detalle) }}
@@ -24,7 +24,7 @@
   <header class="cabecera-dialogo"><h2 id="titulo-perdida-bien-{{ d.id_detalle }}">Reportar pérdida</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
   <form method="post"
               id="{{ formulario_perdida }}"
-              action="{{ url_for('prestamos.registrar_perdida_bien_material',identificador=prestamo.id_prestamo,detalle_id=d.id_detalle) }}"
+              action="{{ url_for('prestamos.registrar_perdida_bien_material',identificador=prestamo.id_prestamo,id_detalle=d.id_detalle) }}"
               class="formulario">
           {{ campo_oculto_csrf() }}
           <input type="hidden" name="_formulario" value="{{ formulario_perdida }}">
@@ -45,7 +45,7 @@
 {% if gestionar and not recepcion_propia and g.usuario.rol == 'ADMINISTRADOR' and g.usuario.tiene_permiso('USUARIOS_GESTIONAR') and d.puede_rectificar %}
 <dialog id="rectificacion-bien-{{ d.id_detalle }}" class="dialogo-recursos" aria-labelledby="titulo-rectificacion-bien-{{ d.id_detalle }}">
   <header class="cabecera-dialogo"><h2 id="titulo-rectificacion-bien-{{ d.id_detalle }}">Rectificar devolución</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
-  <form method="post" id="rectificacion-{{ d.id_detalle }}" class="formulario" action="{{ url_for('prestamos.rectificar_devolucion', identificador=prestamo.id_prestamo, detalle_id=d.id_detalle) }}">
+  <form method="post" id="rectificacion-{{ d.id_detalle }}" class="formulario" action="{{ url_for('prestamos.rectificar_devolucion', identificador=prestamo.id_prestamo, id_detalle=d.id_detalle) }}">
               {{ campo_oculto_csrf() }}<input type="hidden" name="_formulario" value="rectificacion-{{ d.id_detalle }}"><input type="hidden" name="volver" value="{{ volver }}">
               <strong>{{ d.codigo_inventario }} · {{ d.fecha_devolucion|fecha }}</strong>
               {{ campo_de_formulario('motivo','Motivo de rectificación',requerido=true,maximo=255,formulario='rectificacion-'~d.id_detalle) }}
@@ -58,7 +58,7 @@
 <dialog id="evaluacion-bien-{{ d.id_detalle }}" class="dialogo-recursos" aria-labelledby="titulo-evaluacion-{{ d.id_detalle }}">
   <header class="cabecera-dialogo"><h2 id="titulo-evaluacion-{{ d.id_detalle }}">Evaluar falta</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
   <p>{{ d.codigo_inventario }} · {{ d.recurso }}</p>
-  {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.aplicar_sancion_a_bien_prestado',prestamo_id=prestamo.id_prestamo,detalle_id=d.id_detalle),d.causas_evaluables,formulario='evaluacion-'~d.id_detalle,volver=volver) }}
+  {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.aplicar_sancion_a_bien_prestado',id_prestamo=prestamo.id_prestamo,id_detalle=d.id_detalle),d.causas_evaluables,formulario='evaluacion-'~d.id_detalle,volver=volver) }}
   <button type="button" class="secundario" data-cerrar-dialogo>Cancelar</button>
 </dialog>
 {% endif %}

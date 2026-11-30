@@ -33,7 +33,7 @@ Estas definiciones son para instalaciones nuevas; `CREATE TABLE IF NOT EXISTS` n
 las tablas de una base existente.
 
 El esquema exige un identificador único del sistema por bien, impide dos préstamos pendientes
-del mismo ejemplar y comprueba que el bien asignado pertenezca al recurso reservado.
+del mismo bien y comprueba que el bien asignado pertenezca al recurso reservado.
 Cada préstamo puede proceder de una sola reserva. Las solicitudes de ampliación obtienen
 el préstamo mediante su detalle y las sanciones validan la coherencia de sus fechas y estados.
 
@@ -68,27 +68,16 @@ El resultado muestra un codigo de activacion de un solo uso. Inicia la aplicacio
 abre **Activar cuenta** (`/cuentas/activar`) dentro de 24 horas para elegir la clave.
 No se guarda una contrasena compartida ni una clave en texto plano.
 
-### Migraciones de una base existente
+### Bases existentes
 
-Deten la aplicacion y el procesador, y exporta un respaldo completo antes de migrar.
-En MySQL Workbench, selecciona la base existente con `USE nombre_de_tu_base;`, abre
-el SQL correspondiente y ejecuta todo el archivo, incluidas las lineas `DELIMITER`.
-No necesitas configurar variables de Python para ejecutar estos archivos.
+La distribución actual incluye esquemas para una instalación nueva y no contiene
+los antiguos archivos de migración. `CREATE TABLE IF NOT EXISTS` no actualiza las
+tablas existentes. Antes de actualizar una base utilizada, respáldala y compara
+su estructura con `schema.sql` para preparar una actualización específica.
 
-| Archivo en `SistemaRecursos/sql/` | Funcion |
-|---|---|
-| `migrar_mantenimiento.sql` | Incorpora aperturas y cierres al historial y conserva `mantenimiento_bien`. |
-| `migrar_prestamos.sql` | Normaliza reservas y participantes; conserva `reserva_legacy` y `participante_prestamo_legacy`. |
-| `migrar_sanciones.sql` | Vincula sanciones con detalles y archiva incidencias; conserva `sancion_legacy` e `incidencia_legacy`. |
-
-Puedes ejecutar las migraciones en ese orden. Las bases nuevas con `schema.sql` o
-`datos_prueba.sql` ya tienen la estructura vigente. Las migraciones detectan el
-esquema actualizado y no vuelven a copiar los datos.
-Si aparece un error, deten la ejecucion y revisa el mensaje y la copia de respaldo;
-no borres las tablas temporales ni las tablas antiguas automaticamente. MySQL hace
-COMMIT implicito con DDL, por lo que un error no deshace todos los cambios de estructura.
-Revisa el historial y los registros migrados antes de retirar cualquier tabla antigua.
-Los SQL requieren permisos para crear y eliminar procedimientos en la base seleccionada.
+`schema.sql` y `datos_prueba.sql` comparten las mismas definiciones de tablas.
+Las solicitudes de ampliación guardan tanto `id_prestamo` como `id_detalle`;
+ambas referencias son obligatorias.
 
 ### 2.4 Iniciar el sistema
 

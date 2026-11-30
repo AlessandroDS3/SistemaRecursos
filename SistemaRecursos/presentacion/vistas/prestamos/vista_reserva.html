@@ -70,10 +70,10 @@
             <tr>
               <th>Reserva</th>
               <th>Solicitante</th>
-              <th>Bienes solicitados</th>
-              <th>Retiro solicitado</th>
+              <th>Recursos solicitados</th>
+              <th>Fecha requerida de retiro</th>
               <th>Estado</th>
-              <th>Vencimiento</th>
+              <th>Vencimiento de la reserva</th>
               <th>Acciones</th>
             </tr>
           </thead>
@@ -114,19 +114,19 @@
     <input type="hidden" name="volver" value="{{ volver }}">
     <div class="rejilla dos-columnas">
       <label>Tipo de reserva
-        <select name="tipo_prestamo">
-          <option value="INDIVIDUAL" {% if tipo_prestamo == 'INDIVIDUAL' %}selected{% endif %}>Individual</option>
-          <option value="GRUPAL" {% if tipo_prestamo == 'GRUPAL' %}selected{% endif %}>Grupal</option>
+        <select name="tipo_reserva">
+          <option value="INDIVIDUAL" {% if tipo_reserva == 'INDIVIDUAL' %}selected{% endif %}>Individual</option>
+          <option value="GRUPAL" {% if tipo_reserva == 'GRUPAL' %}selected{% endif %}>Grupal</option>
         </select>
       </label>
-      {{ campo_de_formulario('fecha_requerida','Fecha y hora de retiro (hora de Lima)',tipo='datetime-local',requerido=true) }}
+      {{ campo_de_formulario('fecha_requerida','Fecha requerida de retiro (hora de Lima)',tipo='datetime-local',requerido=true) }}
     </div>
-    <label data-integrantes-reserva {% if tipo_prestamo != 'GRUPAL' %}hidden{% endif %}>DNI de los integrantes, separados por comas
+    <label data-participantes-reserva {% if tipo_reserva != 'GRUPAL' %}hidden{% endif %}>DNI de los participantes, separados por comas
       <input name="participantes" value="{{ participantes }}" maxlength="999" autocomplete="off">
-      <small>Cada bien ocupa un cupo de cada integrante, incluido el titular.</small>
+      <small>Cada bien ocupa un cupo de cada participante, incluido el solicitante.</small>
     </label>
     <fieldset>
-      <legend>Bienes solicitados</legend>
+      <legend>Recursos solicitados</legend>
       <div data-lineas-reserva>
         {% for recurso, cantidad in lineas %}{{ fila_de_recurso(recursos, recurso, cantidad) }}{% endfor %}
       </div>

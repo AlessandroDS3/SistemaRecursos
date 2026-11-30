@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, timezone
 
 from dominio.compartido.validacion import LIMA
+from dominio.compartido.etiquetas import etiqueta_codigo
 from dominio.gestion_control.politica_prestamo import DIAS_LABORABLES, NOMBRES_DIAS, dias_habilitados
 
 
 def registrar_filtros_de_plantillas(app):
+    app.add_template_filter(etiqueta_codigo, 'etiqueta_codigo')
     app.add_template_filter(dias_habilitados, 'dias_habilitados')
     app.jinja_env.globals['dias_laborables'] = DIAS_LABORABLES
 

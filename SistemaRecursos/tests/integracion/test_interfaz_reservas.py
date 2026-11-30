@@ -24,13 +24,13 @@ class InterfazReservasTest(unittest.TestCase):
         reservas = [dict(self.reserva, id_reserva=i, estado=estado, recursos='Cámara', cantidad_bienes=1, posicion=2) for i,estado in enumerate(('EN_ESPERA','LISTA_PARA_RETIRO','ATENDIDA'),1)]
         with patch.object(self.servicio, 'consultar_reservas', return_value=reservas):
             html = self.cliente.get('/reservas?q=camara&estado=PENDIENTES').get_data(as_text=True)
-        for texto in ('Vencimiento','Retiro solicitado','Bienes solicitados','>Atender</a>','>Entregar</a>','>Ver</a>','Posición en cola: 2'):
+        for texto in ('Vencimiento','Fecha requerida de retiro','Recursos solicitados','>Atender</a>','>Entregar</a>','>Ver</a>','Posición en cola: 2'):
             self.assertIn(texto, html)
         self.assertNotIn('>Buscar recurso</a>', html)
         self.assertIn('volver=/reservas?q%3Dcamara%26estado%3DPENDIENTES', html)
 
     def test_error_de_registro_recupera_filas_distintas_modalidad_y_condiciones(self):
-        datos = MultiDict([('csrf_token','token'),('id_recurso','1'),('cantidad','2'),('id_recurso','2'),('cantidad','3'),('tipo_prestamo','GRUPAL'),('participantes','20000003'),('observaciones','Práctica'),('acepta_condiciones','1'),('fecha_requerida','2026-12-01T10:00')])
+        datos = MultiDict([('csrf_token','token'),('id_recurso','1'),('cantidad','2'),('id_recurso','2'),('cantidad','3'),('tipo_reserva','GRUPAL'),('participantes','20000003'),('observaciones','Práctica'),('acepta_condiciones','1'),('fecha_requerida','2026-12-01T10:00')])
         with patch.object(self.servicio, 'registrar_reserva', side_effect=ValueError('Cupo insuficiente.')):
             respuesta = self.cliente.post('/reservas/nueva', data=datos)
         html = respuesta.get_data(as_text=True)
@@ -93,7 +93,7 @@ class InterfazReservasTest(unittest.TestCase):
         self.reserva.update(ventana_atencion='VENCIDA')
         self.reserva['bienes'][0].update(id_bien=85, codigo_inventario='CAM-85', identificador_sistema='SR-CAM-85')
         casos = (
-            ('RECHAZADA', 'El titular tiene una sanción activa.', 'Ana Prueba', '20000001', 'DNI: 20000001'),
+            ('RECHAZADA', 'El solicitante tiene una sanción activa.', 'Ana Prueba', '20000001', 'DNI: 20000001'),
             ('EXPIRADA', 'No retiró el bien preparado.', None, None, 'Sistema'),
             ('CANCELADA', '', 'Ana Prueba', '20000001', 'DNI: 20000001'),
             ('ATENDIDA', 'Préstamo #12 entregado.', 'Ana Prueba', '20000001', 'DNI: 20000001'),
@@ -101,7 +101,7 @@ class InterfazReservasTest(unittest.TestCase):
         for estado, motivo, responsable, dni, identificacion in casos:
             with self.subTest(estado=estado):
                 cierre = dict(estado_anterior='LISTA_PARA_RETIRO', estado_nuevo=estado, fecha=AHORA,
-                              responsable=responsable, dni_responsable=dni, observacion=motivo)
+                              registrado_por=responsable, dni_responsable=dni, observacion=motivo)
                 anotacion = dict(cierre, estado_anterior=estado, observacion='Anotación posterior al cierre')
                 self.reserva.update(estado=estado, historial=[anotacion, cierre])
                 html = self.cliente.get('/reservas/6').get_data(as_text=True)

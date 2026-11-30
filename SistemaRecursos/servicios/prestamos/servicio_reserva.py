@@ -9,7 +9,7 @@ from dominio.gestion_prestamos.contratos_prestamos import IRepositorioReserva
 from dominio.gestion_prestamos.prestamo import SolicitudPrestamo, TipoPrestamo, validar_cupo_articulos
 from dominio.gestion_prestamos.reserva import (
     AccionReserva, ESTADOS_RESERVA, FILTRO_PENDIENTES, LineaReserva, ReservaConsultada,
-    LISTA_PARA_RETIRO, Reserva, ReservaEnCola, validar_integrante_de_reserva,
+    LISTA_PARA_RETIRO, Reserva, ReservaEnCola, validar_participante_de_reserva,
     validar_solicitante_y_recurso_para_reserva,
 )
 from servicios.prestamos.servicio_prestamo import ServicioAplicacionPrestamo
@@ -55,13 +55,13 @@ class ServicioAplicacionReserva:
             ventana_atencion=reserva.calcular_ventana_atencion(self.repositorio.consultar_fecha_actual()),
         )
 
-    def registrar_reserva(self, datos: Mapping, actor: int) -> int:
-        actor = validar_entero(actor)
-        cuenta = validar_permiso(self.repositorio.consultar_cuenta_con_rol(actor), 'RESERVAS_PROPIAS_GESTIONAR')
+    def registrar_reserva(self, datos: Mapping, id_usuario_operador: int) -> int:
+        id_usuario_operador = validar_entero(id_usuario_operador)
+        cuenta = validar_permiso(self.repositorio.consultar_cuenta_con_rol(id_usuario_operador), 'RESERVAS_PROPIAS_GESTIONAR')
         with self.repositorio.transaccion() as op:
             principal = Reserva.crear(dict(datos, salida_solicitada='0'), cuenta['dni_persona'], op.consultar_fecha_actual())
             self._bloquear_recursos_y_personas(op, principal)
-            vigente = validar_permiso(op.consultar_cuenta_con_rol(actor), 'RESERVAS_PROPIAS_GESTIONAR')
+            vigente = validar_permiso(op.consultar_cuenta_con_rol(id_usuario_operador), 'RESERVAS_PROPIAS_GESTIONAR')
             if vigente['dni_persona'] != principal.dni_persona:
                 raise Conflicto('La cuenta cambió. Vuelve a iniciar sesión.')
             self._validar_cupo_y_recursos_de_reserva(op, principal, nueva=True)
@@ -97,11 +97,11 @@ class ServicioAplicacionReserva:
             )
             contexto_persona = contexto
             # El atributo histórico se conserva, pero la autorización depende de cada política.
-            titular = validar_solicitante_y_recurso_para_reserva(replace(principal, salida_solicitada=False), contexto, comprobar_duplicada=nueva)
-        personas = [titular]
+            solicitante = validar_solicitante_y_recurso_para_reserva(replace(principal, salida_solicitada=False), contexto, comprobar_duplicada=nueva)
+        personas = [solicitante]
         for documento in principal.participantes:
             contexto = op.consultar_datos_para_validar_reserva(documento, recursos[0])
-            personas.append(validar_integrante_de_reserva(contexto))
+            personas.append(validar_participante_de_reserva(contexto))
         for persona in personas:
             validar_cupo_articulos(
                 persona, op.prestamos.consultar_cupo_persona(persona, principal.id_reserva), len(principal.detalles),
@@ -132,23 +132,23 @@ class ServicioAplicacionReserva:
     def _obtener_configuracion_reservas(fila: dict) -> ConfiguracionReservas:
         return ConfiguracionReservas(**{k: fila[k] for k in ConfiguracionReservas.__dataclass_fields__})
 
-    def preparar_reserva(self, identificador: int, datos: Mapping[str, str], actor: int) -> int | None:
-        return self._procesar_accion_reserva(identificador, 'preparar', datos, actor)
+    def preparar_reserva(self, identificador: int, datos: Mapping[str, str], id_usuario_operador: int) -> int | None:
+        return self._procesar_accion_reserva(identificador, 'preparar', datos, id_usuario_operador)
 
-    def entregar_reserva(self, identificador: int, datos: Mapping[str, str], actor: int) -> int | None:
-        return self._procesar_accion_reserva(identificador, 'entregar', datos, actor)
+    def entregar_reserva(self, identificador: int, datos: Mapping[str, str], id_usuario_operador: int) -> int | None:
+        return self._procesar_accion_reserva(identificador, 'entregar', datos, id_usuario_operador)
 
-    def cancelar_reserva(self, identificador: int, datos: Mapping[str, str], actor: int) -> int | None:
-        return self._procesar_accion_reserva(identificador, 'cancelar', datos, actor)
+    def cancelar_reserva(self, identificador: int, datos: Mapping[str, str], id_usuario_operador: int) -> int | None:
+        return self._procesar_accion_reserva(identificador, 'cancelar', datos, id_usuario_operador)
 
-    def rechazar_reserva(self, identificador: int, datos: Mapping[str, str], actor: int) -> int | None:
-        return self._procesar_accion_reserva(identificador, 'rechazar', datos, actor)
+    def rechazar_reserva(self, identificador: int, datos: Mapping[str, str], id_usuario_operador: int) -> int | None:
+        return self._procesar_accion_reserva(identificador, 'rechazar', datos, id_usuario_operador)
 
-    def expirar_reserva(self, identificador: int, datos: Mapping[str, str], actor: int) -> int | None:
-        return self._procesar_accion_reserva(identificador, 'expirar', datos, actor)
+    def expirar_reserva(self, identificador: int, datos: Mapping[str, str], id_usuario_operador: int) -> int | None:
+        return self._procesar_accion_reserva(identificador, 'expirar', datos, id_usuario_operador)
 
     def _asignar_bienes_para_retiro(
-        self, op: IRepositorioReserva, principal: Reserva, actor: str, ahora: datetime
+        self, op: IRepositorioReserva, principal: Reserva, dni_operador: str, ahora: datetime
     ) -> Reserva:
         self._validar_cupo_y_recursos_de_reserva(op, principal)
         for recurso in sorted({linea.id_recurso for linea in principal.detalles}):
@@ -164,13 +164,13 @@ class ServicioAplicacionReserva:
                 raise Conflicto('Faltan bienes disponibles para preparar la reserva completa.')
             preparadas.append(linea.asignar_bien(bien))
             op.asignar_bien_a_detalle(linea.id_detalle_reserva, bien)
-            op.cambiar_estado_bien_reservado(bien, 'RESERVADO', 'DISPONIBLE', actor, principal.identificador)
+            op.cambiar_estado_bien_reservado(bien, 'RESERVADO', 'DISPONIBLE', dni_operador, principal.identificador)
         return principal.marcar_lista_para_retiro(tuple(preparadas), ahora, limite)
 
     @staticmethod
     def _registrar_prestamo_de_reserva(
         op: IRepositorioReserva, principal: Reserva, filas: list[LineaReserva],
-        actor: str, datos: Mapping[str, str], ahora: datetime,
+        dni_operador: str, datos: Mapping[str, str], ahora: datetime,
     ) -> Reserva:
         if datos.get('acepta_condiciones') != '1':
             raise ValueError('Confirma que comunicaste el plazo y las condiciones de entrega.')
@@ -180,7 +180,7 @@ class ServicioAplicacionReserva:
                 raise Conflicto('Uno de los bienes asignados no corresponde al recurso reservado.')
             bienes.append(linea.id_bien)
         solicitud = SolicitudPrestamo(
-            dni_persona=principal.dni_persona, dni_encargado=actor, bienes=bienes,
+            dni_persona=principal.dni_persona, dni_encargado=dni_operador, bienes=bienes,
             tipo_prestamo=TipoPrestamo.GRUPAL if principal.participantes else TipoPrestamo.INDIVIDUAL,
             participantes=list(principal.participantes),
             observaciones=principal.observaciones, salida_solicitada=False,
@@ -192,14 +192,14 @@ class ServicioAplicacionReserva:
         return principal.marcar_atendida_con_prestamo(prestamo, ahora)
 
     def _procesar_accion_reserva(
-        self, identificador: int, accion: AccionReserva, datos: Mapping[str, str], actor: int
+        self, identificador: int, accion: AccionReserva, datos: Mapping[str, str], id_usuario_operador: int
     ) -> int | None:
-        identificador, actor = validar_entero(identificador), validar_entero(actor)
-        cuenta = self._consultar_cuenta_para_accion(self.repositorio, actor)
+        identificador, id_usuario_operador = validar_entero(identificador), validar_entero(id_usuario_operador)
+        cuenta = self._consultar_cuenta_para_accion(self.repositorio, id_usuario_operador)
         documento = cuenta['dni_persona']
         with self.repositorio.transaccion() as op:
             reserva, filas = self._consultar_reserva_con_bloqueo(op, identificador, documento)
-            vigente = self._consultar_cuenta_para_accion(op, actor)
+            vigente = self._consultar_cuenta_para_accion(op, id_usuario_operador)
             if vigente['dni_persona'] != documento:
                 raise Conflicto('La cuenta cambió. Vuelve a iniciar sesión.')
             gestionar = 'PRESTAMOS_GESTIONAR' in vigente['permisos']
@@ -229,26 +229,26 @@ class ServicioAplicacionReserva:
             return actualizada.id_prestamo_ref if accion == 'entregar' else None
 
     @staticmethod
-    def _consultar_cuenta_para_accion(op: IRepositorioReserva, actor: int):
-        cuenta = op.consultar_cuenta_con_rol(actor)
+    def _consultar_cuenta_para_accion(op: IRepositorioReserva, id_usuario_operador: int):
+        cuenta = op.consultar_cuenta_con_rol(id_usuario_operador)
         gestionar = cuenta and 'PRESTAMOS_GESTIONAR' in cuenta['permisos']
         return validar_permiso(cuenta, 'PRESTAMOS_GESTIONAR' if gestionar else 'RESERVAS_PROPIAS_GESTIONAR')
 
     @staticmethod
     def _guardar_estado_e_historial_reserva(
-        op: IRepositorioReserva, anterior: Reserva, actual: Reserva, actor: str | None, nota: str
+        op: IRepositorioReserva, anterior: Reserva, actual: Reserva, dni_operador: str | None, nota: str
     ) -> None:
         op.guardar_cambios_reserva(actual)
-        op.registrar_historial_estado('RESERVA', anterior.identificador, anterior.estado, actual.estado, actor, nota)
+        op.registrar_historial_estado('RESERVA', anterior.identificador, anterior.estado, actual.estado, dni_operador, nota)
 
     @staticmethod
-    def _liberar_bienes_reservados(op: IRepositorioReserva, reserva: Reserva, actor: str | None) -> None:
+    def _liberar_bienes_reservados(op: IRepositorioReserva, reserva: Reserva, dni_operador: str | None) -> None:
         if reserva.estado != LISTA_PARA_RETIRO:
             return
         for linea in reserva.detalles:
             if linea.id_bien is not None:
                 op.cambiar_estado_bien_reservado(
-                    linea.id_bien, 'DISPONIBLE', 'RESERVADO', actor, reserva.identificador,
+                    linea.id_bien, 'DISPONIBLE', 'RESERVADO', dni_operador, reserva.identificador,
                 )
 
     def procesar_reservas_vencidas(self) -> int:

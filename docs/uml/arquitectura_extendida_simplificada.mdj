@@ -16660,7 +16660,7 @@
 													"width": 352,
 													"height": 13,
 													"underline": true,
-													"text": "+es_titular_o_integrante_del_prestamo()",
+													"text": "+es_solicitante_o_participante_del_prestamo()",
 													"horizontalAlignment": 0
 												},
 												{
@@ -22041,7 +22041,7 @@
 													"width": 352,
 													"height": 13,
 													"underline": true,
-													"text": "_validar_y_calcular_nuevo_plazo()",
+													"text": "_validar_y_calcular_nueva_fecha_limite()",
 													"horizontalAlignment": 0
 												}
 											],
@@ -28215,7 +28215,7 @@
 													"top": 3974,
 													"width": 254,
 													"height": 13,
-													"text": "_consulta_atrasados()",
+													"text": "_consulta_vencidos()",
 													"horizontalAlignment": 0
 												},
 												{
@@ -28335,7 +28335,7 @@
 													"top": 4064,
 													"width": 254,
 													"height": 13,
-													"text": "_consultar_integrantes_prestamos()",
+													"text": "_consultar_participantes_prestamos()",
 													"horizontalAlignment": 0
 												}
 											],
@@ -29305,7 +29305,7 @@
 													"top": 2854,
 													"width": 338,
 													"height": 13,
-													"text": "+es_titular_o_integrante()",
+													"text": "+es_solicitante_o_participante()",
 													"horizontalAlignment": 0
 												},
 												{
@@ -37275,7 +37275,7 @@
 													"top": 3340,
 													"width": 296,
 													"height": 13,
-													"text": "calcular_nuevo_plazo_de_devolucion()",
+													"text": "calcular_nueva_fecha_limite_devolucion()",
 													"horizontalAlignment": 0
 												}
 											],
@@ -64994,7 +64994,7 @@
 													"_parent": {
 														"$ref": "PRE_5ff23b974072476da4fa9a31ac13e74c"
 													},
-													"name": "responsable",
+													"name": "registrado_por",
 													"documentation": "Atributo del código. explicit_annotation",
 													"type": "str | None"
 												},
@@ -67625,7 +67625,7 @@
 															"_parent": {
 																"$ref": "V4_a1c85a35fafe46a5b2348d63dd2c7ce9"
 															},
-															"name": "responsable",
+															"name": "dni_operador",
 															"type": ""
 														},
 														{
@@ -67691,7 +67691,7 @@
 															"_parent": {
 																"$ref": "PRE_f8c9466e832842c1ba3e3d505919f359"
 															},
-															"name": "responsable",
+															"name": "dni_operador",
 															"type": ""
 														},
 														{
@@ -69047,7 +69047,7 @@
 															"_parent": {
 																"$ref": "V23_cf7c3af17e0d569e9043c7136bd3245f"
 															},
-															"name": "responsable",
+															"name": "dni_operador",
 															"type": "str"
 														},
 														{
@@ -70934,7 +70934,7 @@
 															"_parent": {
 																"$ref": "SR29_796d9db4142b37ac8720bd455c"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -71918,7 +71918,7 @@
 															"_parent": {
 																"$ref": "V23_fa504bd7282753e780e09ecdcc5d6b1f"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str"
 														},
 														{
@@ -71965,7 +71965,7 @@
 															"_parent": {
 																"$ref": "V4_5b1624e5739b40cc877664c62223012f"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str"
 														}
 													]
@@ -72003,7 +72003,7 @@
 															"_parent": {
 																"$ref": "V4_eb5097e579024c2ca01545989f8f4840"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str | None"
 														},
 														{
@@ -72050,7 +72050,7 @@
 															"_parent": {
 																"$ref": "V4_87518fa5f5214847a1da947f2cee96b2"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str"
 														},
 														{
@@ -72608,7 +72608,7 @@
 															"_parent": {
 																"$ref": "V4_af7bfeb6f22947b29c95bec8c7e9e4d4"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str | None"
 														},
 														{
@@ -73015,7 +73015,7 @@
 															"_parent": {
 																"$ref": "SR29_be1bbcd8e0d4c3bb88bbc2ec04"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str | None",
 															"defaultValue": "None"
 														},
@@ -73713,8 +73713,8 @@
 													"_parent": {
 														"$ref": "SR_EXT_0002495"
 													},
-													"name": "calcular_nuevo_plazo_de_devolucion",
-													"documentation": "calcular_nuevo_plazo_de_devolucion(self, cantidad, unidad, fecha_anterior, ahora: datetime, politica: PoliticaPrestamo, horario: HorarioAtencion | None) -> datetime\n",
+													"name": "calcular_nueva_fecha_limite_devolucion",
+													"documentation": "calcular_nueva_fecha_limite_devolucion(self, cantidad, unidad, fecha_anterior, ahora: datetime, politica: PoliticaPrestamo, horario: HorarioAtencion | None) -> datetime\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -73907,7 +73907,7 @@
 														"$ref": "SR_EXT_0002108"
 													},
 													"name": "desde_diccionario",
-													"documentation": "desde_diccionario(cls, fila: dict) -> 'Prestamo'\n",
+													"documentation": "desde_diccionario(cls, fila: dict) -> 'Préstamo'\n",
 													"stereotype": "classmethod",
 													"isStatic": true,
 													"parameters": [
@@ -73926,7 +73926,7 @@
 															"_parent": {
 																"$ref": "SR29_1891e8a16683b1c5330b037b0a"
 															},
-															"type": "'Prestamo'",
+															"type": "'Préstamo'",
 															"direction": "return"
 														}
 													]
@@ -73937,8 +73937,8 @@
 													"_parent": {
 														"$ref": "SR_EXT_0002108"
 													},
-													"name": "es_titular_o_integrante",
-													"documentation": "es_titular_o_integrante(self, documento: str) -> bool\n",
+													"name": "es_solicitante_o_participante",
+													"documentation": "es_solicitante_o_participante(self, documento: str) -> bool\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -76105,8 +76105,8 @@
 													"_parent": {
 														"$ref": "PRE_ac646f5fd1cd458fb41375e78aa7210e"
 													},
-													"name": "validar_integrantes",
-													"documentation": "Función de módulo. validar_integrantes(titular: str, participantes: list[str] | tuple[str, ...], tipo: str) -> list[str]\n",
+													"name": "validar_participantes_adicionales",
+													"documentation": "Función de módulo. validar_participantes_adicionales(solicitante: str, participantes: list[str] | tuple[str, ...], tipo: str) -> list[str]\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -76114,7 +76114,7 @@
 															"_parent": {
 																"$ref": "SR29_f711855f5c04642b230ec88a18"
 															},
-															"name": "titular",
+															"name": "solicitante",
 															"type": "str"
 														},
 														{
@@ -76288,8 +76288,8 @@
 													"_parent": {
 														"$ref": "SR_MD_000187"
 													},
-													"name": "validar_integrante_de_reserva",
-													"documentation": "Función de módulo. validar_integrante_de_reserva(contexto: DatosParaValidarReserva) -> PersonaParaPrestamo\n",
+													"name": "validar_participante_de_reserva",
+													"documentation": "Función de módulo. validar_participante_de_reserva(contexto: DatosParaValidarReserva) -> PersonaParaPrestamo\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -76358,8 +76358,8 @@
 													"_parent": {
 														"$ref": "PRE_6453040bce764f8ca3cc503372de25c6"
 													},
-													"name": "exigir_titular_del_prestamo_para_ampliacion",
-													"documentation": "Función de módulo. exigir_titular_del_prestamo_para_ampliacion(responsable: str, documento: str) -> None\n",
+													"name": "validar_solicitante_del_prestamo_para_ampliacion",
+													"documentation": "Función de módulo. validar_solicitante_del_prestamo_para_ampliacion(responsable: str, documento: str) -> None\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -76367,7 +76367,7 @@
 															"_parent": {
 																"$ref": "SR29_f4df0bd11ccc7c251977b6cb9d"
 															},
-															"name": "responsable",
+															"name": "dni_solicitante",
 															"type": "str"
 														},
 														{
@@ -76376,7 +76376,7 @@
 															"_parent": {
 																"$ref": "SR29_f4df0bd11ccc7c251977b6cb9d"
 															},
-															"name": "documento",
+															"name": "dni_operador",
 															"type": "str"
 														},
 														{
@@ -77285,7 +77285,7 @@
 															"_parent": {
 																"$ref": "V4_a8db3c4b753441d2b4f299cc6938b558"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str"
 														},
 														{
@@ -77948,7 +77948,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000086"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -77986,7 +77986,7 @@
 															"_parent": {
 																"$ref": "V11_70ada3f918414489a3e8290f8afebbab"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -78016,7 +78016,7 @@
 															"_parent": {
 																"$ref": "PRE_ae5f6398ca424eeca681beb7df4c4964"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														},
 														{
@@ -78055,7 +78055,7 @@
 															"_parent": {
 																"$ref": "PRE_84808d3da4234a088b47c6474c6e2543"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -78084,7 +78084,7 @@
 															"_parent": {
 																"$ref": "V11_1a34fcfe37b441fb857226d2b70b7492"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -78113,7 +78113,7 @@
 															"_parent": {
 																"$ref": "V11_1c701d82f3f74bddbb0be0776883fa91"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -78246,7 +78246,7 @@
 															"_parent": {
 																"$ref": "V11_c5d3b72766d541c98bc8b8d8f8564b3b"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -78365,7 +78365,7 @@
 															"_parent": {
 																"$ref": "V11_47bc1a9141c64b9a902f90b8d31f56d8"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -78403,7 +78403,7 @@
 															"_parent": {
 																"$ref": "V23_ecff3a0aed765129bb491ac2f3255705"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -78441,7 +78441,7 @@
 															"_parent": {
 																"$ref": "PRE_41b6a1d359744b15914549e88d76cc46"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														},
 														{
@@ -78547,7 +78547,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000095"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -78559,7 +78559,7 @@
 														"$ref": "ACT_905b20080a5a43d5a8ccb4b692fa4436"
 													},
 													"name": "aplicar_sancion_a_bien_prestado",
-													"documentation": "aplicar_sancion_a_bien_prestado(self, prestamo_id, detalle_id, datos, actor)\n",
+													"documentation": "aplicar_sancion_a_bien_prestado(self, id_prestamo, id_detalle, datos, actor)\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -78567,7 +78567,7 @@
 															"_parent": {
 																"$ref": "PRE_dc6a6944e89d48ab979dc29ddc5a71a2"
 															},
-															"name": "prestamo_id",
+															"name": "id_prestamo",
 															"type": ""
 														},
 														{
@@ -78576,7 +78576,7 @@
 															"_parent": {
 																"$ref": "PRE_dc6a6944e89d48ab979dc29ddc5a71a2"
 															},
-															"name": "detalle_id",
+															"name": "id_detalle",
 															"type": ""
 														},
 														{
@@ -78594,7 +78594,7 @@
 															"_parent": {
 																"$ref": "PRE_dc6a6944e89d48ab979dc29ddc5a71a2"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -78632,7 +78632,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000099"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -79793,7 +79793,7 @@
 															"_parent": {
 																"$ref": "V11_cfa5656f4ae34a8f95f757269eea9fa5"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -79963,7 +79963,7 @@
 															"_parent": {
 																"$ref": "V23_e69beacd0e445aee8d16c3d525fa5f4c"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -80168,7 +80168,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000110"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -80294,7 +80294,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000115"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -80493,7 +80493,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000126"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -80540,7 +80540,7 @@
 															"_parent": {
 																"$ref": "V11_4efbdef4c3fc446fa6c0e7e4074cbf07"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -80578,7 +80578,7 @@
 															"_parent": {
 																"$ref": "V11_ccf0f8edcd00435884ced9f077bd086d"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -80617,7 +80617,7 @@
 															"_parent": {
 																"$ref": "PU_2a560d34be0746409a5a09b1210bfa33"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -80755,7 +80755,7 @@
 														"$ref": "AMP_09607207f9884a6a96dc4a2eaddb274c"
 													},
 													"name": "ampliar_prestamo",
-													"documentation": "ampliar_prestamo(self, prestamo_id: int, detalle_id: int, datos: Mapping[str, str], actor: int) -> datetime\n",
+													"documentation": "ampliar_prestamo(self, id_prestamo: int, id_detalle: int, datos: Mapping[str, str], actor: int) -> datetime\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -80763,7 +80763,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000141"
 															},
-															"name": "prestamo_id",
+															"name": "id_prestamo",
 															"type": "int"
 														},
 														{
@@ -80772,7 +80772,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000141"
 															},
-															"name": "detalle_id",
+															"name": "id_detalle",
 															"type": "int"
 														},
 														{
@@ -80790,7 +80790,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000141"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -80811,7 +80811,7 @@
 														"$ref": "AMP_09607207f9884a6a96dc4a2eaddb274c"
 													},
 													"name": "previsualizar_ampliacion_prestamo",
-													"documentation": "previsualizar_ampliacion_prestamo(self, prestamo_id: int, detalle_id: int, datos: Mapping[str, str], actor: int) -> datetime\n",
+													"documentation": "previsualizar_ampliacion_prestamo(self, id_prestamo: int, id_detalle: int, datos: Mapping[str, str], actor: int) -> datetime\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -80819,7 +80819,7 @@
 															"_parent": {
 																"$ref": "V23_c15598dd36995b5e9e3619cc9910cd33"
 															},
-															"name": "prestamo_id",
+															"name": "id_prestamo",
 															"type": "int"
 														},
 														{
@@ -80828,7 +80828,7 @@
 															"_parent": {
 																"$ref": "V23_c15598dd36995b5e9e3619cc9910cd33"
 															},
-															"name": "detalle_id",
+															"name": "id_detalle",
 															"type": "int"
 														},
 														{
@@ -80846,7 +80846,7 @@
 															"_parent": {
 																"$ref": "V23_c15598dd36995b5e9e3619cc9910cd33"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -80867,7 +80867,7 @@
 														"$ref": "AMP_09607207f9884a6a96dc4a2eaddb274c"
 													},
 													"name": "solicitar_ampliacion",
-													"documentation": "solicitar_ampliacion(self, prestamo_id: int, detalle_id: int, datos: Mapping[str, str], actor: int) -> int\n",
+													"documentation": "solicitar_ampliacion(self, id_prestamo: int, id_detalle: int, datos: Mapping[str, str], actor: int) -> int\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -80875,7 +80875,7 @@
 															"_parent": {
 																"$ref": "V23_e63b07b524d8542195c77841b984a184"
 															},
-															"name": "prestamo_id",
+															"name": "id_prestamo",
 															"type": "int"
 														},
 														{
@@ -80884,7 +80884,7 @@
 															"_parent": {
 																"$ref": "V23_e63b07b524d8542195c77841b984a184"
 															},
-															"name": "detalle_id",
+															"name": "id_detalle",
 															"type": "int"
 														},
 														{
@@ -80902,7 +80902,7 @@
 															"_parent": {
 																"$ref": "V23_e63b07b524d8542195c77841b984a184"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -80949,7 +80949,7 @@
 															"_parent": {
 																"$ref": "V23_c61728dc3fc05009a567cd170cac357a"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -80970,7 +80970,7 @@
 														"$ref": "AMP_09607207f9884a6a96dc4a2eaddb274c"
 													},
 													"name": "_registrar_historial_ampliacion",
-													"documentation": "_registrar_historial_ampliacion(operacion: IRepositorioAmpliacionPrestamo, prestamo: Prestamo, detalle_id: int, anterior: datetime, nueva_fecha: datetime, documento: str, *, id_solicitud: int | None=None, motivo: str='') -> None\n",
+													"documentation": "_registrar_historial_ampliacion(operacion: IRepositorioAmpliacionPrestamo, prestamo: Prestamo, id_detalle: int, anterior: datetime, nueva_fecha: datetime, documento: str, *, id_solicitud: int | None=None, motivo: str='') -> None\n",
 													"visibility": "private",
 													"isStatic": true,
 													"parameters": [
@@ -80998,7 +80998,7 @@
 															"_parent": {
 																"$ref": "PRE_c13235976e224f5b85f71c059cc35a0b"
 															},
-															"name": "detalle_id",
+															"name": "id_detalle",
 															"type": "int"
 														},
 														{
@@ -81094,7 +81094,7 @@
 															"_parent": {
 																"$ref": "V23_70e86a22c78b5f70a9a041d1bd96f9c6"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -81136,7 +81136,7 @@
 														"$ref": "AMP_09607207f9884a6a96dc4a2eaddb274c"
 													},
 													"name": "consultar_solicitudes_de_ampliacion_del_prestamo",
-													"documentation": "consultar_solicitudes_de_ampliacion_del_prestamo(self, prestamo_id)\n",
+													"documentation": "consultar_solicitudes_de_ampliacion_del_prestamo(self, id_prestamo)\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -81144,7 +81144,7 @@
 															"_parent": {
 																"$ref": "PRE_46a04bd76f634f1db5f8e697546426d9"
 															},
-															"name": "prestamo_id",
+															"name": "id_prestamo",
 															"type": ""
 														}
 													]
@@ -81185,8 +81185,8 @@
 													"_parent": {
 														"$ref": "AMP_09607207f9884a6a96dc4a2eaddb274c"
 													},
-													"name": "_validar_y_calcular_nuevo_plazo",
-													"documentation": "_validar_y_calcular_nuevo_plazo(operacion: IRepositorioAmpliacionPrestamo, contexto: DatosParaValidarAmpliacion, cantidad, unidad, fecha_anterior) -> tuple[Prestamo, datetime]\n",
+													"name": "_validar_y_calcular_nueva_fecha_limite",
+													"documentation": "_validar_y_calcular_nueva_fecha_limite(operacion: IRepositorioAmpliacionPrestamo, contexto: DatosParaValidarAmpliacion, cantidad, unidad, fecha_anterior) -> tuple[Prestamo, datetime]\n",
 													"visibility": "private",
 													"isStatic": true,
 													"parameters": [
@@ -81315,7 +81315,7 @@
 															"_parent": {
 																"$ref": "V23_097a20dba11c5526aa795a79e28d97d3"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -81432,8 +81432,8 @@
 													"_parent": {
 														"$ref": "P7_75848fc4d7fe44bba74579d5c85ec69c"
 													},
-													"name": "es_titular_o_integrante_del_prestamo",
-													"documentation": "es_titular_o_integrante_del_prestamo(op, prestamo, documento)\n",
+													"name": "es_solicitante_o_participante_del_prestamo",
+													"documentation": "es_solicitante_o_participante_del_prestamo(op, prestamo, documento)\n",
 													"isStatic": true,
 													"parameters": [
 														{
@@ -81686,7 +81686,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000147"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -81755,7 +81755,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000150"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"documentation": "Python: keyword_only",
 															"type": "int | None",
 															"defaultValue": "None"
@@ -81815,7 +81815,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000155"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -81827,7 +81827,7 @@
 														"$ref": "P7_75848fc4d7fe44bba74579d5c85ec69c"
 													},
 													"name": "registrar_discrepancia_devolucion",
-													"documentation": "registrar_discrepancia_devolucion(self, identificador, detalle_id, motivo, actor)\n",
+													"documentation": "registrar_discrepancia_devolucion(self, identificador, id_detalle, motivo, actor)\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -81844,7 +81844,7 @@
 															"_parent": {
 																"$ref": "V23_b23bbe063a9653fe967fb0d5b0647a23"
 															},
-															"name": "detalle_id",
+															"name": "id_detalle",
 															"type": ""
 														},
 														{
@@ -81862,7 +81862,7 @@
 															"_parent": {
 																"$ref": "V23_b23bbe063a9653fe967fb0d5b0647a23"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -81874,7 +81874,7 @@
 														"$ref": "P7_75848fc4d7fe44bba74579d5c85ec69c"
 													},
 													"name": "rectificar_devolucion",
-													"documentation": "rectificar_devolucion(self, identificador, detalle_id, motivo, actor)\n",
+													"documentation": "rectificar_devolucion(self, identificador, id_detalle, motivo, actor)\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -81891,7 +81891,7 @@
 															"_parent": {
 																"$ref": "V23_cef24f5dfe55597d940b590f2c066125"
 															},
-															"name": "detalle_id",
+															"name": "id_detalle",
 															"type": ""
 														},
 														{
@@ -81909,7 +81909,7 @@
 															"_parent": {
 																"$ref": "V23_cef24f5dfe55597d940b590f2c066125"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -81921,7 +81921,7 @@
 														"$ref": "P7_75848fc4d7fe44bba74579d5c85ec69c"
 													},
 													"name": "registrar_perdida_bien_material",
-													"documentation": "registrar_perdida_bien_material(self, identificador, detalle_id, motivo, actor, *, gravedad='GRAVE')\n",
+													"documentation": "registrar_perdida_bien_material(self, identificador, id_detalle, motivo, actor, *, gravedad='GRAVE')\n",
 													"parameters": [
 														{
 															"_type": "UMLParameter",
@@ -81938,7 +81938,7 @@
 															"_parent": {
 																"$ref": "V11_9e0c752d09ae4856a68effef3e1e852c"
 															},
-															"name": "detalle_id",
+															"name": "id_detalle",
 															"type": ""
 														},
 														{
@@ -81956,7 +81956,7 @@
 															"_parent": {
 																"$ref": "V11_9e0c752d09ae4856a68effef3e1e852c"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														},
 														{
@@ -81987,7 +81987,7 @@
 															"_parent": {
 																"$ref": "V11_1f3d20a03ca84983bd0131f3911ece45"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": ""
 														}
 													]
@@ -82238,7 +82238,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000160"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -82478,7 +82478,7 @@
 															"_parent": {
 																"$ref": "V11_1a51e9599e884a6a908406b2d98673be"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -82525,7 +82525,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000164"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -82572,7 +82572,7 @@
 															"_parent": {
 																"$ref": "V11_da2ed195e2194a56ad8ab803ad0ff8b5"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -82619,7 +82619,7 @@
 															"_parent": {
 																"$ref": "V11_3d11f39c72694f77a2cbfb25666c5bac"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -82666,7 +82666,7 @@
 															"_parent": {
 																"$ref": "V11_3adb1a6d3615434da7840087ead28e9f"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -82714,7 +82714,7 @@
 															"_parent": {
 																"$ref": "PRE_a0fca77912f640f699a5f7ee9a98747e"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str"
 														},
 														{
@@ -82781,7 +82781,7 @@
 															"_parent": {
 																"$ref": "PRE_52eeacf2e402424fa0b4d84c4b3f7bfe"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str"
 														},
 														{
@@ -82856,7 +82856,7 @@
 															"_parent": {
 																"$ref": "PRE_c49abf58816840eab047282d31b07786"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -82896,7 +82896,7 @@
 															"_parent": {
 																"$ref": "SR29_563cbe87e927b308638f33cfc5"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														}
 													]
@@ -82945,7 +82945,7 @@
 															"_parent": {
 																"$ref": "PRE_45516eb40ec54806a1e0ed4f195450be"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str | None"
 														},
 														{
@@ -83003,7 +83003,7 @@
 															"_parent": {
 																"$ref": "PRE_f06f42301a014ba0b9d20013e5e9b3f5"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str | None"
 														},
 														{
@@ -83232,7 +83232,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000170"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83279,7 +83279,7 @@
 															"_parent": {
 																"$ref": "V11_8f028987f83444c0ac4b6592abf39d7a"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83318,7 +83318,7 @@
 															"_parent": {
 																"$ref": "SR29_e9c04bc90bec7eb98d17dc74a0"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83375,7 +83375,7 @@
 															"_parent": {
 																"$ref": "V11_2c3300a77b2149e6af0d1b3c6928bd87"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83442,7 +83442,7 @@
 															"_parent": {
 																"$ref": "V11_f05142e5f19a4f46a5c2b60a6d9bb48f"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83632,7 +83632,7 @@
 															"_parent": {
 																"$ref": "SR_EXT_0000178"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83679,7 +83679,7 @@
 															"_parent": {
 																"$ref": "V11_8ba30e158caf4754a8a8e901fc5ee850"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83718,7 +83718,7 @@
 															"_parent": {
 																"$ref": "SR29_c9c36ee04a2cf0ea528c07a83e"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83766,7 +83766,7 @@
 															"_parent": {
 																"$ref": "V11_9b0ce72e8a994071b85db89377aab535"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83853,7 +83853,7 @@
 															"_parent": {
 																"$ref": "V23_bcf727703e2b57eb8960113ce6123558"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83900,7 +83900,7 @@
 															"_parent": {
 																"$ref": "V23_be08df2c24655738906d87ff7b5b8b87"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83939,7 +83939,7 @@
 															"_parent": {
 																"$ref": "SR29_329ce0e456ef03ed94c3bf2ab0"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -83987,7 +83987,7 @@
 															"_parent": {
 																"$ref": "V11_24acfdc98df24b159d492e104a2a9b25"
 															},
-															"name": "actor",
+															"name": "id_usuario_operador",
 															"type": "int"
 														},
 														{
@@ -84132,7 +84132,7 @@
 														"$ref": "SR29_0b3cf162d49b186b6de103e36f"
 													},
 													"name": "busqueda",
-													"documentation": "Atributo del código. explicit_annotation\nValor inicial: 'Persona, DNI, integrante, recurso o inventario'",
+													"documentation": "Atributo del código. explicit_annotation\nValor inicial: 'Persona, DNI, participante, recurso o inventario'",
 													"type": "str"
 												}
 											]
@@ -84273,7 +84273,7 @@
 													"_parent": {
 														"$ref": "SR_EXT_0000200"
 													},
-													"name": "modalidad",
+													"name": "tipo_prestamo",
 													"documentation": "Atributo del código. explicit_annotation\nValor inicial: ''",
 													"type": "str"
 												},
@@ -86505,7 +86505,7 @@
 															"_parent": {
 																"$ref": "V23_e26682332ddc593d910ef1d01ee75e76"
 															},
-															"name": "responsable",
+															"name": "dni_operador",
 															"type": ""
 														}
 													]
@@ -86936,7 +86936,7 @@
 															"_parent": {
 																"$ref": "SR29_e4d377fd489968e3134c044c9d"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": "str | None",
 															"defaultValue": "None"
 														},
@@ -87640,7 +87640,7 @@
 															"_parent": {
 																"$ref": "SR29_1976320e999287d61a347b5583"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": ""
 														}
 													]
@@ -87678,7 +87678,7 @@
 															"_parent": {
 																"$ref": "V4_5ad8ee7aba074ce0ba5ef3224fd129ce"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": ""
 														}
 													]
@@ -87745,7 +87745,7 @@
 															"_parent": {
 																"$ref": "V23_2683b920565b5f679ef2705342168e90"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": ""
 														}
 													]
@@ -87783,7 +87783,7 @@
 															"_parent": {
 																"$ref": "V4_90258438733a4271a816de67a6cad490"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": ""
 														},
 														{
@@ -87830,7 +87830,7 @@
 															"_parent": {
 																"$ref": "V4_831a4d2fa5c54c3e8e89c33b0c5ef81a"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": ""
 														},
 														{
@@ -88339,7 +88339,7 @@
 															"_parent": {
 																"$ref": "V4_4353c246d0cc429b887535f29f44a0c3"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": ""
 														},
 														{
@@ -88621,7 +88621,7 @@
 															"_parent": {
 																"$ref": "V4_416668f9d17b4b4a829d12d9552fe3a4"
 															},
-															"name": "actor",
+															"name": "dni_operador",
 															"type": ""
 														},
 														{
@@ -89544,7 +89544,7 @@
 															"_parent": {
 																"$ref": "SR29_9e6eb097061587b1cb33eb6beb"
 															},
-															"name": "incluir_modalidad",
+															"name": "incluir_tipo_prestamo",
 															"type": "",
 															"defaultValue": "True"
 														}
@@ -89598,8 +89598,8 @@
 													"_parent": {
 														"$ref": "ACT_8da52cab305e4394963bd57c345f8d20"
 													},
-													"name": "_consulta_atrasados",
-													"documentation": "_consulta_atrasados(self, filtro)\n",
+													"name": "_consulta_vencidos",
+													"documentation": "_consulta_vencidos(self, filtro)\n",
 													"visibility": "private",
 													"parameters": [
 														{
@@ -89724,8 +89724,8 @@
 													"_parent": {
 														"$ref": "ACT_8da52cab305e4394963bd57c345f8d20"
 													},
-													"name": "_consultar_integrantes_prestamos",
-													"documentation": "_consultar_integrantes_prestamos(self, filas)\n",
+													"name": "_consultar_participantes_prestamos",
+													"documentation": "_consultar_participantes_prestamos(self, filas)\n",
 													"visibility": "private",
 													"parameters": [
 														{
@@ -90099,7 +90099,7 @@
 																"$ref": "SR_EXT_0000035"
 															},
 															"name": "aplicar_sancion_a_bien_prestado",
-															"documentation": "aplicar_sancion_a_bien_prestado(self, prestamo_id, detalle_id)\n",
+															"documentation": "aplicar_sancion_a_bien_prestado(self, id_prestamo, id_detalle)\n",
 															"parameters": [
 																{
 																	"_type": "UMLParameter",
@@ -90107,7 +90107,7 @@
 																	"_parent": {
 																		"$ref": "PRE_8f7d85838ac3464c9af77fda56b4c786"
 																	},
-																	"name": "prestamo_id",
+																	"name": "id_prestamo",
 																	"type": ""
 																},
 																{
@@ -90116,7 +90116,7 @@
 																	"_parent": {
 																		"$ref": "PRE_8f7d85838ac3464c9af77fda56b4c786"
 																	},
-																	"name": "detalle_id",
+																	"name": "id_detalle",
 																	"type": ""
 																}
 															]
@@ -90722,7 +90722,7 @@
 																"$ref": "AMP_7ee66a042bf34f0894f48372476116b8"
 															},
 															"name": "previsualizar_ampliacion_prestamo",
-															"documentation": "previsualizar_ampliacion_prestamo(self, identificador, detalle_id)\n",
+															"documentation": "previsualizar_ampliacion_prestamo(self, identificador, id_detalle)\n",
 															"parameters": [
 																{
 																	"_type": "UMLParameter",
@@ -90739,7 +90739,7 @@
 																	"_parent": {
 																		"$ref": "V23_2663719ed27d5510a4e2381b551d2fca"
 																	},
-																	"name": "detalle_id",
+																	"name": "id_detalle",
 																	"type": ""
 																}
 															]
@@ -90751,7 +90751,7 @@
 																"$ref": "AMP_7ee66a042bf34f0894f48372476116b8"
 															},
 															"name": "ampliar_prestamo",
-															"documentation": "ampliar_prestamo(self, identificador, detalle_id)\n",
+															"documentation": "ampliar_prestamo(self, identificador, id_detalle)\n",
 															"parameters": [
 																{
 																	"_type": "UMLParameter",
@@ -90768,7 +90768,7 @@
 																	"_parent": {
 																		"$ref": "SR_EXT_0000061"
 																	},
-																	"name": "detalle_id",
+																	"name": "id_detalle",
 																	"type": ""
 																}
 															]
@@ -90780,7 +90780,7 @@
 																"$ref": "AMP_7ee66a042bf34f0894f48372476116b8"
 															},
 															"name": "solicitar_ampliacion",
-															"documentation": "solicitar_ampliacion(self, identificador, detalle_id)\n",
+															"documentation": "solicitar_ampliacion(self, identificador, id_detalle)\n",
 															"parameters": [
 																{
 																	"_type": "UMLParameter",
@@ -90797,7 +90797,7 @@
 																	"_parent": {
 																		"$ref": "V23_8b73bcb99d7951c29598f543410b0caa"
 																	},
-																	"name": "detalle_id",
+																	"name": "id_detalle",
 																	"type": ""
 																}
 															]
@@ -91107,7 +91107,7 @@
 																"$ref": "P7_a95cff66c79d4b388b44ca6a5fd0ed3f"
 															},
 															"name": "registrar_discrepancia_devolucion",
-															"documentation": "registrar_discrepancia_devolucion(self, identificador, detalle_id)\n",
+															"documentation": "registrar_discrepancia_devolucion(self, identificador, id_detalle)\n",
 															"parameters": [
 																{
 																	"_type": "UMLParameter",
@@ -91124,7 +91124,7 @@
 																	"_parent": {
 																		"$ref": "V23_bbf464d0ce3658b69e1beb065e2b3d8e"
 																	},
-																	"name": "detalle_id",
+																	"name": "id_detalle",
 																	"type": ""
 																}
 															]
@@ -91136,7 +91136,7 @@
 																"$ref": "P7_a95cff66c79d4b388b44ca6a5fd0ed3f"
 															},
 															"name": "rectificar_devolucion",
-															"documentation": "rectificar_devolucion(self, identificador, detalle_id)\n",
+															"documentation": "rectificar_devolucion(self, identificador, id_detalle)\n",
 															"parameters": [
 																{
 																	"_type": "UMLParameter",
@@ -91153,7 +91153,7 @@
 																	"_parent": {
 																		"$ref": "V23_9572b61749f551a8827e354242e0b45e"
 																	},
-																	"name": "detalle_id",
+																	"name": "id_detalle",
 																	"type": ""
 																}
 															]
@@ -91165,7 +91165,7 @@
 																"$ref": "P7_a95cff66c79d4b388b44ca6a5fd0ed3f"
 															},
 															"name": "registrar_perdida_bien_material",
-															"documentation": "registrar_perdida_bien_material(self, identificador, detalle_id)\n",
+															"documentation": "registrar_perdida_bien_material(self, identificador, id_detalle)\n",
 															"parameters": [
 																{
 																	"_type": "UMLParameter",
@@ -91182,7 +91182,7 @@
 																	"_parent": {
 																		"$ref": "V11_b6f0fd26fe0544c4ad3d928c8bfa80fb"
 																	},
-																	"name": "detalle_id",
+																	"name": "id_detalle",
 																	"type": ""
 																}
 															]
@@ -98930,7 +98930,7 @@
 							"_parent": {
 								"$ref": "AAAAAAGgjQdeYxuyCXQ="
 							},
-							"documentation": "Nombre de la relacion (omitido en el diagrama): tiene ejemplares",
+							"documentation": "Nombre de la relacion (omitido en el diagrama): tiene bienes",
 							"end1": {
 								"_type": "UMLAssociationEnd",
 								"_id": "SYNC_17f2c8577d8b4269af0f7b12a43a10d0",
@@ -98949,7 +98949,7 @@
 								"_parent": {
 									"$ref": "SYNC_7fc2b587b0de4d138cbd854a4464b378"
 								},
-								"documentation": "Rol de la asociacion: ejemplares",
+								"documentation": "Rol de la asociacion: bienes",
 								"reference": {
 									"$ref": "SR_EXT_0002202"
 								},
@@ -99747,7 +99747,7 @@
 							"_parent": {
 								"$ref": "AAAAAAGgjQdeYxuyCXQ="
 							},
-							"documentation": "Integrantes adicionales de reserva; el titular tiene asociación separada. Su persistencia JSON no cambia la relación conceptual.\nNombre de la relacion (omitido en el diagrama): participa en reserva",
+							"documentation": "Otros participantes adicionales de reserva; el solicitante tiene asociación separada. Su persistencia JSON no cambia la relación conceptual.\nNombre de la relacion (omitido en el diagrama): participa en reserva",
 							"end1": {
 								"_type": "UMLAssociationEnd",
 								"_id": "SYNC_2527486581ed4fe59db3c73e565ddf81",

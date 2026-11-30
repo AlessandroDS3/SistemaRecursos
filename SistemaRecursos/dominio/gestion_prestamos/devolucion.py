@@ -1,15 +1,9 @@
 from dataclasses import dataclass
+from dominio.compartido.etiquetas import EVALUACIONES_DANIO
 from dominio.compartido.validacion import Conflicto, validar_entero, validar_texto
 from dominio.gestion_recursos.bien_material import CondicionBien, EstadoBien
 
 EVENTO_DEVOLUCION = 'DEVOLUCION'
-
-EVALUACIONES_DANIO = {
-    'NO_ATRIBUIBLE': 'Daño no atribuible al usuario',
-    'SIN_DETERMINAR': 'Responsabilidad por determinar',
-    'ATRIBUIBLE': 'Daño atribuible al usuario',
-}
-
 
 @dataclass(kw_only=True)
 class Devolucion:
@@ -46,4 +40,4 @@ class Devolucion:
     def validar_codigo_recibido(detalle, valor):
         codigo = validar_texto(valor, 'Código del bien recibido', 40, True)
         if codigo.casefold() != detalle['codigo_inventario'].casefold():
-            raise Conflicto('El código del bien recibido no coincide. Verifica el ejemplar o registra una discrepancia.')
+            raise Conflicto('El código del bien recibido no coincide. Verifica el bien o registra una discrepancia.')

@@ -30,28 +30,28 @@ class ServicioAplicacionPrestamo:
     def __init__(self, repositorio: IRepositorioPrestamo):
         self.repositorio = repositorio
 
-    def autorizar_operacion_propia(self, datos, actor):
+    def autorizar_operacion_propia(self, datos, id_usuario_operador):
         operador = validar_dni(datos.get('dni_operador'))
         accion = datos.get('accion')
         if accion not in ('ENTREGA', 'DEVOLUCION'):
             raise ValueError('Selecciona entrega o devolución.')
-        prestamo_id = validar_entero(datos.get('id_prestamo'), 'Préstamo') if accion == 'DEVOLUCION' else None
+        id_prestamo = validar_entero(datos.get('id_prestamo'), 'Préstamo') if accion == 'DEVOLUCION' else None
         motivo = validar_texto(datos.get('motivo'), 'Motivo de autorización', 255, True)
         with self.repositorio.transaccion() as op:
-            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'USUARIOS_GESTIONAR')
+            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'USUARIOS_GESTIONAR')
             if cuenta['rol'] != 'ADMINISTRADOR' or cuenta['dni_persona'] == operador:
                 raise PermissionError('La autorización debe emitirla otro administrador.')
             if not op.es_operador_autorizable(operador):
                 raise ValueError('El DNI debe corresponder a un encargado o administrador activo.')
-            if prestamo_id is not None:
-                prestamo = op.consultar_prestamo_operativo_con_bloqueo(prestamo_id)
+            if id_prestamo is not None:
+                prestamo = op.consultar_prestamo_operativo_con_bloqueo(id_prestamo)
                 if prestamo is None:
                     raise NoEncontrado('Préstamo inexistente.')
-                if prestamo['dni_persona'] != operador and not op.es_participante(prestamo_id, operador):
+                if prestamo['dni_persona'] != operador and not op.es_participante(id_prestamo, operador):
                     raise ValueError('La persona autorizada debe participar en ese préstamo.')
             return op.guardar_autorizacion_propia(dict(
                 dni_operador=operador, dni_administrador=cuenta['dni_persona'], accion=accion,
-                id_prestamo_objetivo=prestamo_id, motivo=motivo,
+                id_prestamo_objetivo=id_prestamo, motivo=motivo,
             ))
 
     @staticmethod
@@ -72,17 +72,17 @@ class ServicioAplicacionPrestamo:
                                      f'{autorizacion["dni_administrador"]}. {autorizacion["motivo"]}'[:255])
 
     @staticmethod
-    def es_titular_o_integrante_del_prestamo(op, prestamo, documento):
+    def es_solicitante_o_participante_del_prestamo(op, prestamo, documento):
         return prestamo['dni_persona'] == documento or op.es_participante(prestamo['id_prestamo'], documento)
 
     @staticmethod
     def validar_operador_no_participante_en_prestamo(op, prestamo, documento):
-        if ServicioAplicacionPrestamo.es_titular_o_integrante_del_prestamo(op, prestamo, documento):
-            raise PermissionError('Otro responsable autorizado debe revisar este caso.')
+        if ServicioAplicacionPrestamo.es_solicitante_o_participante_del_prestamo(op, prestamo, documento):
+            raise PermissionError('Otro operador autorizado debe revisar este caso.')
 
     @staticmethod
     def validar_autorizacion_de_recepcion_propia(op, prestamo, documento, codigo):
-        if ServicioAplicacionPrestamo.es_titular_o_integrante_del_prestamo(op, prestamo, documento):
+        if ServicioAplicacionPrestamo.es_solicitante_o_participante_del_prestamo(op, prestamo, documento):
             return ServicioAplicacionPrestamo.validar_autorizacion_propia(
                 op, documento, 'DEVOLUCION', codigo, prestamo['id_prestamo']
             )
@@ -111,7 +111,7 @@ class ServicioAplicacionPrestamo:
         if prestamo is None:
             raise NoEncontrado('Préstamo inexistente.')
         modelo = Prestamo.desde_diccionario(prestamo)
-        caso_propio = modelo.es_titular_o_integrante(documento if gestionar else validar_dni(documento))
+        caso_propio = modelo.es_solicitante_o_participante(documento if gestionar else validar_dni(documento))
         if not gestionar and not caso_propio:
             raise PermissionError('Solo puedes consultar los préstamos en los que participas.')
         if gestionar and not caso_propio:
@@ -144,15 +144,15 @@ class ServicioAplicacionPrestamo:
         causas = []
         if (detalle['condicion_devolucion'] == 'DANADO' and detalle['causa_sancion'] != 'DANIO'
                 and (detalle['evaluacion_danio'] != 'NO_ATRIBUIBLE'
-                     or prestamo.es_titular_o_integrante(detalle['dni_encargado_devolucion']))):
+                     or prestamo.es_solicitante_o_participante(detalle['dni_encargado_devolucion']))):
             causas.append('DANIO')
         if not detalle['id_sancion'] and not detalle['permite_salida']:
             causas.extend(('SALIDA_NO_AUTORIZADA', 'CUSTODIA'))
         return causas
 
-    def registrar_prestamo(self, datos, actor):
-        actor = validar_entero(actor)
-        cuenta = validar_permiso(self.repositorio.consultar_cuenta_con_rol(actor), 'PRESTAMOS_GESTIONAR')
+    def registrar_prestamo(self, datos, id_usuario_operador):
+        id_usuario_operador = validar_entero(id_usuario_operador)
+        cuenta = validar_permiso(self.repositorio.consultar_cuenta_con_rol(id_usuario_operador), 'PRESTAMOS_GESTIONAR')
         if datos.get('acepta_condiciones') != '1':
             raise ValueError('Confirma que comunicaste el plazo y las condiciones de entrega.')
         solicitud = SolicitudPrestamo(
@@ -166,7 +166,7 @@ class ServicioAplicacionPrestamo:
         )
         with self.repositorio.transaccion() as operacion:
             return self.registrar_entrega_prestamo_en_transaccion(
-                operacion, solicitud, codigo=datos.get('autorizacion'), actor=actor, datos_formulario=datos,
+                operacion, solicitud, codigo=datos.get('autorizacion'), id_usuario_operador=id_usuario_operador, datos_formulario=datos,
             )
 
     @staticmethod
@@ -177,7 +177,7 @@ class ServicioAplicacionPrestamo:
         reserva_origen: int | None = None,
         codigo=None,
         *,
-        actor: int | None = None,
+        id_usuario_operador: int | None = None,
         datos_formulario: Mapping | None = None,
     ) -> int:
         """Entrega directa o desde reserva; devuelve el identificador del préstamo.
@@ -187,8 +187,8 @@ class ServicioAplicacionPrestamo:
         Revalida elegibilidad, sanciones, cupo, inventario y política en ambos caminos.
         """
         datos_prestamo = operacion.consultar_datos_para_validar_prestamo(solicitud, reserva_origen)
-        if actor is not None:
-            cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(actor), 'PRESTAMOS_GESTIONAR')
+        if id_usuario_operador is not None:
+            cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'PRESTAMOS_GESTIONAR')
             if cuenta['dni_persona'] != solicitud.dni_encargado:
                 raise Conflicto('La cuenta cambió. Vuelve a iniciar sesión.')
         plan = solicitud.validar_entrega_y_calcular_plazos(datos_prestamo, bienes_reservados)
@@ -223,7 +223,7 @@ class ServicioAplicacionPrestamo:
             ServicioAplicacionPrestamo.registrar_uso_autorizacion(operacion, autorizacion, prestamo, 'ACTIVO')
         return prestamo
 
-    def registrar_devolucion(self, identificador, datos, actor):
+    def registrar_devolucion(self, identificador, datos, id_usuario_operador):
         detalles = validar_identificadores_seleccionados(datos.get('detalles', []))
         devoluciones = [
             Devolucion(
@@ -236,7 +236,7 @@ class ServicioAplicacionPrestamo:
         ]
         with self.repositorio.transaccion() as operacion:
             cuenta = validar_permiso(
-                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'PRESTAMOS_GESTIONAR'
             )
             prestamo = operacion.consultar_prestamo_operativo_con_bloqueo(validar_entero(identificador))
             if prestamo is None:
@@ -281,36 +281,36 @@ class ServicioAplicacionPrestamo:
             if autorizacion:
                 self.registrar_uso_autorizacion(operacion, autorizacion, prestamo['id_prestamo'], nuevo)
 
-    def registrar_discrepancia_devolucion(self, identificador, detalle_id, motivo, actor):
+    def registrar_discrepancia_devolucion(self, identificador, id_detalle, motivo, id_usuario_operador):
         nota = validar_texto(motivo, 'Discrepancia observada', 200, True)
         with self.repositorio.transaccion() as op:
-            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR')
+            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'PRESTAMOS_GESTIONAR')
             prestamo = op.consultar_prestamo_operativo_con_bloqueo(validar_entero(identificador))
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
-            detalle_id = validar_entero(detalle_id)
-            detalle = Prestamo.desde_diccionario(prestamo).obtener_detalle(detalle_id)
+            id_detalle = validar_entero(id_detalle)
+            detalle = Prestamo.desde_diccionario(prestamo).obtener_detalle(id_detalle)
             if not detalle.esta_pendiente():
                 raise Conflicto('El bien ya se recibió o regularizó.')
             op.registrar_historial_estado('PRESTAMO', prestamo['id_prestamo'], prestamo['estado'],
                                          prestamo['estado'], cuenta['dni_persona'],
-                                         f'Discrepancia en detalle #{detalle_id}: {nota}'[:255],
-                                         datos=dict(evento='DISCREPANCIA_DEVOLUCION', id_detalle=detalle_id))
+                                         f'Discrepancia en detalle #{id_detalle}: {nota}'[:255],
+                                         datos=dict(evento='DISCREPANCIA_DEVOLUCION', id_detalle=id_detalle))
 
-    def rectificar_devolucion(self, identificador, detalle_id, motivo, actor):
+    def rectificar_devolucion(self, identificador, id_detalle, motivo, id_usuario_operador):
         nota = validar_texto(motivo, 'Motivo de rectificación', 255, True)
-        identificador, detalle_id = validar_entero(identificador), validar_entero(detalle_id)
+        identificador, id_detalle = validar_entero(identificador), validar_entero(id_detalle)
         with self.repositorio.transaccion() as op:
-            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(actor)), 'USUARIOS_GESTIONAR')
+            cuenta = validar_permiso(op.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'USUARIOS_GESTIONAR')
             if cuenta['rol'] != 'ADMINISTRADOR':
                 raise PermissionError('Solo el administrador puede rectificar devoluciones.')
             prestamo = op.consultar_prestamo_operativo_con_bloqueo(identificador)
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
-            rectificado = Prestamo.desde_diccionario(prestamo).obtener_detalle(detalle_id).rectificar_devolucion()
-            detalle = next(fila for fila in prestamo['detalles'] if fila['id_detalle'] == detalle_id)
+            rectificado = Prestamo.desde_diccionario(prestamo).obtener_detalle(id_detalle).rectificar_devolucion()
+            detalle = next(fila for fila in prestamo['detalles'] if fila['id_detalle'] == id_detalle)
             self.validar_operador_no_participante_en_prestamo(op, prestamo, cuenta['dni_persona'])
-            if op.sanciones.consultar_sancion_por_detalle_prestamo(detalle_id):
+            if op.sanciones.consultar_sancion_por_detalle_prestamo(id_detalle):
                 raise Conflicto('La devolución está vinculada a una sanción y requiere revisión del caso.')
             movimiento = op.consultar_ultimo_movimiento_bien(detalle['id_bien'])
             if (not movimiento or movimiento['estado_anterior'] not in ('PRESTADO', 'PERDIDO')
@@ -322,7 +322,7 @@ class ServicioAplicacionPrestamo:
             detalle['fecha_devolucion'] = rectificado.fecha_devolucion
             estado = Prestamo.desde_diccionario(prestamo).calcular_estado(op.consultar_fecha_actual())
             op.guardar_estado_prestamo(prestamo, estado, cuenta['dni_persona'],
-                                         f'Rectificación de devolución del detalle #{detalle_id}. {nota}'[:255])
+                                         f'Rectificación de devolución del detalle #{id_detalle}. {nota}'[:255])
 
     @staticmethod
     def _movimiento_corresponde_a_devolucion(movimiento, detalle):
@@ -345,18 +345,18 @@ class ServicioAplicacionPrestamo:
             )
         return False
 
-    def registrar_perdida_bien_material(self, identificador, detalle_id, motivo, actor, *, gravedad='GRAVE'):
+    def registrar_perdida_bien_material(self, identificador, id_detalle, motivo, id_usuario_operador, *, gravedad='GRAVE'):
         motivo = validar_texto(motivo, 'Motivo de pérdida', 255, True)
         with self.repositorio.transaccion() as operacion:
             cuenta = validar_permiso(
-                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'PRESTAMOS_GESTIONAR'
             )
             prestamo = operacion.consultar_prestamo_operativo_con_bloqueo(validar_entero(identificador))
             if prestamo is None:
                 raise NoEncontrado('Préstamo inexistente.')
             self.validar_operador_no_participante_en_prestamo(operacion, prestamo, cuenta['dni_persona'])
             detalle = next(
-                (d for d in prestamo['detalles'] if d['id_detalle'] == validar_entero(detalle_id)), None
+                (d for d in prestamo['detalles'] if d['id_detalle'] == validar_entero(id_detalle)), None
             )
             if detalle is None:
                 raise NoEncontrado('El bien no pertenece al préstamo.')
@@ -371,10 +371,10 @@ class ServicioAplicacionPrestamo:
                 prestamo, detalle, cuenta['dni_persona'], motivo
             )
 
-    def registrar_vencimientos_de_prestamos(self, actor):
+    def registrar_vencimientos_de_prestamos(self, id_usuario_operador):
         with self.repositorio.transaccion() as operacion:
             cuenta = validar_permiso(
-                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'PRESTAMOS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'PRESTAMOS_GESTIONAR'
             )
         self.procesar_prestamos_vencidos(cuenta['dni_persona'])
 

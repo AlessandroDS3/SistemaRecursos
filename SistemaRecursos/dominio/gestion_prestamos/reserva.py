@@ -17,7 +17,7 @@ from dominio.gestion_personas_usuarios.persona import (
     PersonaParaPrestamo,
     validar_elegibilidad_del_solicitante,
 )
-from dominio.gestion_prestamos.prestamo import validar_integrantes
+from dominio.gestion_prestamos.prestamo import validar_participantes_adicionales
 
 
 class EstadoReserva(Codigo):
@@ -168,8 +168,8 @@ class Reserva:
         if requerida - ahora > ANTICIPACION_MAXIMA:
             raise ValueError('Puedes reservar con un máximo de 7 días de anticipación.')
         documento = validar_dni(documento)
-        participantes = validar_integrantes(
-            documento, datos.get('participantes', []), datos.get('tipo_prestamo', 'INDIVIDUAL'),
+        participantes = validar_participantes_adicionales(
+            documento, datos.get('participantes', []), datos.get('tipo_reserva', 'INDIVIDUAL'),
         )
         return cls(
             dni_persona=documento,
@@ -243,7 +243,7 @@ class Reserva:
 def validar_solicitante_y_recurso_para_reserva(
     reserva: Reserva, contexto: DatosParaValidarReserva, comprobar_duplicada: bool = False
 ) -> PersonaParaPrestamo:
-    persona = validar_integrante_de_reserva(contexto)
+    persona = validar_participante_de_reserva(contexto)
     if not contexto.existe_recurso:
         raise NoEncontrado('Recurso inexistente.')
     if contexto.permite_salida is None:
@@ -255,7 +255,7 @@ def validar_solicitante_y_recurso_para_reserva(
     return persona
 
 
-def validar_integrante_de_reserva(contexto: DatosParaValidarReserva) -> PersonaParaPrestamo:
+def validar_participante_de_reserva(contexto: DatosParaValidarReserva) -> PersonaParaPrestamo:
     persona = validar_elegibilidad_del_solicitante(contexto.persona)
     if contexto.bloqueado:
         raise Conflicto(f'{persona["nombres"]} {persona["apellidos"]} tiene bienes vencidos o una sanción activa.')

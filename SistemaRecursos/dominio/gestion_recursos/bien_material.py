@@ -70,7 +70,7 @@ class BienMaterial:
         self.id_recurso = validar_entero(self.id_recurso, 'Recurso')
         self.estado = EstadoBien(self.estado)
         self.codigo_inventario = validar_texto(self.codigo_inventario, 'Código de inventario', 40, True)
-        self.numero_serie = validar_texto(self.numero_serie, 'Serie del fabricante', 60)
+        self.numero_serie = validar_texto(self.numero_serie, 'Número de serie', 60)
         self.ubicacion = validar_texto(self.ubicacion, 'Ubicación', 120)
         self.descripcion_bien = validar_texto(self.descripcion_bien, 'Descripción', 255) or None
         if self.fecha_adquisicion in ('', None):

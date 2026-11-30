@@ -97,7 +97,7 @@ class InterfazPrestamosTest(unittest.TestCase):
 
     def test_listado_recibir_depende_de_pendientes_no_devueltos(self):
         base=dict(id_prestamo=4,solicitante='Ana',dni_persona='20000002',tipo_prestamo='INDIVIDUAL',
-                  fecha_entrega=AHORA,fecha_limite=None,total_bienes=2,devueltos=0)
+                  fecha_entrega=AHORA,proxima_fecha_limite_devolucion=None,total_bienes=2,devueltos=0)
         filas=[dict(base,id_prestamo=4,estado_actual='REGULARIZADO',pendientes=0),
                dict(base,id_prestamo=5,estado_actual='VENCIDO',pendientes=1)]
         with patch.object(self.servicios['prestamos'],'consultar_prestamos',return_value=filas):

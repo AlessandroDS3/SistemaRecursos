@@ -169,7 +169,7 @@ document.querySelectorAll('[data-ampliacion-previa]').forEach(formulario => {
     }
     const actual = new AbortController();
     solicitud = actual;
-    const parametros = new URLSearchParams({cantidad, unidad:formulario.elements.unidad.value, fecha_actual:formulario.elements.fecha_actual.value, solicitud:propia ? '1' : '0'});
+    const parametros = new URLSearchParams({cantidad, unidad:formulario.elements.unidad.value, fecha_limite_anterior:formulario.elements.fecha_limite_anterior.value, solicitud:propia ? '1' : '0'});
     resultado.textContent = 'Consultando la nueva fecha…';
     boton.disabled = true;
     try {
@@ -177,7 +177,7 @@ document.querySelectorAll('[data-ampliacion-previa]').forEach(formulario => {
       const datos = await respuesta.json();
       if (actual.signal.aborted || solicitud !== actual) return;
       if (!respuesta.ok) { resultado.textContent = datos.error || 'No se pudo calcular la ampliación.'; return; }
-      resultado.textContent = `Nueva fecha límite estimada: ${formato.format(new Date(datos.fecha))}. Se confirma al guardar.`;
+      resultado.textContent = `Nueva fecha límite de devolución estimada: ${formato.format(new Date(datos.fecha_limite_nueva))}. Se confirma al guardar.`;
       boton.disabled = impedimento;
     } catch (error) {
       if (error.name !== 'AbortError' && solicitud === actual) {

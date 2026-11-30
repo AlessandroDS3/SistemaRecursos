@@ -38,7 +38,7 @@
       {% if "estado" in reporte.filtros %}
         {{ selector_de_filtro('estado',reporte.etiqueta_estado,reporte.estados,filtro.estado) }}
       {% endif %}
-      {% for nombre, etiqueta in (('modalidad','Tipo de préstamo'),('tipo_persona','Tipo de persona' if filtro.tipo == 'personas' else 'Tipo de solicitante'),('cumplimiento','Cumplimiento')) if nombre in reporte.filtros %}
+      {% for nombre, etiqueta in (('tipo_prestamo','Tipo de préstamo'),('tipo_persona','Tipo de persona' if filtro.tipo == 'personas' else 'Tipo de solicitante'),('cumplimiento','Cumplimiento')) if nombre in reporte.filtros %}
         {{ selector_de_filtro(nombre,etiqueta,opciones_filtros[nombre],filtro[nombre]) }}
       {% endfor %}
       {% if 'id_categoria' in reporte.filtros %}
@@ -135,10 +135,10 @@
                   {% elif columna.formato == "persona" %}
                     {{ valor }}
                     <small>DNI: {{ fila.dni_persona }}</small>
-                    {% if fila.get("integrantes") %}
+                    {% if fila.get("participantes_adicionales") %}
                       <details>
-                        <summary>Integrantes</summary>
-                        <ul>{% for integrante in fila.integrantes.split('; ') %}<li>{{ integrante }}</li>{% endfor %}</ul>
+                        <summary>Otros participantes</summary>
+                        <ul>{% for participante in fila.participantes_adicionales.split('; ') %}<li>{{ participante }}</li>{% endfor %}</ul>
                       </details>
                     {% endif %}
                   {% else %}

@@ -118,7 +118,7 @@ class RepositorioSQL:
 
     def consultar_historial_estado(self, entidad: str, identificador: int) -> list[FilaHistorialEstado]:
         return self.consultar_sql(
-            '''SELECT h.*,CONCAT(p.nombres,' ',p.apellidos) AS responsable
+            '''SELECT h.*,CONCAT(p.nombres,' ',p.apellidos) AS registrado_por
             FROM historial_estado h LEFT JOIN persona p ON p.dni=h.dni_responsable
             WHERE h.entidad=%s AND h.id_entidad=%s ORDER BY h.fecha DESC,h.id_historial_estado DESC''',
             (entidad, identificador),

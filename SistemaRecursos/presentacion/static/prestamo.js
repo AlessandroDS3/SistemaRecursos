@@ -11,7 +11,7 @@ if (formularioPrestamo) {
   const estadoSolicitante = document.getElementById("resultado-busqueda-persona");
   const indicacionBusqueda = estadoSolicitante.textContent.trim();
   const uso = document.getElementById("uso-bienes");
-  const modalidad = document.getElementById("modalidad");
+  const tipoPrestamo = document.getElementById("tipo-prestamo");
   const grupo = document.getElementById("grupo");
   const participantes = new Map();
   const bienesElegidos = new Map();
@@ -212,7 +212,7 @@ if (formularioPrestamo) {
     const autorizacion = formularioPrestamo.querySelector('[data-autorizacion-entrega]');
     if (autorizacion) {
       const participa = seleccionSolicitante.value === formularioPrestamo.dataset.operador
-        || (modalidad.querySelector('input:checked').value === 'GRUPAL' && participantes.has(formularioPrestamo.dataset.operador));
+        || (tipoPrestamo.querySelector('input:checked').value === 'GRUPAL' && participantes.has(formularioPrestamo.dataset.operador));
       autorizacion.hidden = !participa;
       autorizacion.querySelector('input').disabled = !participa;
       autorizacion.querySelector('input').required = participa;
@@ -237,9 +237,9 @@ if (formularioPrestamo) {
       !seleccionSolicitante.value || seleccionSolicitante.dataset.elegible !== 'true'
       || bienesElegidos.size === 0 || faltaPolitica || salidaNoPermitida || cerrado
       || [...bienesElegidos.values()].some(b => b.estado && b.estado !== 'DISPONIBLE')
-      || (modalidad.querySelector("input:checked").value === "GRUPAL" && [...participantes.values()].some(p => !p.elegible))
+      || (tipoPrestamo.querySelector("input:checked").value === "GRUPAL" && [...participantes.values()].some(p => !p.elegible))
       || !formularioPrestamo.elements.acepta_condiciones.checked
-      || (modalidad.querySelector("input:checked").value === "GRUPAL" && participantes.size === 0);
+      || (tipoPrestamo.querySelector("input:checked").value === "GRUPAL" && participantes.size === 0);
     mostrarBienesSeleccionados();
     actualizarResumenDelPrestamo();
     return faltaPolitica || salidaNoPermitida || cerrado;
@@ -251,11 +251,11 @@ if (formularioPrestamo) {
     if (nombre) solicitante = nombre.textContent;
     document.getElementById("resumen-persona").textContent = solicitante;
 
-    let textoModalidad = "Individual";
-    if (modalidad.querySelector("input:checked").value === "GRUPAL") {
-      textoModalidad = "Grupal";
+    let textoTipoPrestamo = "Individual";
+    if (tipoPrestamo.querySelector("input:checked").value === "GRUPAL") {
+      textoTipoPrestamo = "Grupal";
     }
-    document.getElementById("resumen-modalidad").textContent = textoModalidad;
+    document.getElementById("resumen-tipo-prestamo").textContent = textoTipoPrestamo;
     let textoUso = "Dentro de la institución";
     if (uso.querySelector("input:checked").value === "1") {
       textoUso = "Fuera de la institución";
@@ -282,7 +282,7 @@ if (formularioPrestamo) {
     oculto.value = bien.id_bien;
     const identidad = document.createElement("div");
     const nombre = document.createElement("strong");
-    nombre.textContent = bien.recurso_nombre;
+    nombre.textContent = bien.recurso;
     const codigo = document.createElement("small");
     codigo.textContent = bien.codigo_inventario;
     const encabezado = document.createElement("div");
@@ -430,9 +430,9 @@ if (formularioPrestamo) {
     boton.type = "button";
     boton.className = "resultado-prestamo resultado-bien";
     const nombre = document.createElement("strong");
-    nombre.textContent = bien.codigo_inventario + " · " + bien.recurso_nombre;
+    nombre.textContent = bien.codigo_inventario + " · " + bien.recurso;
     const detalle = document.createElement("small");
-    detalle.textContent = (bien.ubicacion || "Sin ubicación") + " · " + bien.recurso_nombre;
+    detalle.textContent = (bien.ubicacion || "Sin ubicación") + " · " + bien.recurso;
     const elegido = bienesElegidos.has(String(bien.id_bien));
     const accion = document.createElement("span");
     accion.textContent = "Agregar";
@@ -536,8 +536,8 @@ if (formularioPrestamo) {
     true
   );
   configurarBusquedaDeBienes();
-  modalidad.addEventListener("change", () => {
-    grupo.hidden = modalidad.querySelector("input:checked").value !== "GRUPAL";
+  tipoPrestamo.addEventListener("change", () => {
+    grupo.hidden = tipoPrestamo.querySelector("input:checked").value !== "GRUPAL";
     grupo.disabled = grupo.hidden;
     actualizarCondicionesDeEntrega();
   });
@@ -554,7 +554,7 @@ if (formularioPrestamo) {
       evento.preventDefault();
       document.getElementById("estado-bienes").textContent = "Selecciona los bienes.";
       document.getElementById("buscar-bien").focus();
-    } else if (modalidad.querySelector("input:checked").value === "GRUPAL" && participantes.size === 0) {
+    } else if (tipoPrestamo.querySelector("input:checked").value === "GRUPAL" && participantes.size === 0) {
       evento.preventDefault();
       document.getElementById("estado-participantes").textContent = "Agrega al menos otro participante.";
       document.getElementById("buscar-participante").focus();
@@ -577,18 +577,18 @@ if (formularioPrestamo) {
         if (!respuesta.ok) return null;
         return (await respuesta.json()).find(persona => persona.dni === dni);
       }
-      const responsable = previos.dni_persona?.[0];
-      if (responsable) {
-        const persona = await buscarPersonaPorDni(responsable);
+      const dniSolicitante = previos.dni_persona?.[0];
+      if (dniSolicitante) {
+        const persona = await buscarPersonaPorDni(dniSolicitante);
         if (persona) seleccionarSolicitante(persona);
       }
       const documentos = (previos.participantes || []).flatMap(valor => valor.split(',').map(d => d.trim())).filter(Boolean);
       for (const dni of documentos) {
         const persona = await buscarPersonaPorDni(dni);
-        if (persona && dni !== responsable) participantes.set(dni, persona);
+        if (persona && dni !== dniSolicitante) participantes.set(dni, persona);
       }
       mostrarParticipantesDelPrestamo();
-      grupo.hidden = modalidad.querySelector('input:checked').value !== 'GRUPAL';
+      grupo.hidden = tipoPrestamo.querySelector('input:checked').value !== 'GRUPAL';
       grupo.disabled = grupo.hidden;
       formularioPrestamo.elements.acepta_condiciones.checked = previos.acepta_condiciones?.includes('1') || false;
       actualizarCondicionesDeEntrega();

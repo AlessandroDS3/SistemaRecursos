@@ -34,16 +34,16 @@ class ServicioAplicacionPoliticaPrestamo:
     def consultar_limites_articulos(self):
         return self.repositorio.consultar_limites_articulos()
 
-    def registrar_politica_prestamo(self, datos, actor):
-        return self._guardar_nueva_version_de_politica(datos, actor)
+    def registrar_politica_prestamo(self, datos, id_usuario_operador):
+        return self._guardar_nueva_version_de_politica(datos, id_usuario_operador)
 
-    def editar_politica_prestamo(self, identificador, datos, actor):
-        return self._guardar_nueva_version_de_politica(datos, actor, validar_entero(identificador))
+    def editar_politica_prestamo(self, identificador, datos, id_usuario_operador):
+        return self._guardar_nueva_version_de_politica(datos, id_usuario_operador, validar_entero(identificador))
 
-    def _guardar_nueva_version_de_politica(self, datos, actor, identificador=None):
+    def _guardar_nueva_version_de_politica(self, datos, id_usuario_operador, identificador=None):
         politica = PoliticaPrestamo.desde_diccionario(dict(datos, vigente=True))
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'POLITICAS_GESTIONAR')
             if identificador is not None:
                 anterior = operacion.consultar_politica_prestamo(identificador, bloquear=True)
                 if anterior is None:
@@ -61,7 +61,7 @@ class ServicioAplicacionPoliticaPrestamo:
                 operacion.desactivar_politica_prestamo(anterior['id_politica'])
             return operacion.registrar_politica_prestamo(politica)
 
-    def guardar_horario_y_plazos_de_reserva(self, datos, actor):
+    def guardar_horario_y_plazos_de_reserva(self, datos, id_usuario_operador):
         requeridos = ('hora_apertura', 'hora_cierre', *ConfiguracionReservas.__dataclass_fields__)
         if any(campo not in datos for campo in requeridos):
             raise ValueError('Envía el horario y los cuatro campos de vencimiento juntos.')
@@ -88,10 +88,10 @@ class ServicioAplicacionPoliticaPrestamo:
             "unidad_retiro": plazos.unidad_retiro,
         }
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'POLITICAS_GESTIONAR')
             operacion.guardar_horario_y_plazos_de_reserva(valores)
 
-    def guardar_limites_articulos(self, cantidades, actor):
+    def guardar_limites_articulos(self, cantidades, id_usuario_operador):
         if set(cantidades) != set(TIPOS_PERSONA):
             raise ValueError('Indica el límite de bienes para cada tipo de persona.')
 
@@ -99,7 +99,7 @@ class ServicioAplicacionPoliticaPrestamo:
                    for tipo, cantidad in cantidades.items()]
         with self.repositorio.transaccion() as operacion:
             cuenta = validar_permiso(
-                operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR'
+                operacion.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'POLITICAS_GESTIONAR'
             )
             if cuenta['rol'] != 'ADMINISTRADOR':
                 raise PermissionError(
@@ -108,9 +108,9 @@ class ServicioAplicacionPoliticaPrestamo:
             for limite in limites:
                 operacion.guardar_limite_articulos(limite.tipo_persona, limite.maximo_articulos)
 
-    def eliminar_politica_prestamo(self, identificador, actor):
+    def eliminar_politica_prestamo(self, identificador, id_usuario_operador):
         with self.repositorio.transaccion() as operacion:
-            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(actor)), 'POLITICAS_GESTIONAR')
+            validar_permiso(operacion.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'POLITICAS_GESTIONAR')
             identificador = validar_entero(identificador)
             if operacion.consultar_politica_prestamo(identificador, bloquear=True) is None:
                 raise NoEncontrado('Política inexistente.')

@@ -123,7 +123,7 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
             d.fecha_devolucion,d.fecha_regularizacion,
             {participacion} AS operador_participa,
             CONCAT(p.nombres,' ',p.apellidos) AS solicitante,
-            CONCAT(pr.nombres,' ',pr.apellidos) AS responsable_resolucion
+            CONCAT(pr.nombres,' ',pr.apellidos) AS resuelto_por
             FROM solicitud_ampliacion s
             JOIN detalle_prestamo d ON d.id_detalle=s.id_detalle
             JOIN prestamo prestamo ON prestamo.id_prestamo=d.id_prestamo
@@ -168,7 +168,7 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
         filas = self.consultar_sql(sql + ' ORDER BY s.id_solicitud LIMIT 200', parametros)
         return [fila['id_detalle'] for fila in filas]
 
-    def rechazar_pendiente_del_detalle(self, identificador: int, actor: str | None = None) -> bool:
+    def rechazar_pendiente_del_detalle(self, identificador: int, dni_operador: str | None = None) -> bool:
         detalle = self.consultar_sql(
             '''SELECT d.*,b.estado AS estado_bien FROM detalle_prestamo d
             JOIN bien_material b ON b.id_bien=d.id_bien WHERE d.id_detalle=%s FOR UPDATE''',
@@ -184,10 +184,10 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
         motivo = solicitud.causa_de_rechazo(DetallePrestamo.desde_diccionario(detalle), ahora)
         if motivo is None:
             return False
-        self.resolver_solicitud_ampliacion(solicitud.rechazar(ahora, motivo, actor))
+        self.resolver_solicitud_ampliacion(solicitud.rechazar(ahora, motivo, dni_operador))
         self.registrar_historial_estado(
-            'PRESTAMO', solicitud.id_prestamo, None, 'SOLICITUD_RECHAZADA', actor,
-            f'Solicitud #{solicitud.id_solicitud} rechazada automáticamente. {motivo}',
+            'PRESTAMO', solicitud.id_prestamo, None, 'SOLICITUD_RECHAZADA', dni_operador,
+            f'Solicitud de ampliación #{solicitud.id_solicitud} rechazada automáticamente. {motivo}',
             datos=dict(evento='RECHAZO_AUTOMATICO_AMPLIACION', id_solicitud=solicitud.id_solicitud,
                        id_detalle=identificador, motivo=motivo),
         )
@@ -202,4 +202,4 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
             (detalle.fecha_limite_devolucion, detalle.ampliado, detalle.id_detalle, anterior),
         )
         if self._cursor.rowcount != 1:
-            raise Conflicto('El plazo cambió. Recarga el préstamo.')
+            raise Conflicto('La fecha límite de devolución cambió. Recarga el préstamo.')

@@ -57,12 +57,12 @@
           <tr>
             <td>{{ h.fecha|fecha }}</td>
             <td>
-              {{ h.estado_anterior or 'Inicio' }}
+              {{ h.estado_anterior|etiqueta_codigo if h.estado_anterior else 'Inicio' }}
               →
-              {{ h.estado_nuevo }}
+              {{ h.estado_nuevo|etiqueta_codigo }}
             </td>
             <td>{{ h.observacion or '' }}{% if h.entregado_a %}<small>Entregado a: {{ h.entregado_a }}</small>{% endif %}</td>
-            <td>{{ h.responsable or 'Sistema' }}</td>
+            <td>{{ h.registrado_por or 'Sistema' }}</td>
           </tr>
         {% else %}
           <tr>

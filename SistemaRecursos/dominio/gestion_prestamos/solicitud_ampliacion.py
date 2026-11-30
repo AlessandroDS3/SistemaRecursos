@@ -89,6 +89,6 @@ def validar_solicitud_ampliacion_pendiente(fila: dict | None) -> SolicitudAmplia
     return solicitud
 
 
-def validar_titular_del_prestamo_para_ampliacion(responsable: str, documento: str) -> None:
-    if responsable != documento:
-        raise PermissionError('Solo la persona responsable del préstamo puede pedir una ampliación.')
+def validar_solicitante_del_prestamo_para_ampliacion(dni_solicitante: str, dni_operador: str) -> None:
+    if dni_solicitante != dni_operador:
+        raise PermissionError('Solo el solicitante del préstamo puede pedir una ampliación.')
