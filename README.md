@@ -1,101 +1,94 @@
 # Sistema de préstamos de recursos
 
-> [Guía de instalación](docs/GUIA_INSTALACION.md) · [Manual por rol](docs/MANUAL_POR_ROL.md).
-> En Windows, `run.ps1` prepara el entorno e inicia el sistema.
+Aplicación web para la gestión de recursos, préstamos, reservas, devoluciones, sanciones y reportes de la Escuela Profesional de Ciencia de la Computación de la UNSA. Desarrollada en Python, Flask y MySQL.
 
-Aplicación en Python, Flask y MySQL. Esta rama contiene los archivos necesarios
-para ejecutar el sistema: código, plantillas, estilos, imágenes de la interfaz,
-dependencias, script de arranque y SQL.
+## Requisitos
 
-## Arranque
+- Python 3.10 o superior.
+- MySQL 8.0.16 o superior.
+- Navegador web.
 
-Requisitos: Python 3.10 o superior y MySQL 8.
+## Instalación
 
-1. Para una instalación nueva, importa `SistemaRecursos/sql/datos_prueba.sql`.
-   La aplicación usa por defecto la base `prestamos_escuela_pruebas`.
-   `schema.sql` contiene el esquema vacío para preparar una base sin datos de demostración.
-2. Abre PowerShell y ejecuta:
+### 1. Base de datos
+
+Abre y ejecuta el archivo `SistemaRecursos/sql/schema.sql` en MySQL Workbench. Este archivo crea la base de datos `prestamos_escuela` y sus tablas.
+
+### 2. Instalación de dependencias
+
+Desde PowerShell, ingresa al directorio de la aplicación y crea el entorno virtual:
 
 ```powershell
 cd SistemaRecursos
+py -3 -m venv ..\.venv
+..\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### 3. Configuración de MySQL
+
+Completa los datos de conexión en PowerShell:
+
+```powershell
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = '3306'
+$env:DB_USER = 'root'
+$env:DB_PASSWORD = 'TU_CONTRASEÑA'
+$env:DB_NAME = 'prestamos_escuela'
+```
+
+### 4. Creación del primer administrador
+
+En MySQL Workbench, selecciona la base de datos:
+
+```sql
+USE prestamos_escuela;
+```
+
+Abre `SistemaRecursos/sql/crear_administrador.sql` y sustituye su bloque inicial de datos por los de la persona que administrará el sistema. Por ejemplo, para un estudiante:
+
+```sql
+SET NAMES utf8mb4;
+SET @admin_dni = 'TU_DNI';
+SET @admin_usuario = 'TU_USUARIO';
+SET @admin_persona = JSON_OBJECT(
+    'tipo', 'ESTUDIANTE',
+    'nombres', 'TUS_NOMBRES',
+    'apellidos', 'TUS_APELLIDOS',
+    'correo', 'TU_CORREO',
+    'cui', 'TU_CUI'
+);
+```
+
+El DNI y el CUI deben tener ocho dígitos. El nombre de usuario admite de 3 a 50 letras, números, puntos, guiones o guiones bajos. Si la persona ya está registrada y activa, utiliza su DNI y establece `@admin_persona = NULL`.
+
+Ejecuta el archivo completo, incluido el procedimiento y su llamada final. Solo permite crear el primer administrador cuando todavía no existen cuentas. El resultado muestra un código de activación válido durante 24 horas. Una vez iniciado el sistema, ingresa a **Activar cuenta** para establecer la contraseña.
+
+## Arranque
+
+Ejecuta los comandos desde el directorio `SistemaRecursos`, en la misma sesión de PowerShell donde configuraste la conexión.
+
+### Desde app.py
+
+Con las dependencias instaladas y la conexión a MySQL configurada, ejecuta:
+
+```powershell
+..\.venv\Scripts\python.exe app.py
+```
+
+### Desde run.ps1
+
+También puedes iniciar el sistema mediante el script de PowerShell:
+
+```powershell
 .\run.ps1
 ```
 
-`run.ps1` crea `.venv` e instala las dependencias al preparar el entorno. Solicita
-la contraseña de MySQL si `DB_PASSWORD` no está definida. Si cambia `requirements.txt`,
-actualiza el entorno con `..\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
-Puedes definir `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME` en PowerShell
-antes de ejecutar el lanzador.
+El script prepara el entorno virtual, instala las dependencias si es necesario y solicita la contraseña de MySQL si no está definida.
 
-Abre http://127.0.0.1:5001. Los reportes permiten descargar CSV y PDF respetando los filtros.
-El repositorio de reportes ejecuta las consultas de la aplicación. El archivo
-`SistemaRecursos/sql/reportes_consultas_aplicacion.sql` contiene consultas de referencia.
+Ambas formas de arranque inician la aplicación web y la revisión automática de vencimientos.
 
-### Instalación sin datos de demostración
+## Acceso al sistema
 
-Importa `SistemaRecursos/sql/schema.sql` y configura la conexión a MySQL. Desde
-`SistemaRecursos`, puedes consultar cómo crear la primera cuenta. Si la persona
-ya está registrada y activa, basta con su DNI y un nombre de usuario.
+Abre en el navegador:
 
-```powershell
-$env:DB_NAME = 'prestamos_escuela'
-..\.venv\Scripts\python.exe -m herramientas.crear_administrador --help
-```
-
-La [guía de instalación](docs/GUIA_INSTALACION.md#23-crear-el-administrador-con-schemasql)
-incluye el comando completo. Con la conexión configurada, inicia la web y las revisiones
-con `..\.venv\Scripts\python.exe app.py`.
-
-## Roles fijos
-
-El sistema tiene tres roles: `USUARIO`, `ENCARGADO_PRESTAMOS` y `ADMINISTRADOR`.
-Sus permisos están definidos en `SistemaRecursos/dominio/gestion_personas_usuarios/rol.py`
-y se muestran en **Personas → Editar cuenta y rol**. El administrador asigna los roles
-a las cuentas y cada rol aplica los permisos definidos en el código.
-
-## Sanciones por gravedad
-
-En **Sanciones → Configurar plazos**, el administrador configura la leve
-(14 días iniciales), la grave (180 días como referencia inicial del semestre) y
-la espera adicional para revisar posibles pérdidas (7 días iniciales). Cada
-sanción conserva una copia de estos valores. Cambiarlos no modifica sanciones anteriores.
-
-- **Leve:** se genera por retraso, sin tolerancia automática. Después de recibir
-  el bien, el encargado puede levantarla anticipadamente con justificación.
-- **Grave:** el encargado confirma pérdida, daño, salida no autorizada o falta
-  de custodia. El sistema la marca como cumplida cuando termina el plazo y el bien
-  está regularizado. Un administrador puede levantarla antes, con justificación,
-  después de la regularización.
-- **Muy grave:** solo el administrador puede aplicarla y rehabilitarla, después
-  de regularizar el incidente. No vence automáticamente.
-
-La revisión automática se ejecuta cada 30 segundos. Tanto `run.ps1` como
-`python app.py` inician la web y ejecutan la revisión en un hilo en segundo plano.
-Cumple leves y graves únicamente si terminó su periodo y el bien fue regularizado.
-Los posibles casos de pérdida o custodia se muestran como alertas para revisión;
-el tiempo transcurrido no confirma una pérdida ni aplica una muy grave.
-Elevar una sanción inicia el periodo del nuevo nivel desde su confirmación.
-Los préstamos grupales conservan la aplicación a todos los participantes.
-
-La reparación, recuperación o reposición se acepta desde la ficha de sanción.
-Una reposición requiere equivalencia verificada y un código de inventario nuevo;
-el original conserva su estado y el pendiente se cierra sin registrar una falsa devolución.
-Los accesorios que deban controlarse por separado se registran y entregan como
-bienes individuales, usando el inventario existente.
-
-Se mantienen cuatro capas: reglas en `dominio`, transacciones y casos de uso en
-`servicios`, SQL en `repositorio` y rutas/formularios en `presentacion`.
-
-## Cómo seguir una operación
-
-La [descripción y requisitos](docs/DESCRIPCION_Y_REQUISITOS.md#8-implementación-capas-y-módulos)
-explica las capas, los módulos y la colaboración durante una entrega. El
-[manual por rol](docs/MANUAL_POR_ROL.md) describe las operaciones disponibles y la
-[guía de instalación](docs/GUIA_INSTALACION.md) explica la preparación y el arranque.
-
-## Pruebas
-
-Pruebas desde `SistemaRecursos`: `..\.venv\Scripts\python.exe -m unittest discover -s tests -v`.
-Para ejecutar también las pruebas MySQL, configura `TEST_MYSQL_PORT` y, si corresponde,
-`TEST_MYSQL_PASSWORD` para un servidor de pruebas. Cada caso crea y elimina su propia
-base `pruebas_sanciones_*`; no utiliza la base de la aplicación.
+[http://127.0.0.1:5001](http://127.0.0.1:5001)
