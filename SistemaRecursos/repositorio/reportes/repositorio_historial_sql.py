@@ -41,7 +41,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
             (termino,) * 4,
         )
 
-    def consultar_historial(self, filtro, solo_prestamos=False):
+    def consultar_historial(self, filtro, historial_propio=False):
         resultado = dict(
             sujeto=None,
             coincidencias=[],
@@ -60,7 +60,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
         por_bien = filtro.tipo == 'historial_bien'
         valor = filtro.codigo_inventario if por_bien else filtro.dni_persona
         if not valor:
-            if filtro.q and not solo_prestamos:
+            if filtro.q and not historial_propio:
                 resultado['coincidencias'] = self._buscar_personas_o_bienes_del_historial(filtro)
             return resultado
         if por_bien:
@@ -84,24 +84,20 @@ class RepositorioHistorialSQL(RepositorioSQL):
         if sujeto is None:
             raise NoEncontrado('No se encontró el bien o la persona seleccionada.')
         resultado['sujeto'] = sujeto
-        resultado['dni_consultado'] = valor if not por_bien and not solo_prestamos else None
+        resultado['dni_consultado'] = valor if not por_bien and not historial_propio else None
         if por_bien:
             alcance, parametros = 'd.id_bien=%s', (sujeto['id_bien'],)
-            alcance_prestamo = '''EXISTS (SELECT 1 FROM detalle_prestamo dp
-                WHERE dp.id_prestamo=p.id_prestamo AND dp.id_bien=%s)'''
         else:
             alcance, parametros = ALCANCE_PERSONA, (valor, valor)
-            alcance_prestamo = alcance
 
         alcance_personal, parametros_personales = alcance, parametros
-        if not por_bien and not solo_prestamos:
+        if not por_bien and not historial_propio:
             alcance = f"""({ALCANCE_PERSONA} OR p.dni_encargado=%s
                 OR EXISTS (SELECT 1 FROM detalle_prestamo x WHERE x.id_prestamo=p.id_prestamo
                     AND x.dni_encargado_devolucion=%s)
                 OR EXISTS (SELECT 1 FROM solicitud_ampliacion a JOIN detalle_prestamo x ON x.id_detalle=a.id_detalle
                     WHERE x.id_prestamo=p.id_prestamo AND a.dni_resolucion=%s))"""
             parametros = (valor,) * 5
-            alcance_prestamo = alcance
 
         resultado['prestamos'] = self.consultar_sql(
             f'''SELECT d.*,p.fecha_entrega,
@@ -128,10 +124,14 @@ class RepositorioHistorialSQL(RepositorioSQL):
             parametros,
         )
 
-        alcance_evento, parametros_evento = (alcance_prestamo if por_bien else alcance_personal), parametros_personales
-        if not por_bien and not solo_prestamos:
+        alcance_evento, parametros_evento = alcance_personal, parametros_personales
+        if not por_bien and not historial_propio:
             alcance_evento = f'({alcance_personal} OR h.dni_responsable=%s OR h.dni_objetivo=%s)'
             parametros_evento += (valor, valor)
+        alcance_historial_prestamo = alcance_evento
+        if por_bien:
+            alcance_historial_prestamo = '''EXISTS (SELECT 1 FROM detalle_prestamo dp
+                WHERE dp.id_prestamo=p.id_prestamo AND dp.id_bien=%s)'''
         resultado['historial_prestamos'] = self.consultar_sql(
             f'''SELECT h.*,
             p.id_prestamo,p.dni_persona,p.tipo_prestamo,
@@ -146,15 +146,11 @@ class RepositorioHistorialSQL(RepositorioSQL):
                 AND EXISTS (SELECT 1 FROM detalle_prestamo origen
                     WHERE origen.id_detalle=solicitud.id_detalle AND origen.id_prestamo=p.id_prestamo)
                 AND solicitud.id_solicitud=CAST(REGEXP_SUBSTR(REGEXP_SUBSTR(h.observacion, '^Solicitud( de ampliación)? #[0-9]+'), '[0-9]+$') AS UNSIGNED)
-            WHERE h.entidad='PRESTAMO' AND {alcance_evento}
+            WHERE h.entidad='PRESTAMO' AND {alcance_historial_prestamo}
             ORDER BY h.fecha,h.id_historial_estado''',
             parametros_evento,
         )
 
-        alcance_evento, parametros_evento = alcance_personal, parametros_personales
-        if not por_bien and not solo_prestamos:
-            alcance_evento = f'({alcance_personal} OR h.dni_responsable=%s OR h.dni_objetivo=%s)'
-            parametros_evento += (valor, valor)
         resultado['rectificaciones_devolucion'] = self.consultar_sql(
             f'''SELECT h.*,d.id_detalle,{CONTEXTO_DETALLE},
             CONCAT(reg.nombres,' ',reg.apellidos) AS registrado_por,
@@ -167,10 +163,6 @@ class RepositorioHistorialSQL(RepositorioSQL):
             parametros_evento,
         )
 
-        alcance_evento, parametros_evento = alcance_personal, parametros_personales
-        if not por_bien and not solo_prestamos:
-            alcance_evento = f'({alcance_personal} OR h.dni_responsable=%s OR h.dni_objetivo=%s)'
-            parametros_evento += (valor, valor)
         resultado['incidencias_historicas'] = self.consultar_sql(
             f'''SELECT h.*,{CONTEXTO_DETALLE},
             h.datos->>'$.id_incidencia' AS id_incidencia,h.datos->>'$.causa' AS causa,
@@ -189,7 +181,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
             parametros_personales,
         )
         resultado['sanciones_administradas'] = []
-        if not por_bien and not solo_prestamos:
+        if not por_bien and not historial_propio:
             resultado['sanciones_administradas'] = self.consultar_sql(
                 f"""SELECT s.*,{CONTEXTO_DETALLE},
                 CONCAT(lev.nombres,' ',lev.apellidos) AS cerrado_por,
@@ -198,10 +190,6 @@ class RepositorioHistorialSQL(RepositorioSQL):
                 LEFT JOIN persona lev ON lev.dni=s.dni_cierre
                 LEFT JOIN persona reg ON reg.dni=s.dni_regularizacion
                 WHERE s.dni_regularizacion=%s OR s.dni_cierre=%s""", (valor, valor))
-        alcance_evento, parametros_evento = alcance_personal, parametros_personales
-        if not por_bien and not solo_prestamos:
-            alcance_evento = f'({alcance_personal} OR h.dni_responsable=%s OR h.dni_objetivo=%s)'
-            parametros_evento += (valor, valor)
         resultado['historial_sanciones'] = self.consultar_sql(
             f'''SELECT h.*,
             s.id_sancion,{CONTEXTO_DETALLE},
@@ -228,7 +216,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
                 ORDER BY h.fecha,h.id_historial_estado''',
                 parametros,
             )
-        if not solo_prestamos:
+        if not historial_propio:
             condicion = ('linea.id_bien=%s' if por_bien else
                          '(re.dni_persona=%s OR JSON_CONTAINS(re.participantes,JSON_QUOTE(%s)))')
             seleccion = (sujeto['id_bien'],) if por_bien else (valor, valor)
@@ -262,7 +250,7 @@ class RepositorioHistorialSQL(RepositorioSQL):
                 WHERE {condicion_historial} ORDER BY h.fecha,h.id_historial_estado''',
                 seleccion,
             )
-        if not solo_prestamos:
+        if not historial_propio:
             condicion_ampliacion = 'd.id_bien=%s' if por_bien else f'({ALCANCE_PERSONA} OR a.dni_solicitante=%s OR a.dni_resolucion=%s)'
             resultado['ampliaciones'] = self.consultar_sql(
                 f"""SELECT a.*, {CONTEXTO_DETALLE},

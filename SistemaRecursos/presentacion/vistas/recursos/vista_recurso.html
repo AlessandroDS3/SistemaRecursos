@@ -36,7 +36,7 @@
           Disponibilidad<select name="solo_disponibles">
           <option value="">Todos</option>
           <option value="1"
-                  {% if request.args.get('solo_disponibles')=='1' %}selected{% endif %}>Con bienes disponibles</option>
+                  {% if solo_disponibles %}selected{% endif %}>Con bienes disponibles</option>
           </select>
         </label>
       </div>

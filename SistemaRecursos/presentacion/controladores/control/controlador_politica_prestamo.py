@@ -7,6 +7,14 @@ from presentacion.formularios import recuperar_formulario_tras_error
 RUTA_POLITICAS = 'politicas.consultar_politicas_prestamo'
 
 
+def _leer_datos_de_politica(formulario):
+    datos = formulario.to_dict()
+    permiso = datos.get('permite_salida', '')
+    if permiso not in ('', '0', '1'):
+        raise ValueError('Permiso de salida inválido.')
+    return dict(datos, permite_salida=permiso == '1')
+
+
 class ControladorPoliticaPrestamo:
     def __init__(self, servicio, recursos):
         self.servicio, self.recursos = servicio, recursos
@@ -69,7 +77,7 @@ class ControladorPoliticaPrestamo:
     def registrar_politica_prestamo(self):
         if request.method == 'POST':
             self.servicio.registrar_politica_prestamo(
-                request.form.to_dict(), g.usuario.id_usuario
+                _leer_datos_de_politica(request.form), g.usuario.id_usuario
             )
             flash('Política registrada.')
             return redirect(url_for(RUTA_POLITICAS))
@@ -80,7 +88,7 @@ class ControladorPoliticaPrestamo:
     def editar_politica_prestamo(self, identificador):
         if request.method == 'POST':
             self.servicio.editar_politica_prestamo(
-                identificador, request.form.to_dict(), g.usuario.id_usuario
+                identificador, _leer_datos_de_politica(request.form), g.usuario.id_usuario
             )
             flash('Política actualizada.')
             return redirect(url_for(RUTA_POLITICAS))

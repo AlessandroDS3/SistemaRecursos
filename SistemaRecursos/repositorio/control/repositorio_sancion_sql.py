@@ -53,7 +53,7 @@ class RepositorioSancionSQL(RepositorioSQL):
 
     def consultar_detalle_sancion(self, identificador, bloquear=False):
         fila = self.consultar_sql(
-            'SELECT ' + CAMPOS + ''', reposicion.id_recurso AS id_recurso_reposicion,
+            'SELECT ' + CAMPOS + ''', d.dni_encargado_devolucion, reposicion.id_recurso AS id_recurso_reposicion,
             reposicion.codigo_inventario AS codigo_inventario_reposicion,
             reposicion.identificador_sistema AS identificador_sistema_reposicion ''' + TABLAS + '''
             LEFT JOIN bien_material reposicion ON reposicion.id_bien=s.id_bien_reposicion
@@ -149,7 +149,7 @@ class RepositorioSancionSQL(RepositorioSQL):
             AND NOT EXISTS({sanciones})
             ORDER BY d.id_prestamo,d.id_detalle LIMIT 100''')
 
-    def consultar_sanciones_activas_para_revision(self):
+    def consultar_sanciones_para_registrar_cumplimiento(self):
         return self.consultar_sql('''SELECT d.id_prestamo,s.id_sancion FROM sancion s
             JOIN detalle_prestamo d ON d.id_detalle=s.id_detalle
             WHERE s.estado='ACTIVA' AND s.gravedad<>'MUY_GRAVE'

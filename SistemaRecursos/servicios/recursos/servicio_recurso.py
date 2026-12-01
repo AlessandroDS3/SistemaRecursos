@@ -45,52 +45,52 @@ class ServicioAplicacionRecurso:
             ),
         )
 
-    def contar_bienes_disponibles(self) -> int:
-        return self.repositorio.contar_bienes_disponibles()
-
     def consultar_recurso(self, identificador: int) -> dict:
         fila = self.repositorio.consultar_recurso(validar_entero(identificador))
         if fila is None:
             raise NoEncontrado('Recurso inexistente.')
         return dict(fila, version=calcular_version_recurso(fila))
 
-    def registrar_recurso(self, datos: dict, id_usuario_operador: int) -> int:
-        return self._validar_y_guardar_recurso(datos, id_usuario_operador)
-
-    def editar_recurso(self, identificador: int, datos: dict, id_usuario_operador: int) -> int:
-        return self._validar_y_guardar_recurso(datos, id_usuario_operador, validar_entero(identificador))
-
-    def _validar_y_guardar_recurso(self, datos: dict, id_usuario_operador: int, identificador: int | None = None) -> int:
+    def registrar_recurso(
+        self, datos: dict, id_usuario_operador: int, *, datos_primer_bien: dict | None = None,
+    ) -> int:
         id_usuario_operador = validar_entero(id_usuario_operador)
         with self.repositorio.transaccion() as operacion:
             validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')
-            actual = None
-            if identificador is not None:
-                actual = operacion.consultar_recurso(identificador, bloquear=True)
-                if actual is None:
-                    raise NoEncontrado('Recurso inexistente.')
-                validar_version_vigente(datos.get('version'), calcular_version_recurso(actual))
-            valores = dict(actual or {})
-            valores.update(datos)
-            campos_recurso: dict = {campo: valores.get(campo) for campo in CAMPOS_RECURSO}
-            recurso = Recurso(**campos_recurso, id_recurso=identificador)
-            if operacion.consultar_categoria(recurso.id_categoria) is None:
-                raise ValueError('Categoría inexistente.')
-            if actual and recurso.id_categoria != actual['id_categoria'] and (
+            recurso = self._validar_recurso_y_categoria(operacion, datos)
+            id_recurso = operacion.guardar_recurso(recurso)
+            if datos_primer_bien is not None:
+                descriptivos = {
+                    campo: datos_primer_bien[campo] for campo in CAMPOS_DESCRIPTIVOS_BIEN if campo in datos_primer_bien
+                }
+                bien = BienMaterial.desde_diccionario(descriptivos, id_recurso=id_recurso)
+                operacion.guardar_bien_material(bien)
+        return id_recurso
+
+    def editar_recurso(self, identificador: int, datos: dict, id_usuario_operador: int) -> int:
+        identificador, id_usuario_operador = validar_entero(identificador), validar_entero(id_usuario_operador)
+        with self.repositorio.transaccion() as operacion:
+            validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')
+            actual = operacion.consultar_recurso(identificador, bloquear=True)
+            if actual is None:
+                raise NoEncontrado('Recurso inexistente.')
+            validar_version_vigente(datos.get('version'), calcular_version_recurso(actual))
+            recurso = self._validar_recurso_y_categoria(operacion, actual | datos, id_recurso=identificador)
+            if recurso.id_categoria != actual['id_categoria'] and (
                 operacion.existe_prestamo_pendiente_del_recurso(identificador)
             ):
                 raise Conflicto('El recurso conserva su categoría mientras tenga bienes pendientes de devolución o regularización.')
-            id_recurso_guardado = operacion.guardar_recurso(recurso)
-            if identificador is None and (
-                datos.get('_primer_bien_opcional') != '1' or datos.get('agregar_primer_bien') == '1'
-            ):
-                descriptivos = {campo: datos[campo] for campo in CAMPOS_DESCRIPTIVOS_BIEN if campo in datos}
-                if datos.get('agregar_primer_bien') == '1' or any(
-                    str(valor).strip() for valor in descriptivos.values() if valor is not None
-                ):
-                    bien = BienMaterial.desde_diccionario(descriptivos, id_recurso=id_recurso_guardado)
-                    operacion.guardar_bien_material(bien)
-        return id_recurso_guardado
+            return operacion.guardar_recurso(recurso)
+
+    @staticmethod
+    def _validar_recurso_y_categoria(
+        operacion: IRepositorioRecurso, datos: dict, *, id_recurso: int | None = None,
+    ) -> Recurso:
+        campos = {campo: datos.get(campo) for campo in CAMPOS_RECURSO}
+        recurso = Recurso(**campos, id_recurso=id_recurso)
+        if operacion.consultar_categoria(recurso.id_categoria) is None:
+            raise ValueError('Categoría inexistente.')
+        return recurso
 
     def eliminar_recurso(self, identificador: int, id_usuario_operador: int) -> None:
         identificador, id_usuario_operador = validar_entero(identificador), validar_entero(id_usuario_operador)
@@ -119,13 +119,11 @@ class ServicioAplicacionRecurso:
             raise NoEncontrado('Categoría inexistente.')
         return dict(fila, version=calcular_version_categoria(fila))
 
-    def registrar_categoria(self, datos: dict, id_usuario_operador: int) -> int:
-        return self._validar_y_guardar_categoria(datos, id_usuario_operador)
-
-    def editar_categoria(self, identificador: int, datos: dict, id_usuario_operador: int) -> int:
-        return self._validar_y_guardar_categoria(datos, id_usuario_operador, validar_entero(identificador))
-
-    def _validar_y_guardar_categoria(self, datos: dict, id_usuario_operador: int, identificador: int | None = None) -> int:
+    def guardar_categoria(
+        self, datos: dict, id_usuario_operador: int, *, identificador: int | None = None,
+    ) -> int:
+        if identificador is not None:
+            identificador = validar_entero(identificador)
         id_usuario_operador = validar_entero(id_usuario_operador)
         with self.repositorio.transaccion() as operacion:
             validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')

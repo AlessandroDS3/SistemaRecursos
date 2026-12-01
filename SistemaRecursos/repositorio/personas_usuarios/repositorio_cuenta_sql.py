@@ -1,11 +1,10 @@
 """Persistencia de cuentas; los permisos y estados se deciden en servicios/dominio."""
 
-from dominio.compartido.validacion import Conflicto, NoEncontrado
 from repositorio.base_datos.base_sql import RepositorioSQL
 
 
-def consultar_y_bloquear_cuentas_para_edicion(repo) -> list[dict]:
-    """Bloquea cuentas y personas en orden de cuenta hasta terminar la transacción."""
+def consultar_cuentas_y_personas_con_bloqueo(repo) -> list[dict]:
+    #Bloquea cuentas y personas en orden de cuenta hasta terminar la transacción.
     return repo.consultar_sql('''SELECT u.id_usuario,u.dni_persona,u.nombre_usuario,
         u.contrasena_hash,u.debe_cambiar_clave,u.rol,u.estado_cuenta,
         p.estado AS estado_persona FROM usuario_sistema u JOIN persona p ON p.dni=u.dni_persona
@@ -38,7 +37,7 @@ class RepositorioCuentaSQL(RepositorioSQL):
         )
         return fila['id_usuario'] if fila else None
 
-    def consultar_cuenta_para_cambiar_clave(self, identificador: int) -> dict | None:
+    def consultar_cuenta_por_id_con_bloqueo(self, identificador: int) -> dict | None:
         return self.consultar_sql(
             '''SELECT u.id_usuario,u.dni_persona,u.nombre_usuario,u.rol,u.contrasena_hash,
                 u.debe_cambiar_clave,u.estado_cuenta,p.estado AS estado_persona
@@ -59,41 +58,12 @@ class RepositorioCuentaSQL(RepositorioSQL):
         )
 
     def consultar_cuentas_con_bloqueo(self) -> list[dict]:
-        return consultar_y_bloquear_cuentas_para_edicion(self)
+        return consultar_cuentas_y_personas_con_bloqueo(self)
 
     def cerrar_sesiones_de_cuenta(self, identificador):
         cerrar_sesiones_de_cuenta(self, identificador)
 
     def registrar_cuenta(self, documento: str, nombre: str, hash_clave: str) -> int:
-        return self._insertar_cuenta(documento, nombre, hash_clave, 'USUARIO')
-
-    def registrar_cuenta_administradora_inicial(
-        self, documento: str, nombre: str, hash_clave: str, *, persona_nueva=None,
-    ) -> int:
-        # La sesión conserva el bloqueo hasta después del commit y lo libera al cerrarse.
-        bloqueo = self.consultar_sql(
-            "SELECT GET_LOCK(SHA2(CONCAT(DATABASE(), ':primer_administrador'), 256), 5) AS obtenido",
-            una=True,
-        )
-        if bloqueo['obtenido'] != 1:
-            raise Conflicto('Hay otra inicialización en curso. Inténtalo de nuevo.')
-        if self.consultar_sql('SELECT id_usuario FROM usuario_sistema LIMIT 1 FOR UPDATE', una=True):
-            raise Conflicto('La base ya tiene cuentas. Gestiona los roles desde la aplicación.')
-
-        persona = self.consultar_persona_para_cuenta(documento, bloquear=True)
-        if persona is None:
-            if persona_nueva is None:
-                raise NoEncontrado('El DNI no está registrado. Indica los datos de la persona nueva.')
-            from repositorio.personas_usuarios.repositorio_persona_sql import RepositorioPersonaSQL
-
-            RepositorioPersonaSQL(self.conexion, self._cursor).guardar_persona(persona_nueva)
-        elif persona_nueva is not None:
-            raise Conflicto('El DNI ya está registrado. Usa el DNI existente sin datos de una persona nueva.')
-        elif persona['estado'] != 'ACTIVA':
-            raise ValueError('La persona debe estar activa para crear su cuenta.')
-        return self._insertar_cuenta(documento, nombre, hash_clave, 'ADMINISTRADOR')
-
-    def _insertar_cuenta(self, documento: str, nombre: str, hash_clave: str, rol: str) -> int:
         return self.insertar_fila_sql(
             'usuario_sistema',
             dict(
@@ -101,12 +71,12 @@ class RepositorioCuentaSQL(RepositorioSQL):
                 nombre_usuario=nombre,
                 contrasena_hash=hash_clave,
                 debe_cambiar_clave=True,
-                rol=rol,
+                rol='USUARIO',
                 estado_cuenta='ACTIVA',
             ),
         )
 
-    def guardar_cambios_cuenta(self, identificador: int, datos: dict) -> None:
+    def actualizar_cuenta(self, identificador: int, datos: dict) -> None:
         permitidos = {
             'nombre_usuario',
             'contrasena_hash',

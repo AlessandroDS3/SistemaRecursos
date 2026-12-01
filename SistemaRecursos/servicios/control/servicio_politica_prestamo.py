@@ -31,6 +31,29 @@ class ServicioAplicacionPoliticaPrestamo:
     def consultar_horario_y_plazos_de_reserva(self):
         return self.repositorio.consultar_horario_y_plazos_de_reserva() or {}
 
+    def consultar_condiciones_de_entrega(self):
+        configuracion = self.repositorio.consultar_horario_y_plazos_de_reserva()
+        horario = HorarioAtencion.desde_diccionario(configuracion) if configuracion else None
+        ahora = self.repositorio.consultar_fecha_actual()
+        impedimento = None
+        if horario is None:
+            impedimento = 'Configura el horario de atención.'
+        else:
+            try:
+                horario.obtener_cierre_si_hay_atencion(ahora)
+            except ValueError as error:
+                impedimento = str(error)
+        condiciones = []
+        for fila in self.repositorio.consultar_politicas_prestamo():
+            politica = PoliticaPrestamo.desde_diccionario(fila)
+            condiciones.append(dict(
+                tipo_persona=politica.tipo_persona, id_categoria=politica.id_categoria,
+                plazo_maximo=politica.plazo_maximo, unidad_plazo=politica.unidad_plazo,
+                permite_salida=politica.permite_salida,
+                fecha_limite=politica.calcular_fecha_limite_devolucion(ahora, horario) if impedimento is None else None,
+            ))
+        return impedimento, condiciones
+
     def consultar_limites_articulos(self):
         return self.repositorio.consultar_limites_articulos()
 

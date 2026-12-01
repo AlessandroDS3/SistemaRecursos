@@ -1,18 +1,21 @@
-{% if puede_regularizar %}
+{% if sancion.formas_de_regularizacion %}
+  {% set etiquetas = {
+    'RECUPERACION': 'Recuperación del original en buen estado',
+    'REPARACION': 'Reparación aceptada',
+    'REPOSICION': 'Reposición equivalente aceptada',
+    'VERIFICACION': 'Devolución y custodia verificadas'
+  } %}
   {% call dialogo_de_sancion('regularizar-sancion', 'Aceptar regularización', 'sanciones.regularizar_sancion') %}
     <form method="post" class="formulario" data-regularizacion action="{{ url_for('sanciones.regularizar_sancion', identificador=sancion.id_sancion, **contexto_sancion) }}">
       {{ campo_oculto_csrf() }}
       <strong>{{ sancion.recurso }} · {{ sancion.codigo_inventario }}</strong>
       <label>Tipo de regularización
         <select name="tipo_regularizacion" required>
-          {% if sancion.causa == 'PERDIDA' %}<option value="RECUPERACION">Recuperación del original en buen estado</option>{% endif %}
-          {% if sancion.causa == 'DANIO' and not caso_propio %}<option value="REPARACION">Reparación aceptada</option>{% endif %}
-          {% if sancion.causa in ('DANIO', 'PERDIDA') %}<option value="REPOSICION">Reposición equivalente aceptada</option>{% endif %}
-          {% if sancion.causa in ('CUSTODIA', 'SALIDA_NO_AUTORIZADA') %}<option value="VERIFICACION">Devolución y custodia verificadas</option>{% endif %}
+          {% for tipo in sancion.formas_de_regularizacion %}<option value="{{ tipo }}">{{ etiquetas[tipo] }}</option>{% endfor %}
         </select>
       </label>
       <label>Observación<textarea name="observacion" required maxlength="255"></textarea></label>
-      {% if sancion.causa == 'PERDIDA' %}
+      {% if 'RECUPERACION' in sancion.formas_de_regularizacion %}
         <label data-tipo-regularizacion="RECUPERACION">Código de inventario leído en el original
           <input name="codigo_recibido" maxlength="40" data-requerido>
         </label>
@@ -20,12 +23,12 @@
           <a href="{{ prestamo_url }}">la devolución en el préstamo</a>.
         </p>
       {% endif %}
-      {% if caso_propio %}
+      {% if sancion.caso_propio %}
         <label>N.º de autorización para recibir un bien propio o su reposición
           <input name="autorizacion" type="number" min="1" required>
         </label>
       {% endif %}
-      {% if sancion.causa in ('DANIO', 'PERDIDA') %}
+      {% if 'REPOSICION' in sancion.formas_de_regularizacion %}
         <fieldset data-tipo-regularizacion="REPOSICION">
           <legend>Datos del bien de reposición</legend>
           <p>Usa un bien equivalente con otro código de inventario.</p>
@@ -43,7 +46,7 @@
   {% endcall %}
 {% endif %}
 
-{% if puede_levantar %}
+{% if sancion.puede_levantar %}
   {% call dialogo_de_sancion('levantar-sancion', 'Levantar sanción', 'sanciones.levantar_sancion') %}
     <form method="post" class="formulario" action="{{ url_for('sanciones.levantar_sancion', identificador=sancion.id_sancion, **contexto_sancion) }}">
       {{ campo_oculto_csrf() }}
@@ -58,14 +61,14 @@
   {% endcall %}
 {% endif %}
 
-{% if puede_reevaluar %}
-  {% call dialogo_de_sancion('reevaluar-sancion', 'Reevaluar sanción #' ~ sancion.id_sancion, 'sanciones.evaluar_sancion') %}
+{% if sancion.opciones_reevaluacion %}
+  {% call dialogo_de_sancion('reevaluar-sancion', 'Reevaluar sanción #' ~ sancion.id_sancion, 'sanciones.reevaluar_sancion') %}
     <p>Causa actual: {{ texto_estado(sancion.causa) }} · Gravedad actual: {{ texto_estado(sancion.gravedad) }}</p>
-    {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.evaluar_sancion', identificador=sancion.id_sancion, **contexto_sancion), reevaluacion=true) }}
+    {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.reevaluar_sancion', identificador=sancion.id_sancion, **contexto_sancion), sancion.opciones_reevaluacion, reevaluacion=true) }}
   {% endcall %}
 {% endif %}
 
-{% if puede_anular %}
+{% if sancion.puede_anular %}
   {% call dialogo_de_sancion('anular-sancion', 'Anular sanción por error', 'sanciones.anular_sancion') %}
     <form method="post" class="formulario" action="{{ url_for('sanciones.anular_sancion', identificador=sancion.id_sancion, **contexto_sancion) }}">
       {{ campo_oculto_csrf() }}
@@ -77,7 +80,7 @@
   {% endcall %}
 {% endif %}
 
-{% if puede_recuperar %}
+{% if sancion.puede_recuperar %}
   {% call dialogo_de_sancion('recuperar-original', 'Registrar recuperación del original', 'sanciones.registrar_recuperacion_del_bien_original') %}
     <form method="post" class="formulario" action="{{ url_for('sanciones.registrar_recuperacion_del_bien_original', identificador=sancion.id_sancion, **contexto_sancion) }}">
       {{ campo_oculto_csrf() }}

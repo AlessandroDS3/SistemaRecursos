@@ -1,10 +1,12 @@
-from datetime import datetime, timezone
+from datetime import timezone
 from urllib.parse import parse_qsl, urlsplit
 from werkzeug.datastructures import MultiDict
 from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
 from presentacion.seguridad import requiere_permiso
-from presentacion.formularios import recuperar_formulario_tras_error
+from presentacion.formularios import leer_observaciones_de_entrega, recuperar_formulario_tras_error
 from presentacion.navegacion import obtener_url_del_detalle_de_prestamo, obtener_url_de_regreso_a_prestamos
+from dominio.compartido.validacion import validar_identificadores_seleccionados
+from dominio.gestion_prestamos.devolucion import Devolucion
 from dominio.gestion_prestamos.prestamo import FILTROS_ESTADO_PRESTAMO
 
 
@@ -34,6 +36,9 @@ class ControladorPrestamo:
         self.blueprint = Blueprint('prestamos', __name__, url_prefix='/prestamos')
         self.blueprint.add_url_rule(
             '/bienes', 'consultar_bienes_disponibles', self.consultar_bienes_disponibles
+        )
+        self.blueprint.add_url_rule(
+            '/condiciones-entrega', 'consultar_condiciones_de_entrega', self.consultar_condiciones_de_entrega,
         )
         for ruta, nombre, funcion, metodos in (
             ('', 'consultar_prestamos', self.consultar_prestamos, ['GET']),
@@ -104,18 +109,35 @@ class ControladorPrestamo:
         )
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
+    def consultar_condiciones_de_entrega(self):
+        impedimento, condiciones = self.politicas.consultar_condiciones_de_entrega()
+        for condicion in condiciones:
+            fecha = condicion['fecha_limite']
+            condicion['fecha_limite'] = fecha.replace(tzinfo=timezone.utc).isoformat() if fecha else None
+        respuesta = jsonify(impedimento=impedimento, politicas=condiciones)
+        respuesta.cache_control.no_store = True
+        return respuesta
+
+    @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self: self._mostrar_formulario_prestamo())
     def registrar_prestamo(self):
         if request.method == 'POST':
-            datos = request.form.to_dict()
-            datos.update(
-                bienes=request.form.getlist('bienes'),
+            formulario = request.form
+            datos = dict(
+                dni_persona=formulario.get('dni_persona'),
+                bienes=validar_identificadores_seleccionados(formulario.getlist('bienes')),
                 participantes=[
                     d.strip()
-                    for entrada in request.form.getlist('participantes')
+                    for entrada in formulario.getlist('participantes')
                     for d in entrada.split(',')
                     if d.strip()
                 ],
+                tipo_prestamo=formulario.get('tipo_prestamo', 'INDIVIDUAL'),
+                acepta_condiciones=formulario.get('acepta_condiciones') == '1',
+                salida_solicitada=formulario.get('salida_solicitada') == '1',
+                observaciones=formulario.get('observaciones'),
+                observaciones_por_bien=leer_observaciones_de_entrega(formulario),
+                autorizacion=formulario.get('autorizacion'),
             )
             identificador = self.servicio.registrar_prestamo(datos, g.usuario.id_usuario)
             flash('Préstamo registrado.')
@@ -150,7 +172,7 @@ class ControladorPrestamo:
                 if request.method == 'POST'
                 else []
             ),
-            politicas=self.politicas.consultar_politicas_prestamo(),
+            hay_politicas=bool(self.politicas.consultar_politicas_prestamo()),
             horario=self.politicas.consultar_horario_y_plazos_de_reserva(),
             recurso_contexto=recurso,
             cancelar_url=(
@@ -166,27 +188,36 @@ class ControladorPrestamo:
         return self.mostrar_ficha_del_prestamo(identificador)
 
     def mostrar_ficha_del_prestamo(self, identificador, *, vista_propia=False):
-        gestionar = not vista_propia and g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR')
-        prestamo = self.servicio.consultar_prestamo(identificador, g.usuario.dni, gestionar)
+        usuario = g.usuario
+        gestionar = not vista_propia and usuario.tiene_permiso('PRESTAMOS_GESTIONAR')
+        prestamo = self.servicio.consultar_prestamo(identificador, usuario.dni, gestionar)
+        solicitudes = self.ampliaciones.consultar_solicitudes_ampliacion(
+            estado=None, prestamo=identificador,
+        ) if self.ampliaciones else []
+        operaciones = self.servicio.operaciones_disponibles_del_prestamo(prestamo, solicitudes, usuario, gestionar=gestionar)
         return render_template(
             VISTA_PRESTAMO,
             modo='detalle',
-            prestamo=prestamo,
-            solicitudes=(
-                self.ampliaciones.consultar_solicitudes_ampliacion(estado=None, prestamo=identificador)
-                if self.ampliaciones
-                else []
-            ),
-            gestionar=gestionar,
-            ahora=datetime.now(timezone.utc).replace(tzinfo=None),
             volver=obtener_url_de_regreso_a_prestamos(),
+            **operaciones,
         )
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_prestamo(identificador))
     def registrar_devolucion(self, identificador):
-        datos = dict(request.form, detalles=request.form.getlist('detalles'))
-        self.servicio.registrar_devolucion(identificador, datos, g.usuario.id_usuario)
+        formulario = request.form
+        detalles = validar_identificadores_seleccionados(formulario.getlist('detalles'))
+        devoluciones = [
+            Devolucion(
+                id_detalle=detalle, condicion=formulario.get(f'condicion_{detalle}'),
+                observacion=formulario.get(f'observacion_{detalle}', ''),
+                evaluacion_danio=formulario.get(f'evaluacion_danio_{detalle}'),
+            )
+            for detalle in detalles
+        ]
+        self.servicio.registrar_devolucion(
+            identificador, devoluciones, g.usuario.id_usuario, autorizacion=formulario.get('autorizacion'),
+        )
         flash('Devolución registrada.')
         return redirect(obtener_url_del_detalle_de_prestamo(identificador))
 

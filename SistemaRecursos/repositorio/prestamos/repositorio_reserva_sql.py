@@ -179,7 +179,7 @@ class RepositorioReservaSQL(RepositorioSQL):
             self.insertar_fila_sql('detalle_reserva', dict(id_reserva=identificador, id_recurso=detalle.id_recurso))
         return identificador
 
-    def guardar_cambios_reserva(self, reserva: Reserva) -> None:
+    def guardar_estado_reserva(self, reserva: Reserva) -> None:
         self.ejecutar_escritura_sql(
             '''UPDATE reserva SET estado=%s,fecha_preparacion=%s,
             fecha_limite_vencimiento=%s,id_prestamo_ref=%s WHERE id_reserva=%s''',

@@ -10,7 +10,7 @@ from dominio.compartido.validacion import (
     NoEncontrado,
     validar_dni,
     validar_entero,
-    convertir_fecha_local_de_lima_a_utc,
+    normalizar_fecha_hora_utc,
     validar_texto,
 )
 from dominio.gestion_personas_usuarios.persona import (
@@ -110,8 +110,7 @@ def ventana_atencion_reserva(
     return 'FUTURA' if requerida > ahora else 'ABIERTA'
 
 
-def validar_recursos_de_reserva(datos: Mapping) -> list[int]:
-    lineas = datos.get('recursos', [(datos.get('id_recurso'), 1)])
+def validar_recursos_de_reserva(lineas) -> list[int]:
     if not isinstance(lineas, (list, tuple)) or not lineas:
         raise ValueError('Selecciona los bienes.')
     recursos: list[int] = []
@@ -160,9 +159,12 @@ class Reserva:
 
     @classmethod
     def crear(cls, datos: Mapping, documento: str, ahora: datetime) -> 'Reserva':
-        if datos.get('acepta_condiciones') != '1':
+        if datos.get('acepta_condiciones') is not True:
             raise ValueError('Confirma que revisaste el plazo y el permiso de salida del recurso.')
-        requerida = convertir_fecha_local_de_lima_a_utc(datos.get('fecha_requerida'))
+        fecha_requerida = datos.get('fecha_requerida')
+        if not isinstance(fecha_requerida, datetime):
+            raise ValueError('Introduce una fecha y hora válida.')
+        requerida = normalizar_fecha_hora_utc(fecha_requerida)
         if requerida <= ahora:
             raise ValueError('La reserva debe indicar una fecha futura.')
         if requerida - ahora > ANTICIPACION_MAXIMA:
@@ -173,10 +175,9 @@ class Reserva:
         )
         return cls(
             dni_persona=documento,
-            detalles=tuple(DetalleReserva(id_recurso=r) for r in validar_recursos_de_reserva(datos)),
+            detalles=tuple(DetalleReserva(id_recurso=r) for r in validar_recursos_de_reserva(datos.get('recursos'))),
             fecha_solicitud=ahora, fecha_requerida=requerida,
             observaciones=validar_texto(datos.get('observaciones'), 'Observaciones', 220),
-            salida_solicitada=datos.get('salida_solicitada') == '1',
             participantes=tuple(participantes),
         )
 
@@ -207,7 +208,7 @@ class Reserva:
         return ventana_atencion_reserva(self.fecha_requerida, self.fecha_limite_vencimiento, ahora)
 
     def validar_accion_reserva(self, accion: AccionReserva, ahora: datetime) -> None:
-        if self.estado not in ESTADOS_POR_ACCION[accion]:
+        if self.estado not in ESTADOS_POR_ACCION.get(accion, ()):
             if accion == 'cancelar':
                 raise Conflicto('La reserva ya no se puede cancelar.')
             raise Conflicto('El estado de la reserva no permite esta acción.')

@@ -1,9 +1,33 @@
 from dataclasses import dataclass
+import json
+
 from dominio.compartido.etiquetas import EVALUACIONES_DANIO
 from dominio.compartido.validacion import Conflicto, validar_entero, validar_texto
+from dominio.gestion_prestamos.prestamo import DetallePrestamo
 from dominio.gestion_recursos.bien_material import CondicionBien, EstadoBien
 
 EVENTO_DEVOLUCION = 'DEVOLUCION'
+
+
+def movimiento_confirma_devolucion(detalle: DetallePrestamo, movimiento: dict | None) -> bool:
+    if (not movimiento or detalle.fecha_devolucion is None or detalle.fecha_regularizacion is not None
+            or movimiento['estado_anterior'] not in (EstadoBien.PRESTADO, EstadoBien.PERDIDO)
+            or movimiento['estado_nuevo'] != detalle.estado_bien
+            or movimiento['fecha'] < detalle.fecha_devolucion):
+        return False
+    datos = movimiento.get('datos')
+    if isinstance(datos, str):
+        try:
+            datos = json.loads(datos)
+        except ValueError:
+            return False
+    return (
+        isinstance(datos, dict) and datos.get('evento') == EVENTO_DEVOLUCION
+        and datos.get('id_prestamo') == detalle.id_prestamo
+        and datos.get('id_detalle') == detalle.id_detalle
+        and datos.get('fecha_devolucion') == detalle.fecha_devolucion.isoformat()
+    )
+
 
 @dataclass(kw_only=True)
 class Devolucion:
@@ -30,11 +54,6 @@ class Devolucion:
     @property
     def estado_bien(self) -> EstadoBien:
         return EstadoBien.DISPONIBLE if self.condicion is CondicionBien.BUENO else EstadoBien.DANADO
-
-    @staticmethod
-    def validar_estado_del_bien(estado: EstadoBien):
-        if estado not in (EstadoBien.PRESTADO, EstadoBien.PERDIDO):
-            raise Conflicto('El inventario no corresponde a una entrega pendiente.')
 
     @staticmethod
     def validar_codigo_recibido(detalle, valor):

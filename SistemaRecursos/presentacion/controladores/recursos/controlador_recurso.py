@@ -1,8 +1,9 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
-from dominio.gestion_recursos.bien_material import ESTADOS_BIEN
+from dominio.gestion_recursos.bien_material import CAMPOS_DESCRIPTIVOS_BIEN, ESTADOS_BIEN
+from dominio.gestion_recursos.recurso import CAMPOS_RECURSO
 from dominio.gestion_personas_usuarios.persona import TIPOS_PERSONA
 from presentacion.seguridad import requiere_permiso
-from presentacion.formularios import recuperar_formulario_tras_error
+from presentacion.formularios import leer_filtros_inventario, recuperar_formulario_tras_error
 from presentacion.navegacion_inventario import retorno_administracion
 
 
@@ -37,7 +38,7 @@ class ControladorRecurso:
             ),
             ('/<int:identificador>/eliminar', 'eliminar_recurso', self.eliminar_recurso, ['POST']),
             ('/categorias', 'consultar_categorias', self.consultar_categorias, ['GET']),
-            ('/categorias', 'registrar_o_editar_categoria', self.registrar_o_editar_categoria, ['POST']),
+            ('/categorias', 'guardar_categoria', self.guardar_categoria, ['POST']),
             (
                 '/categorias/<int:identificador>/eliminar',
                 'eliminar_categoria',
@@ -49,11 +50,13 @@ class ControladorRecurso:
 
     @requiere_permiso('CATALOGO_CONSULTAR', 'RECURSOS_GESTIONAR')
     def consultar_recursos(self):
+        filtros = leer_filtros_inventario(request.args)
         return render_template(
             VISTA_RECURSO,
             modo='lista',
-            recursos=self.servicio.consultar_recursos(request.args),
+            recursos=self.servicio.consultar_recursos(filtros),
             categorias=self.servicio.consultar_categorias(),
+            solo_disponibles=filtros['solo_disponibles'],
         )
 
     @requiere_permiso('CATALOGO_CONSULTAR', 'RECURSOS_GESTIONAR')
@@ -88,7 +91,7 @@ class ControladorRecurso:
 
     @requiere_permiso('RECURSOS_GESTIONAR')
     def consultar_administracion_recursos(self):
-        resultado = self.servicio.consultar_administracion_recursos(request.args)
+        resultado = self.servicio.consultar_administracion_recursos(leer_filtros_inventario(request.args))
         recien_registrado = session.pop('recurso_recien_registrado', None)
         return render_template(
             'recursos/vista_administracion_recursos.html',
@@ -107,8 +110,16 @@ class ControladorRecurso:
     )
     def registrar_recurso(self):
         if request.method == 'POST':
+            formulario = request.form
+            datos_recurso = {campo: formulario[campo] for campo in CAMPOS_RECURSO if campo in formulario}
+            datos_bien = {campo: formulario[campo] for campo in CAMPOS_DESCRIPTIVOS_BIEN if campo in formulario}
+            g.agregar_primer_bien = formulario.get('agregar_primer_bien') == '1' or (
+                formulario.get('_primer_bien_opcional') != '1'
+                and any(valor.strip() for valor in datos_bien.values())
+            )
             id_recurso_guardado = self.servicio.registrar_recurso(
-                request.form.to_dict(), g.usuario.id_usuario
+                datos_recurso, g.usuario.id_usuario,
+                datos_primer_bien=datos_bien if g.agregar_primer_bien else None,
             )
             session['recurso_recien_registrado'] = id_recurso_guardado
             return self._redirigir_recurso_guardado(id_recurso_guardado)
@@ -178,14 +189,11 @@ class ControladorRecurso:
         lambda self: self._mostrar_listado_de_categorias(),
         recargar=lambda self: self._url_de_categorias(),
     )
-    def registrar_o_editar_categoria(self):
+    def guardar_categoria(self):
         datos = request.form.to_dict()
-        identificador = datos.get('id_categoria')
-        actor = g.usuario.id_usuario
-        if identificador:
-            self.servicio.editar_categoria(identificador, datos, actor)
-        else:
-            self.servicio.registrar_categoria(datos, actor)
+        self.servicio.guardar_categoria(
+            datos, g.usuario.id_usuario, identificador=datos.get('id_categoria') or None,
+        )
         flash('Categoría guardada.')
         return redirect(self._url_de_categorias())
 

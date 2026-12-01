@@ -21,7 +21,7 @@ class ServicioAplicacionReporte:
 
     def _consultar_y_construir_historial(self, filtro, propio=False):
         resultado = construir_cronologia_historial(
-            self.repositorio.consultar_historial(filtro, propio)
+            self.repositorio.consultar_historial(filtro, historial_propio=propio)
         )
         return dict(
             resultado,

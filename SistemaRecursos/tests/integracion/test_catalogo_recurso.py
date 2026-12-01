@@ -57,9 +57,13 @@ class CatalogoRecursoTest(unittest.TestCase):
         recursos = [dict(id_recurso=n,nombre='Ajedrez',categoria='Juegos',marca='',modelo='',
                          total=total,disponibles=disponibles)
                     for n,(disponibles,total) in enumerate(((3,3),(0,1),(0,0)),1)]
-        with patch.object(servicios['recursos'],'consultar_recursos',return_value=recursos), \
+        with patch.object(servicios['recursos'],'consultar_recursos',return_value=recursos) as consultar, \
                 patch.object(servicios['recursos'],'consultar_categorias',return_value=[]):
             html = cliente.get('/recursos').get_data(as_text=True)
+            consultar.assert_called_once_with({'solo_disponibles': False})
+            filtrado = cliente.get('/recursos?solo_disponibles=1').get_data(as_text=True)
+            consultar.assert_called_with({'solo_disponibles': True})
+        self.assertRegex(filtrado, r'value="1"\s+selected>Con bienes disponibles')
         self.assertIn('3/3 disponibles',html)
         self.assertIn('0/1 disponibles',html)
         self.assertIn('Sin bienes registrados',html)

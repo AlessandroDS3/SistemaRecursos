@@ -52,7 +52,7 @@
     </label>
     {% if primer_bien %}
       <input type="hidden" name="_primer_bien_opcional" value="1">
-      {% set agregar = valor_formulario('agregar_primer_bien','') == '1' or (request.method == 'POST' and not request.form.get('_primer_bien_opcional') and request.form.get('codigo_inventario')) %}
+      {% set agregar = g.get('agregar_primer_bien', false) %}
       <label class="opcion-primer-bien"><input type="checkbox" name="agregar_primer_bien" value="1" data-primer-bien {% if agregar %}checked{% endif %}> Agregar primer bien material</label>
       <fieldset data-campos-primer-bien {% if not agregar %}hidden disabled{% endif %}>
         <legend>Primer bien material</legend>
@@ -108,7 +108,7 @@
         <h2 id="titulo-categoria-{{ c.id_categoria }}">Editar categoría</h2>
         <button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar formulario">{{ mostrar_icono_del_recurso('cerrar') }}</button>
       </div>
-      <form method="post" action="{{ url_for('recursos.registrar_o_editar_categoria') }}" class="formulario" id="categoria-{{ c.id_categoria }}">
+      <form method="post" action="{{ url_for('recursos.guardar_categoria') }}" class="formulario" id="categoria-{{ c.id_categoria }}">
         {{ campo_oculto_csrf() }}
         <input type="hidden" name="_formulario" value="categoria-{{ c.id_categoria }}">
         <input type="hidden" name="volver" value="{{ volver }}">
@@ -125,7 +125,7 @@
       <h2 id="titulo-nueva-categoria">Nueva categoría</h2>
       <button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar formulario">{{ mostrar_icono_del_recurso('cerrar') }}</button>
     </div>
-    <form method="post" action="{{ url_for('recursos.registrar_o_editar_categoria') }}" class="formulario" id="categoria-nueva">
+    <form method="post" action="{{ url_for('recursos.guardar_categoria') }}" class="formulario" id="categoria-nueva">
       {{ campo_oculto_csrf() }}
       <input type="hidden" name="_formulario" value="categoria-nueva">
       <input type="hidden" name="volver" value="{{ volver }}">

@@ -1,5 +1,5 @@
 {% for d in prestamo.detalles %}
-{% if gestionar and not d.fecha_devolucion and not d.fecha_regularizacion %}
+{% if d.puede_anotar_discrepancia %}
 <dialog id="discrepancia-bien-{{ d.id_detalle }}" class="dialogo-recursos" aria-labelledby="titulo-discrepancia-bien-{{ d.id_detalle }}">
   <header class="cabecera-dialogo"><h2 id="titulo-discrepancia-bien-{{ d.id_detalle }}">Registrar discrepancia</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
   <form method="post" id="discrepancia-{{ d.id_detalle }}" class="formulario" action="{{ url_for('prestamos.registrar_discrepancia_devolucion', identificador=prestamo.id_prestamo, id_detalle=d.id_detalle) }}">
@@ -12,14 +12,14 @@
 </dialog>
 {% endif %}
 {% from 'prestamos/formulario_ampliacion.html' import formulario_ampliacion with context %}
-{% if g.usuario.tiene_permiso('PRESTAMOS_PROPIOS_CONSULTAR') and prestamo.dni_persona == g.usuario.dni and d in bienes_para_solicitar_ampliacion %}
+{% if d.puede_solicitar %}
 {{ formulario_ampliacion(d, prestamo, true) }}
 {% endif %}
-{% if puede_resolver_ampliacion and d in bienes_para_solicitar_ampliacion %}
+{% if d.puede_ampliar %}
 {{ formulario_ampliacion(d, prestamo) }}
 {% endif %}
 {% set formulario_perdida = 'perdida-'~d.id_detalle %}
-{% if gestionar and not recepcion_propia and d in bienes_prestados_pendientes %}
+{% if d.puede_reportar_perdida %}
 <dialog id="perdida-bien-{{ d.id_detalle }}" class="dialogo-recursos" aria-labelledby="titulo-perdida-bien-{{ d.id_detalle }}">
   <header class="cabecera-dialogo"><h2 id="titulo-perdida-bien-{{ d.id_detalle }}">Reportar pérdida</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
   <form method="post"
@@ -42,7 +42,7 @@
 </form>
 </dialog>
 {% endif %}
-{% if gestionar and not recepcion_propia and g.usuario.rol == 'ADMINISTRADOR' and g.usuario.tiene_permiso('USUARIOS_GESTIONAR') and d.puede_rectificar %}
+{% if d.puede_rectificar %}
 <dialog id="rectificacion-bien-{{ d.id_detalle }}" class="dialogo-recursos" aria-labelledby="titulo-rectificacion-bien-{{ d.id_detalle }}">
   <header class="cabecera-dialogo"><h2 id="titulo-rectificacion-bien-{{ d.id_detalle }}">Rectificar devolución</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
   <form method="post" id="rectificacion-{{ d.id_detalle }}" class="formulario" action="{{ url_for('prestamos.rectificar_devolucion', identificador=prestamo.id_prestamo, id_detalle=d.id_detalle) }}">
@@ -54,11 +54,11 @@
 </form>
 </dialog>
 {% endif %}
-{% if gestionar and not recepcion_propia and d.causas_evaluables %}
+{% if d.puede_evaluar %}
 <dialog id="evaluacion-bien-{{ d.id_detalle }}" class="dialogo-recursos" aria-labelledby="titulo-evaluacion-{{ d.id_detalle }}">
   <header class="cabecera-dialogo"><h2 id="titulo-evaluacion-{{ d.id_detalle }}">Evaluar falta</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
   <p>{{ d.codigo_inventario }} · {{ d.recurso }}</p>
-  {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.aplicar_sancion_a_bien_prestado',id_prestamo=prestamo.id_prestamo,id_detalle=d.id_detalle),d.causas_evaluables,formulario='evaluacion-'~d.id_detalle,volver=volver) }}
+  {{ formulario_de_evaluacion_de_sancion(url_for('sanciones.evaluar_falta_en_detalle_prestamo',id_prestamo=prestamo.id_prestamo,id_detalle=d.id_detalle),d.causas_evaluables,formulario='evaluacion-'~d.id_detalle,volver=volver) }}
   <button type="button" class="secundario" data-cerrar-dialogo>Cancelar</button>
 </dialog>
 {% endif %}

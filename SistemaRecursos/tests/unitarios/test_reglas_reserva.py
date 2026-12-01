@@ -31,7 +31,7 @@ class CierreReservaTest(unittest.TestCase):
             dni_persona='10000002', estado_cuenta='ACTIVA', estado_persona='ACTIVA',
             permisos={'PRESTAMOS_GESTIONAR'},
         )
-        self.repo.guardar_cambios_reserva.side_effect = lambda reserva: self.reserva.update(estado=reserva.estado)
+        self.repo.guardar_estado_reserva.side_effect = lambda reserva: self.reserva.update(estado=reserva.estado)
         self.servicio = ServicioAplicacionReserva(self.repo)
 
     def test_cierre_manual_libera_bien_y_conserva_vinculo_historico(self):
@@ -40,9 +40,9 @@ class CierreReservaTest(unittest.TestCase):
             with self.subTest(accion=accion):
                 self.reserva.update(estado='LISTA_PARA_RETIRO')
                 self.repo.cambiar_estado_bien_reservado.reset_mock()
-                getattr(self.servicio, accion + '_reserva')(3, {'motivo': 'Cierre solicitado'}, 2)
+                self.servicio.cambiar_estado_reserva(3, accion, {'motivo': 'Cierre solicitado'}, 2)
                 self.assertEqual(self.reserva['estado'], estado)
-                self.assertEqual(self.repo.guardar_cambios_reserva.call_args.args[0].detalles[0].id_bien, 7)
+                self.assertEqual(self.repo.guardar_estado_reserva.call_args.args[0].detalles[0].id_bien, 7)
                 self.repo.cambiar_estado_bien_reservado.assert_called_once_with(
                     7, 'DISPONIBLE', 'RESERVADO', '10000002', 3,
                 )
@@ -51,7 +51,7 @@ class CierreReservaTest(unittest.TestCase):
         self.repo.consultar_reservas_vencidas.return_value = [3]
         self.assertEqual(self.servicio.procesar_reservas_vencidas(), 1)
         self.assertEqual(self.reserva['estado'], 'EXPIRADA')
-        self.assertEqual(self.repo.guardar_cambios_reserva.call_args.args[0].detalles[0].id_bien, 7)
+        self.assertEqual(self.repo.guardar_estado_reserva.call_args.args[0].detalles[0].id_bien, 7)
         self.assertEqual(self.servicio.procesar_reservas_vencidas(), 0)
         self.repo.cambiar_estado_bien_reservado.assert_called_once_with(
             7, 'DISPONIBLE', 'RESERVADO', None, 3,
@@ -60,13 +60,23 @@ class CierreReservaTest(unittest.TestCase):
     def test_cierre_sin_bien_no_modifica_inventario(self):
         self.reserva.update(estado='EN_ESPERA')
         self.linea['id_bien'] = None
-        self.servicio.cancelar_reserva(3, {}, 2)
+        self.servicio.cambiar_estado_reserva(3, 'cancelar', {}, 2)
         self.assertEqual(self.reserva['estado'], 'CANCELADA')
-        self.assertIsNone(self.repo.guardar_cambios_reserva.call_args.args[0].detalles[0].id_bien)
+        self.assertIsNone(self.repo.guardar_estado_reserva.call_args.args[0].detalles[0].id_bien)
         self.repo.cambiar_estado_bien_reservado.assert_not_called()
 
 
 class FechasReservaTest(unittest.TestCase):
+    def test_crear_reserva_recibe_fecha_y_confirmacion_normalizadas(self):
+        ahora = datetime(2026, 11, 23, 15)
+        fecha_requerida = ahora + timedelta(days=1)
+        datos = dict(recursos=[(1, 1)], fecha_requerida=fecha_requerida, acepta_condiciones=True)
+        self.assertEqual(Reserva.crear(datos, '20000001', ahora).fecha_requerida, fecha_requerida)
+        with self.assertRaisesRegex(ValueError, 'fecha y hora'):
+            Reserva.crear(dict(datos, fecha_requerida=fecha_requerida.isoformat()), '20000001', ahora)
+        with self.assertRaisesRegex(ValueError, 'Confirma'):
+            Reserva.crear(dict(datos, acepta_condiciones='1'), '20000001', ahora)
+
     def test_reserva_atendida_conserva_identidad_y_no_admite_otro_cierre(self):
         ahora = datetime(2026, 11, 23, 15)
         reserva = Reserva(dni_persona='20000001', detalles=(DetalleReserva(id_recurso=1),), id_reserva=4,

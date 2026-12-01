@@ -1,5 +1,4 @@
 {% set operaciones = {'DANADO':'Registrar daño','PERDIDO':'Registrar pérdida','DISPONIBLE':'Registrar recuperación' if bien.estado == 'PERDIDO' else 'Registrar reparación'} %}
-{% set estados_permitidos = (estados|reject('equalto','DISPONIBLE')|list if danio_pendiente else estados)|reject('equalto','MANTENIMIENTO')|reject('equalto',bien.estado)|list %}
 <div class="ficha-bien">
   <nav class="ruta-personas" aria-label="Ruta de navegación"><a href="{{ url_for('recursos.consultar_administracion_recursos') if g.usuario.tiene_permiso('RECURSOS_GESTIONAR') else url_for('recursos.consultar_recursos') }}">Recursos</a> / <a href="{{ url_for('recursos.consultar_recurso',identificador=bien.id_recurso) }}">{{ bien.recurso }}</a></nav>
   <header class="cabecera"><div><h1>{{ bien.recurso }}</h1><p class="suave">{{ bien.codigo_inventario }}</p></div>{{ insignia_de_estado(bien.estado) }}</header>
@@ -21,10 +20,10 @@
     {% if original_pendiente and g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR') %}<p class="aviso">El administrador debe registrar la recuperación del original repuesto en <a href="{{ url_for('sanciones.consultar_sancion',identificador=original_pendiente.id_sancion) }}">la ficha de la sanción</a>.</p>{% endif %}
     {% if bien.estado == 'MANTENIMIENTO' %}<p class="suave">El bien está en mantenimiento y no se puede prestar ni reservar.</p>{% endif %}
     <div class="acciones acciones-ficha-bien">
-      {% if g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR') and bien.estado == 'DISPONIBLE' and not prestamo_pendiente %}<a class="boton" href="{{ url_for('prestamos.registrar_prestamo',id_bien=bien.id_bien) }}">Prestar este bien</a>{% endif %}
+      {% if g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR') and permite_prestar %}<a class="boton" href="{{ url_for('prestamos.registrar_prestamo',id_bien=bien.id_bien) }}">Prestar este bien</a>{% endif %}
       {% if g.usuario.tiene_permiso('RECURSOS_GESTIONAR') %}
-        {% if permite_cambio_manual %}{% for estado in estados_permitidos %}<button type="button" class="secundario" data-abrir-dialogo="operacion-bien" data-accion-bien="{{ estado }}">{{ operaciones[estado] }}</button>{% endfor %}{% endif %}
-        {% if bien.estado == 'MANTENIMIENTO' and not prestamo_pendiente %}<button type="button" class="secundario" data-abrir-dialogo="recepcion-bien">Recibir de mantenimiento</button>
+        {% for estado in estados_cambio_manual %}<button type="button" class="secundario" data-abrir-dialogo="operacion-bien" data-accion-bien="{{ estado }}">{{ operaciones[estado] }}</button>{% endfor %}
+        {% if estados_recepcion_mantenimiento %}<button type="button" class="secundario" data-abrir-dialogo="recepcion-bien">Recibir de mantenimiento</button>
         {% elif permite_mantenimiento %}<button type="button" class="secundario" data-abrir-dialogo="mantenimiento-bien">Enviar a mantenimiento</button>{% endif %}
         <a data-editar-inventario href="{{ url_for('bienes.editar_bien_material',identificador=bien.id_bien) }}">Editar datos</a>
         {% if permite_eliminar %}<form method="post" action="{{ url_for('bienes.eliminar_bien_material',identificador=bien.id_bien) }}" data-confirmar-titulo="Eliminar bien" data-confirmar="¿Eliminar el bien «{{ bien.codigo_inventario }}»?">{{ campo_oculto_csrf() }}<button class="secundario">Eliminar bien</button></form>{% endif %}
@@ -37,8 +36,8 @@
   </details>
 </div>
 {% if g.usuario.tiene_permiso('RECURSOS_GESTIONAR') %}
-  {% if permite_cambio_manual %}
-    {% set estado_manual = valor_formulario('estado',estados_permitidos[0] if estados_permitidos else '', 'cambiar-estado') %}
+  {% if estados_cambio_manual %}
+    {% set estado_manual = valor_formulario('estado',estados_cambio_manual[0], 'cambiar-estado') %}
     <dialog id="operacion-bien" class="dialogo-recursos" aria-labelledby="titulo-operacion-bien">
       <header class="cabecera-dialogo"><h2 id="titulo-operacion-bien">{{ operaciones.get(estado_manual,'Registrar movimiento') }}</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
       <p>{{ bien.codigo_inventario }} · {{ bien.recurso }}</p>
@@ -49,12 +48,12 @@
       </form>
     </dialog>
   {% endif %}
-  {% if bien.estado == 'MANTENIMIENTO' and not prestamo_pendiente %}
+  {% if estados_recepcion_mantenimiento %}
     <dialog id="recepcion-bien" class="dialogo-recursos" aria-labelledby="titulo-recepcion-bien">
       <header class="cabecera-dialogo"><h2 id="titulo-recepcion-bien">Recibir de mantenimiento</h2><button type="button" class="boton-icono" data-cerrar-dialogo aria-label="Cerrar">×</button></header>
       <form method="post" id="recibir-mantenimiento" class="formulario" action="{{ url_for('bienes.cambiar_estado_bien_material',identificador=bien.id_bien) }}">
         {{ campo_oculto_csrf() }}<input type="hidden" name="_formulario" value="recibir-mantenimiento"><input type="hidden" name="estado_esperado" value="MANTENIMIENTO">
-        {{ selector_de_opciones('estado','Resultado',('DANADO',) if danio_pendiente else ('DISPONIBLE','DANADO'),formulario='recibir-mantenimiento') }}
+        {{ selector_de_opciones('estado','Resultado',estados_recepcion_mantenimiento,formulario='recibir-mantenimiento') }}
         {{ campo_de_formulario('motivo','Observación de la recepción',requerido=true,formulario='recibir-mantenimiento') }}
         <div class="acciones"><button>Recibir de mantenimiento</button><button type="button" class="secundario" data-cerrar-dialogo>Cancelar</button></div>
       </form>

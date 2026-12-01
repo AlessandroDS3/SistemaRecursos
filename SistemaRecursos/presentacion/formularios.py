@@ -9,6 +9,21 @@ from flask import g, request
 from dominio.compartido.validacion import Conflicto, VersionDesactualizada
 
 
+def leer_filtros_inventario(argumentos):
+    filtros = argumentos.to_dict()
+    filtros['solo_disponibles'] = argumentos.get('solo_disponibles') == '1'
+    return filtros
+
+
+def leer_observaciones_de_entrega(formulario):
+    observaciones = {}
+    for campo in formulario:
+        coincidencia = re.fullmatch(r'observacion_entrega_([1-9][0-9]{0,9})', campo)
+        if coincidencia:
+            observaciones[int(coincidencia[1])] = formulario[campo]
+    return observaciones
+
+
 def _normalizar_mensaje_de_error(texto):
     return ''.join(
         c for c in unicodedata.normalize('NFD', texto.lower()) if not unicodedata.combining(c)
@@ -31,7 +46,7 @@ def recuperar_formulario_tras_error(mostrar, *, recargar=None):
                     'ampliaciones.solicitar_ampliacion': 'solicitud',
                     'prestamos.registrar_discrepancia_devolucion': 'discrepancia',
                     'prestamos.rectificar_devolucion': 'rectificacion',
-                    'sanciones.aplicar_sancion_a_bien_prestado': 'evaluacion',
+                    'sanciones.evaluar_falta_en_detalle_prestamo': 'evaluacion',
                 }.get(request.endpoint)
                 g.formulario_id = (
                     f'{prefijo}-{request.view_args["id_detalle"]}'

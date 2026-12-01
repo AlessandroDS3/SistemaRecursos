@@ -1,8 +1,8 @@
 from dominio.gestion_personas_usuarios.cuenta import PREFIJO_ACTIVACION
-from dominio.gestion_personas_usuarios.persona import CAMPOS_TIPO
+from dominio.gestion_personas_usuarios.persona import CAMPOS_TIPO, Persona
 from repositorio.base_datos.base_sql import RepositorioSQL
 from repositorio.personas_usuarios.repositorio_cuenta_sql import (
-    consultar_y_bloquear_cuentas_para_edicion,
+    consultar_cuentas_y_personas_con_bloqueo,
     cerrar_sesiones_de_cuenta,
 )
 
@@ -80,46 +80,48 @@ class RepositorioPersonaSQL(RepositorioSQL):
             'inactivas': int(resumen['inactivas']),
         }
 
-    def _guardar_datos_comunes(self, datos: dict, documento_anterior: str | None) -> None:
+    @staticmethod
+    def _datos_comunes_persona(datos: dict) -> dict:
         comunes = {
-            k: datos[k] for k in ('dni', 'nombres', 'apellidos', 'telefono', 'correo', 'estado')
+            campo: datos[campo] for campo in ('dni', 'nombres', 'apellidos', 'telefono', 'correo', 'estado')
         }
         comunes['correo'] = comunes['correo'] or None
-        if documento_anterior is None:
-            self.insertar_fila_sql('persona', comunes)
-        else:
-            self.ejecutar_escritura_sql(
-                'UPDATE persona SET ' + ','.join(k + '=%s' for k in comunes) + ' WHERE dni=%s',
-                (*comunes.values(), documento_anterior),
-            )
+        return comunes
 
-    def guardar_persona(self, persona, documento_anterior: str | None = None) -> None:
+    def _actualizar_datos_comunes(self, documento_anterior: str, datos: dict) -> None:
+        comunes = self._datos_comunes_persona(datos)
+        self.ejecutar_escritura_sql(
+            'UPDATE persona SET ' + ','.join(campo + '=%s' for campo in comunes) + ' WHERE dni=%s',
+            (*comunes.values(), documento_anterior),
+        )
+
+    def registrar_persona(self, persona: Persona) -> None:
         datos = persona.a_diccionario()
-        self._guardar_datos_comunes(datos, documento_anterior)
-        especificos = {k: datos[k] for k in CAMPOS_TIPO[persona.tipo]}
+        self.insertar_fila_sql('persona', self._datos_comunes_persona(datos))
+        self.insertar_fila_sql(TABLAS_TIPO[persona.tipo], {
+            'dni': persona.dni, **{campo: datos[campo] for campo in CAMPOS_TIPO[persona.tipo]}
+        })
+
+    def editar_persona(self, documento_anterior: str, persona: Persona) -> None:
+        datos = persona.a_diccionario()
+        self._actualizar_datos_comunes(documento_anterior, datos)
+        especificos = {campo: datos[campo] for campo in CAMPOS_TIPO[persona.tipo]}
         tabla = TABLAS_TIPO[persona.tipo]
-        if documento_anterior is None:
-            self.insertar_fila_sql(tabla, {'dni': persona.dni, **especificos})
-        else:
+        self.ejecutar_escritura_sql(
+            f'UPDATE {tabla} SET ' + ','.join(campo + '=%s' for campo in especificos) + ' WHERE dni=%s',
+            (*especificos.values(), persona.dni),
+        )
+        if documento_anterior != persona.dni:
             self.ejecutar_escritura_sql(
-                'UPDATE '
-                + tabla
-                + ' SET '
-                + ','.join(k + '=%s' for k in especificos)
-                + ' WHERE dni=%s',
-                (*especificos.values(), persona.dni),
+                '''UPDATE reserva
+                SET participantes=JSON_REPLACE(
+                    participantes,JSON_UNQUOTE(JSON_SEARCH(participantes,'one',%s)),%s
+                ) WHERE JSON_CONTAINS(participantes,JSON_QUOTE(%s))''',
+                (documento_anterior, persona.dni, documento_anterior),
             )
-            if documento_anterior != persona.dni:
-                self.ejecutar_escritura_sql(
-                    '''UPDATE reserva
-                    SET participantes=JSON_REPLACE(
-                        participantes,JSON_UNQUOTE(JSON_SEARCH(participantes,'one',%s)),%s
-                    ) WHERE JSON_CONTAINS(participantes,JSON_QUOTE(%s))''',
-                    (documento_anterior, persona.dni, documento_anterior),
-                )
 
     def consultar_cuentas_con_bloqueo(self) -> list[dict]:
-        return consultar_y_bloquear_cuentas_para_edicion(self)
+        return consultar_cuentas_y_personas_con_bloqueo(self)
 
     def cerrar_sesiones_de_cuenta(self, identificador):
         cerrar_sesiones_de_cuenta(self, identificador)
@@ -137,7 +139,7 @@ class RepositorioPersonaSQL(RepositorioSQL):
             dni_objetivo=persona.dni,
             datos={'datos_institucionales': {campo: anterior[campo] for campo in CAMPOS_TIPO.get(tipo_anterior, ())}},
         )
-        self._guardar_datos_comunes(datos, persona.dni)
+        self._actualizar_datos_comunes(persona.dni, datos)
 
     def consultar_cambios_tipo_persona(self, documento):
         return self.consultar_sql(

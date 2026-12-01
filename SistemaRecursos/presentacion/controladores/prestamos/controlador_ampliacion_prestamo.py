@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
-from dominio.compartido.validacion import Conflicto, NoEncontrado, validar_entero
+from dominio.compartido.validacion import Conflicto, NoEncontrado, normalizar_fecha_hora_utc, validar_entero
 from presentacion.seguridad import requiere_permiso
 from presentacion.navegacion import obtener_url_del_detalle_de_prestamo
 from presentacion.formularios import recuperar_formulario_tras_error
@@ -58,11 +58,17 @@ class ControladorAmpliacionPrestamo:
     @requiere_permiso('PRESTAMOS_GESTIONAR', 'PRESTAMOS_PROPIOS_CONSULTAR')
     def previsualizar_ampliacion_prestamo(self, identificador, id_detalle):
         try:
+            es_solicitud = request.args.get('solicitud') == '1'
             if request.args.get('condiciones') == '1':
                 return jsonify(self.servicio.consultar_condiciones_ampliacion(
-                    identificador, id_detalle, request.args, g.usuario.id_usuario))
+                    identificador, id_detalle, {'es_solicitud': es_solicitud}, g.usuario.id_usuario,
+                ))
+            fecha_anterior = request.args.get('fecha_limite_anterior')
             nueva = self.servicio.previsualizar_ampliacion_prestamo(
-                identificador, id_detalle, request.args, g.usuario.id_usuario
+                identificador, id_detalle, dict(
+                    es_solicitud=es_solicitud, cantidad=request.args.get('cantidad'), unidad=request.args.get('unidad'),
+                    fecha_limite_anterior=normalizar_fecha_hora_utc(fecha_anterior) if fecha_anterior is not None else None,
+                ), g.usuario.id_usuario,
             )
         except NoEncontrado as error:
             return jsonify(error=str(error)), 404
@@ -77,8 +83,13 @@ class ControladorAmpliacionPrestamo:
         lambda self, identificador, id_detalle: self.mostrar_ficha_del_prestamo(identificador)
     )
     def ampliar_prestamo(self, identificador, id_detalle):
+        fecha_anterior = request.form.get('fecha_limite_anterior')
         self.servicio.ampliar_prestamo(
-            identificador, id_detalle, request.form.to_dict(), g.usuario.id_usuario
+            identificador, id_detalle, dict(
+                cantidad=request.form.get('cantidad'), unidad=request.form.get('unidad'),
+                motivo=request.form.get('motivo'),
+                fecha_limite_anterior=normalizar_fecha_hora_utc(fecha_anterior) if fecha_anterior is not None else None,
+            ), g.usuario.id_usuario,
         )
         flash('Plazo ampliado.')
         return redirect(obtener_url_del_detalle_de_prestamo(identificador))

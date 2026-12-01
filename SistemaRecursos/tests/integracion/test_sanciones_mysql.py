@@ -10,6 +10,7 @@ from csv import DictReader
 from io import StringIO
 from pathlib import Path
 import os
+import re
 from secrets import token_hex
 from threading import Barrier
 import unittest
@@ -19,6 +20,7 @@ import mysql.connector
 
 from app import create_app
 from dominio.compartido.validacion import Conflicto
+from dominio.gestion_prestamos.devolucion import Devolucion
 from repositorio.base_datos.conexion_mysql import MySQLConnection
 from repositorio.control.repositorio_sancion_sql import RepositorioSancionSQL
 from repositorio.prestamos.repositorio_prestamo_sql import RepositorioPrestamoSQL
@@ -96,9 +98,10 @@ class SancionesMySQLTest(BaseMySQLTest):
 
 
     def registrar_devolucion_del_bien_de_prueba(self, condicion='BUENO', *, evaluacion='ATRIBUIBLE'):
-        self.prestamos.registrar_devolucion(1, dict(detalles=['1'], condicion_1=condicion,
-                                                  observacion_1='Verificación física del bien',
-                                                  evaluacion_danio_1=evaluacion if condicion == 'DANADO' else None), 2)
+        self.prestamos.registrar_devolucion(1, [Devolucion(
+            id_detalle=1, condicion=condicion, observacion='Verificación física del bien',
+            evaluacion_danio=evaluacion if condicion == 'DANADO' else None,
+        )], 2)
 
     def test_prestamos_recientes_del_recurso_muestran_la_devolucion(self):
         reciente, = self.prestamos.consultar_prestamos_recientes_del_recurso(1)
@@ -131,7 +134,7 @@ class SancionesMySQLTest(BaseMySQLTest):
         self.assertIn('Batería agotada por desgaste', evaluacion['observacion'])
         with self.assertRaisesRegex(Conflicto, 'no atribuible'):
             self.servicio.reevaluar_sancion(sanciones[0]['id_sancion'], dict(
-                causa='DANIO', gravedad='GRAVE', motivo='Revisión posterior.', confirma_danio_atribuible='1',
+                causa='DANIO', gravedad='GRAVE', motivo='Revisión posterior.', confirma_danio_atribuible=True,
             ), 2)
         self.assertIn('Daño no atribuible al usuario', cliente.get('/reportes?tipo=devoluciones').get_data(as_text=True))
         devoluciones = cliente.get('/reportes/exportar.csv?tipo=devoluciones')
@@ -153,9 +156,9 @@ class SancionesMySQLTest(BaseMySQLTest):
         self.ejecutar_sql_de_prueba("""UPDATE detalle_prestamo SET
             condicion_entrega='DANADO',observaciones_entrega='Rayón previo en la carcasa.',
             fecha_limite_devolucion=UTC_TIMESTAMP()+INTERVAL 1 HOUR""")
-        self.prestamos.registrar_devolucion(1, dict(
-            detalles=['1'], condicion_1='DANADO', observacion_1='Además del rayón, el puerto quedó roto.',
-        ), 2)
+        self.prestamos.registrar_devolucion(1, [Devolucion(
+            id_detalle=1, condicion='DANADO', observacion='Además del rayón, el puerto quedó roto.',
+        )], 2)
         self.assertEqual(self.repo.consultar_sanciones(), [])
         detalle = self.prestamos_repo.consultar_prestamo(1)['detalles'][0]
         self.assertEqual(self.prestamos_repo.consultar_evaluacion_danio(detalle), 'SIN_DETERMINAR')
@@ -163,7 +166,7 @@ class SancionesMySQLTest(BaseMySQLTest):
         datos = dict(causa='DANIO', gravedad='GRAVE', motivo='El usuario confirmó que forzó el conector.')
         with self.assertRaisesRegex(ValueError, 'atribuible'):
             self.servicio.evaluar_falta_en_detalle_prestamo(1, 1, datos, 2)
-        identificador = self.servicio.evaluar_falta_en_detalle_prestamo(1, 1, dict(datos, confirma_danio_atribuible='1'), 2)
+        identificador = self.servicio.evaluar_falta_en_detalle_prestamo(1, 1, dict(datos, confirma_danio_atribuible=True), 2)
         sancion = self.repo.consultar_sancion(identificador)
         self.assertEqual((sancion.id_detalle, sancion.causa, sancion.estado), (1, 'DANIO', 'ACTIVA'))
 
@@ -174,7 +177,7 @@ class SancionesMySQLTest(BaseMySQLTest):
     def registrar_reposicion_del_bien_de_prueba(self, identificador=None, codigo='REPOSICION'):
         self.servicio.regularizar_sancion(identificador or self.consultar_sancion_de_prueba()['id_sancion'], dict(
             tipo_regularizacion='REPOSICION', codigo_inventario=codigo,
-            observacion='Se verificó equivalencia técnica y buen estado', acepta_equivalencia='1',
+            observacion='Se verificó equivalencia técnica y buen estado', acepta_equivalencia=True,
         ), 2)
 
     def crear_cliente_para_rol(self, rol):
@@ -232,7 +235,7 @@ class SancionesMySQLTest(BaseMySQLTest):
         self.assertEqual(self.servicio.procesar_sanciones_por_vencimiento(), 0)
         self.ejecutar_sql_de_prueba("""UPDATE detalle_prestamo
             SET fecha_limite_devolucion=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE id_detalle=2""")
-        self.prestamos.registrar_devolucion(1, dict(detalles=['1', '2'], condicion_1='BUENO', condicion_2='BUENO'), 2)
+        self.prestamos.registrar_devolucion(1, [Devolucion(id_detalle=d, condicion='BUENO') for d in (1, 2)], 2)
         filas = self.ejecutar_sql_de_prueba('SELECT causa,estado,tipo_regularizacion FROM sancion ORDER BY id_sancion')
         self.assertEqual(filas, [
             dict(causa='CUSTODIA', estado='ANULADA', tipo_regularizacion=None),
@@ -286,7 +289,9 @@ class SancionesMySQLTest(BaseMySQLTest):
         sancion = self.consultar_sancion_de_prueba()
         cliente = self.crear_cliente_para_rol('ADMINISTRADOR')
         respuesta = cliente.get('/bienes/1')
-        self.assertIn(f'/sanciones/{sancion["id_sancion"]}', respuesta.get_data(as_text=True))
+        html = respuesta.get_data(as_text=True)
+        self.assertIn(f'/sanciones/{sancion["id_sancion"]}', html)
+        self.assertNotIn('data-accion-bien="DISPONIBLE"', html)
         respuesta = cliente.post('/bienes/1/estado', data=dict(
             csrf_token='token', estado='DISPONIBLE', estado_esperado='DANADO', motivo='Reparación',
         ))
@@ -365,7 +370,7 @@ class SancionesMySQLTest(BaseMySQLTest):
                     self.assertEqual(reservas.procesar_reservas_vencidas(), 1)
                     self.assertEqual(reservas.procesar_reservas_vencidas(), 0)
                 else:
-                    getattr(reservas, accion + '_reserva')(identificador, {'motivo': 'Cierre de prueba'}, 2)
+                    reservas.cambiar_estado_reserva(identificador, accion, {'motivo': 'Cierre de prueba'}, 2)
                 reserva = repositorio.consultar_reserva(identificador)
                 self.assertEqual(reserva['estado'], estado)
                 self.assertEqual(repositorio.consultar_detalles_de_reserva(identificador)[0]['id_bien'], 2)
@@ -375,12 +380,13 @@ class SancionesMySQLTest(BaseMySQLTest):
                 self.assertIn(identificador, [r['id_reserva'] for r in historial['reservas']])
                 self.assertTrue(any(h['id_reserva'] == identificador and h['estado_nuevo'] == estado
                                     for h in historial['historial_reservas']))
-                fila = next(f for f in historial['filas'] if f['evento'] == 'Estado de solicitud'
-                            and f['referencia'] == f'Solicitud #{identificador}')
+                fila = next(f for f in historial['filas'] if f['evento'] == 'Estado de reserva'
+                            and f['referencia'] == f'Reserva #{identificador}')
                 self.assertEqual((fila['codigo_inventario'], fila['recurso']), ('OTRO', 'Laptop de pruebas'))
+                self.assertEqual(fila['dni_registrador'], None if accion == 'automatica' else '10000002')
                 persona = reportes.consultar_reporte_filtrado(dict(tipo='historial_persona', dni_persona='20000001'))
-                fila = next(f for f in persona['filas'] if f['evento'] == 'Estado de solicitud'
-                            and f['referencia'] == f'Solicitud #{identificador}')
+                fila = next(f for f in persona['filas'] if f['evento'] == 'Estado de reserva'
+                            and f['referencia'] == f'Reserva #{identificador}')
                 self.assertEqual((fila['codigo_inventario'], fila['recurso']), ('OTRO', 'Laptop de pruebas'))
 
     def test_plazos_de_sancion_requieren_administrador_y_version_vigente(self):
@@ -452,7 +458,7 @@ class SancionesMySQLTest(BaseMySQLTest):
         self.registrar_reposicion_del_bien_de_prueba()
         self.assertEqual(self.prestamos_repo.consultar_prestamo(1)['estado_actual'], 'PARCIALMENTE_DEVUELTO')
         self.assertEqual(self.prestamos_repo.consultar_resumen_prestamos()['prestamos_pendientes'], 1)
-        self.prestamos.registrar_devolucion(1, dict(detalles=['2'], condicion_2='BUENO'), 2)
+        self.prestamos.registrar_devolucion(1, [Devolucion(id_detalle=2, condicion='BUENO')], 2)
         self.assertEqual(self.prestamos_repo.consultar_prestamo(1)['estado_actual'], 'REGULARIZADO')
 
     def test_recuperacion_original_conserva_el_periodo_grave(self):
@@ -518,7 +524,12 @@ class SancionesMySQLTest(BaseMySQLTest):
         respuesta = cliente.get('/reportes' + consulta)
         self.assertEqual(respuesta.status_code, 200)
         html = respuesta.get_data(as_text=True)
-        tabla = html.split('<section id="sanciones-historial">', 1)[1].split('</section>', 1)[0]
+        seccion = re.search(
+            r"""<section\b[^>]*\sid\s*=\s*["']sanciones-historial["'][^>]*>(.*?)</section>""",
+            html, re.DOTALL,
+        )
+        self.assertIsNotNone(seccion, 'Falta la sección de sanciones en el historial')
+        tabla = seccion.group(1)
         self.assertIn('<small>Cumplida:', tabla)
         self.assertNotIn('<small>Levantada:', tabla)
         self.assertEqual(tabla.count(sancion['motivo']), 1)
@@ -537,8 +548,8 @@ class SancionesMySQLTest(BaseMySQLTest):
 
     def test_original_recuperado_despues_de_reponer_va_a_revision(self):
         self.ejecutar_sql_de_prueba("""INSERT INTO solicitud_ampliacion
-            (id_detalle,dni_solicitante,cantidad,unidad,motivo,fecha_solicitud,fecha_limite_anterior)
-            SELECT 1,'20000001',1,'HORAS','Terminar la práctica',UTC_TIMESTAMP(),fecha_limite_devolucion
+            (id_prestamo,id_detalle,dni_solicitante,cantidad,unidad,motivo,fecha_solicitud,fecha_limite_anterior)
+            SELECT id_prestamo,id_detalle,'20000001',1,'HORAS','Terminar la práctica',UTC_TIMESTAMP(),fecha_limite_devolucion
             FROM detalle_prestamo WHERE id_detalle=1""")
         self.reportar_perdida_del_bien_de_prueba()
         self.registrar_reposicion_del_bien_de_prueba()
@@ -606,12 +617,43 @@ class SancionesMySQLTest(BaseMySQLTest):
         self.reportar_perdida_del_bien_de_prueba()
         self.registrar_reposicion_del_bien_de_prueba()
         original = self.consultar_sancion_de_prueba()
+        self.servicio.registrar_recuperacion_del_bien_original(
+            original['id_sancion'], 'Original encontrado', 1, entregado_a='Taller escolar',
+        )
+        cliente = self.crear_cliente_para_rol('ADMINISTRADOR')
+        recibido = cliente.post('/bienes/1/estado', data=dict(
+            csrf_token='token', estado_esperado='MANTENIMIENTO', estado='DISPONIBLE', motivo='Revisión terminada',
+        ))
+        self.assertEqual(recibido.status_code, 302)
+        self.ejecutar_sql_de_prueba("""UPDATE configuracion_general
+            SET dias_atencion=127,hora_apertura='00:00',hora_cierre='23:59'""")
+        self.prestamos.registrar_prestamo(dict(dni_persona='20000002', bienes=[1], acepta_condiciones=True), 2)
+
         self.servicio.reevaluar_sancion(original['id_sancion'], dict(
             causa='PERDIDA', gravedad='MUY_GRAVE', motivo='Evaluación del impacto del incidente'), 1)
         actual = self.consultar_sancion_de_prueba()
+        self.assertEqual(actual['estado_bien'], 'PRESTADO')
         self.assertEqual(actual['fecha_regularizacion'], original['fecha_regularizacion'])
+        self.assertEqual(actual['tipo_regularizacion'], original['tipo_regularizacion'])
+        self.assertEqual(actual['dni_regularizacion'], original['dni_regularizacion'])
+        self.assertEqual(actual['observacion_regularizacion'], original['observacion_regularizacion'])
         self.assertEqual(actual['id_bien_reposicion'], original['id_bien_reposicion'])
         self.assertIsNone(actual['fecha_fin'])
+
+    def test_reevaluar_una_perdida_repuesta_conserva_la_causa_y_permite_recuperar_el_original(self):
+        self.reportar_perdida_del_bien_de_prueba()
+        self.registrar_reposicion_del_bien_de_prueba()
+        original = self.consultar_sancion_de_prueba()
+        identificador = original['id_sancion']
+        with self.assertRaisesRegex(Conflicto, 'reposición'):
+            self.servicio.reevaluar_sancion(identificador, dict(
+                causa='CUSTODIA', gravedad='GRAVE', motivo='Revisión de la custodia del bien',
+            ), 2)
+        self.assertEqual(self.consultar_sancion_de_prueba(), original)
+        self.servicio.registrar_recuperacion_del_bien_original(
+            identificador, 'Original encontrado', 1, entregado_a='Taller escolar',
+        )
+        self.assertEqual(self.consultar_sancion_de_prueba()['estado_bien'], 'MANTENIMIENTO')
 
     def test_encargado_puede_recibir_original_danado_con_muy_grave(self):
         self.reportar_perdida_del_bien_de_prueba()
@@ -817,9 +859,9 @@ class InstalacionDatosPruebaMySQLTest(BaseMySQLTest):
     def test_instalacion_desde_datos_prueba_carga_el_esquema_y_los_ejemplos(self):
         bienes = self.ejecutar_sql_de_prueba('''SELECT COUNT(*) total,
             COUNT(DISTINCT identificador_sistema) identificadores FROM bien_material''')[0]
-        self.assertEqual(bienes, dict(total=121, identificadores=121))
+        self.assertEqual(bienes, dict(total=30, identificadores=30))
         columnas = self.ejecutar_sql_de_prueba('SHOW COLUMNS FROM solicitud_ampliacion')
-        self.assertNotIn('id_prestamo', [columna['Field'] for columna in columnas])
+        self.assertIn('id_prestamo', [columna['Field'] for columna in columnas])
         resumen = self.ejecutar_sql_de_prueba('''SELECT
             (SELECT COUNT(*) FROM usuario_sistema WHERE estado_cuenta='ACTIVA') AS cuentas,
             (SELECT COUNT(*) FROM solicitud_ampliacion a JOIN detalle_prestamo d USING (id_detalle)
@@ -828,8 +870,8 @@ class InstalacionDatosPruebaMySQLTest(BaseMySQLTest):
             (SELECT COUNT(*) FROM historial_estado WHERE entidad='INCIDENCIA_HISTORICA') AS incidencias_archivadas,
             (SELECT COUNT(*) FROM historial_estado WHERE entidad='RECTIFICACION_DEVOLUCION'
              AND datos IS NOT NULL) AS rectificaciones''')[0]
-        self.assertEqual(resumen, dict(cuentas=12, ampliaciones=1, recuperaciones=1, rectificaciones=1,
-                                       incidencias_archivadas=9))
+        self.assertEqual(resumen, dict(cuentas=56, ampliaciones=1, recuperaciones=0, rectificaciones=0,
+                                       incidencias_archivadas=3))
 
 
 class AltaInicialMySQLTest(BaseMySQLTest):

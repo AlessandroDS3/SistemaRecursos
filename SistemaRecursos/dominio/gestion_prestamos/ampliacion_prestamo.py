@@ -18,5 +18,6 @@ class DatosParaValidarAmpliacion:
 @dataclass(frozen=True, kw_only=True)
 class RestriccionesAmpliacion:
     personas: list[PersonaParaPrestamo]
-    sancion: bool
-    reservas_sin_bien: bool
+    hay_sancion_activa: bool
+    bienes_disponibles: int
+    unidades_en_espera: int

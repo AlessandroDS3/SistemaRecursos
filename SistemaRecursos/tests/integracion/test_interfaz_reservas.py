@@ -1,4 +1,5 @@
 from copy import deepcopy
+from datetime import datetime
 from urllib.parse import urlsplit, parse_qs
 import unittest
 from unittest.mock import patch
@@ -31,8 +32,12 @@ class InterfazReservasTest(unittest.TestCase):
 
     def test_error_de_registro_recupera_filas_distintas_modalidad_y_condiciones(self):
         datos = MultiDict([('csrf_token','token'),('id_recurso','1'),('cantidad','2'),('id_recurso','2'),('cantidad','3'),('tipo_reserva','GRUPAL'),('participantes','20000003'),('observaciones','Práctica'),('acepta_condiciones','1'),('fecha_requerida','2026-12-01T10:00')])
-        with patch.object(self.servicio, 'registrar_reserva', side_effect=ValueError('Cupo insuficiente.')):
+        with patch.object(self.servicio, 'registrar_reserva', side_effect=ValueError('Cupo insuficiente.')) as registrar:
             respuesta = self.cliente.post('/reservas/nueva', data=datos)
+        reserva = registrar.call_args.args[0]
+        self.assertEqual(reserva['recursos'], [(1, 2), (2, 3)])
+        self.assertEqual(reserva['fecha_requerida'], datetime(2026, 12, 1, 15))
+        self.assertIs(reserva['acepta_condiciones'], True)
         html = respuesta.get_data(as_text=True)
         self.assertEqual(respuesta.status_code,400)
         self.assertIn('value="20000003"',html)
@@ -68,14 +73,16 @@ class InterfazReservasTest(unittest.TestCase):
         self.assertNotIn('name="autorizacion"',self.cliente.get('/reservas/6').get_data(as_text=True))
 
     def test_acciones_recuperan_dialogo_y_preservan_filtros(self):
-        with patch.object(self.servicio,'rechazar_reserva',side_effect=ValueError('Motivo obligatorio.')):
+        with patch.object(self.servicio, 'cambiar_estado_reserva', side_effect=ValueError('Motivo obligatorio.')) as cambiar:
             respuesta = self.cliente.post('/reservas/6/rechazar',data=dict(csrf_token='token',motivo='',volver='/reservas?q=camara&estado=EN_ESPERA'))
+        self.assertEqual(cambiar.call_args.args[:3], (6, 'rechazar', {'motivo': ''}))
         self.assertEqual(respuesta.status_code,400)
         self.assertIn('"formulario": "formulario-rechazar-reserva"',respuesta.get_data(as_text=True))
-        with patch.object(self.servicio,'cancelar_reserva',return_value=None):
+        with patch.object(self.servicio, 'cambiar_estado_reserva', return_value=None) as cambiar:
             respuesta = self.cliente.post('/reservas/6/cancelar',data=dict(csrf_token='token',volver='/reservas?q=camara&estado=EN_ESPERA'))
+        self.assertEqual(cambiar.call_args.args[:3], (6, 'cancelar', {'motivo': None}))
         self.assertEqual(parse_qs(urlsplit(respuesta.location).query)['volver'],['/reservas?q=camara&estado=EN_ESPERA'])
-        with patch.object(self.servicio,'cancelar_reserva',return_value=None):
+        with patch.object(self.servicio, 'cambiar_estado_reserva', return_value=None):
             respuesta = self.cliente.post('/reservas/6/cancelar',data=dict(csrf_token='token',volver='https://externo.example/reservas'))
         self.assertEqual(respuesta.location,'/reservas/6')
 

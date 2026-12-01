@@ -132,6 +132,14 @@ document.querySelectorAll('[data-confirmacion-danio]').forEach(campo => {
     const esDanio = causa.value === 'DANIO';
     campo.hidden = !esDanio;
     confirmacion.required = esDanio;
+    if (causa.querySelector('[data-gravedades]')) {
+      const gravedad = confirmacion.form.elements.gravedad;
+      const gravedades = causa.selectedOptions[0]?.dataset.gravedades?.split(',');
+      for (const opcion of gravedad.options) {
+        opcion.disabled = Boolean(gravedades && opcion.value && !gravedades.includes(opcion.value));
+      }
+      if (gravedad.selectedOptions[0]?.disabled) gravedad.value = '';
+    }
   }
   causa.addEventListener('change', actualizarConfirmacion);
   actualizarConfirmacion();

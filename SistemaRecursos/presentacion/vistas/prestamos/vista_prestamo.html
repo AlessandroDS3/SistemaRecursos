@@ -108,10 +108,10 @@
     {% if gestionar %}<form method="post" class="acciones acciones-secundarias-prestamo" action="{{ url_for('prestamos.registrar_vencimientos_de_prestamos') }}">{{ campo_oculto_csrf() }}<input type="hidden" name="volver" value="{{ volver }}"><button class="secundario">Registrar vencimientos</button></form>{% endif %}
   {% elif modo=="formulario" %}
     <h1>Registrar préstamo</h1>
-    {% if politicas %}
+    {% if hay_politicas %}
       {% set dias_horario = horario.dias_atencion|default(dias_laborables) %}
       {% set indicacion_busqueda = 'Mínimo 2 caracteres.' %}
-      <form method="post" action="{{ url_for('prestamos.registrar_prestamo') }}" class="formulario-prestamo prestamo-disposicion" id="form-prestamo" data-operador="{{ g.usuario.dni }}" data-apertura="{{ horario.hora_apertura|hora if horario else '08:00' }}" data-cierre="{{ horario.hora_cierre|hora if horario else '16:00' }}" data-dias="{{ dias_horario|dias_habilitados|join(',') }}" data-personas-url="{{ url_for('personas.buscar_personas') }}" data-bienes-url="{{ url_for('prestamos.consultar_bienes_disponibles') }}" data-recurso="{{ recurso_contexto.id_recurso if recurso_contexto else '' }}" data-bien='{{ bien_inicial|tojson }}' data-bienes-iniciales='{{ bienes|tojson }}'>
+      <form method="post" action="{{ url_for('prestamos.registrar_prestamo') }}" class="formulario-prestamo prestamo-disposicion" id="form-prestamo" data-operador="{{ g.usuario.dni }}" data-condiciones-url="{{ url_for('prestamos.consultar_condiciones_de_entrega') }}" data-personas-url="{{ url_for('personas.buscar_personas') }}" data-bienes-url="{{ url_for('prestamos.consultar_bienes_disponibles') }}" data-recurso="{{ recurso_contexto.id_recurso if recurso_contexto else '' }}" data-bien='{{ bien_inicial|tojson }}' data-bienes-iniciales='{{ bienes|tojson }}'>
         <input type="hidden" data-bienes-recuperados='{{ bienes_recuperados|tojson }}'>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="volver" value="{{ volver }}">
@@ -219,20 +219,14 @@
               {% if bien_seleccionado %}<input type="hidden" name="bienes" value="{{ bien_seleccionado }}">{% endif %}
             </div>
           </section>
-          <p class="suave">Atención de {{ dias_horario|dias_atencion_texto }}, de {{ horario.hora_apertura|hora if horario else '08:00' }} a {{ horario.hora_cierre|hora if horario else '16:00' }} (Lima). Los préstamos por horas terminan como máximo al cierre.</p>
-          <p id="atencion-cerrada" class="aviso" tabindex="-1" hidden>Fuera del horario de atención.</p>
+          {% if horario %}<p class="suave">Atención de {{ dias_horario|dias_atencion_texto }}, de {{ horario.hora_apertura|hora }} a {{ horario.hora_cierre|hora }} (Lima).</p>{% endif %}
+          <p id="atencion-cerrada" class="aviso" tabindex="-1" hidden></p>
           <p id="politica-faltante" class="aviso" tabindex="-1" hidden>
             Faltan políticas de préstamo.
           </p>
           <p id="salida-no-permitida" class="aviso" tabindex="-1" hidden>
             Hay bienes sin salida autorizada. Selecciona uso interno o retíralos.
           </p>
-          <template id="reglas">
-            {% for p in politicas %}
-              <span data-persona="{{ p.tipo_persona }}" data-categoria="{{ p.id_categoria }}" data-unidad="{{ p.unidad_plazo }}" data-plazo="{{ p.plazo_maximo }} {{ p.unidad_plazo|lower }}" data-horas="{{ p.plazo_maximo * (1 if p.unidad_plazo == 'HORAS' else 24) }}" data-salida="{{ '1' if p.permite_salida else '0' }}">
-              </span>
-            {% endfor %}
-          </template>
           <details class="panel prestamo-observaciones"><summary>Agregar observaciones del préstamo</summary>
             <label>
               Observaciones del préstamo

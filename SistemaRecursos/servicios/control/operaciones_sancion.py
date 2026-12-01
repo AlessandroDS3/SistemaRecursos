@@ -1,15 +1,17 @@
 """Registro y cierre de sanciones en una transacción iniciada por el caso de uso."""
 
 from dataclasses import asdict, replace
+from dominio.compartido.validacion import Conflicto
 from dominio.gestion_prestamos.prestamo import DetallePrestamo
 
 from dominio.gestion_control.contratos_control import IOperacionesSancion
 from dominio.gestion_control.sancion import (
-    CausaSancion, ConfiguracionSanciones, EstadoSancion, FaltaAutomatica, GravedadSancion, Sancion,
+    CausaSancion, ConfiguracionSanciones, EstadoSancion, FaltaAutomatica, Sancion,
     calcular_falta_por_retraso,
     calcular_regularizacion_por_devolucion,
     evaluar_danio_nuevo,
-    validar_falta_en_bien_prestado,
+    evaluacion_requiere_administrador,
+    impedimento_para_evaluar_falta,
     validar_gravedad_y_motivo_de_sancion,
 )
 
@@ -53,15 +55,16 @@ def aplicar_o_reevaluar_sancion(op: IOperacionesSancion, detalle, causa, graveda
     ):
         actual = op.consultar_sancion_por_detalle_prestamo(detalle['id_detalle'], causa)
     nota = validar_gravedad_y_motivo_de_sancion(gravedad, causa, motivo)
-    if gravedad == GravedadSancion.MUY_GRAVE or (actual and actual.gravedad == GravedadSancion.MUY_GRAVE):
+    if evaluacion_requiere_administrador(gravedad, actual):
         validar_administrador(cuenta)
-    validar_falta_en_bien_prestado(detalle, causa, actual, politica)
+    if impedimento := impedimento_para_evaluar_falta(detalle, causa, actual, politica):
+        raise Conflicto(impedimento)
     documento = cuenta['dni_persona']
     if actual is None:
         actual = _registrar_sancion(op, detalle, causa, gravedad, nota, ahora, documento)
     else:
         nueva = actual.evaluar(gravedad, causa, nota, ahora)
-        _guardar_reevaluacion(op, actual, nueva, documento, nota)
+        _registrar_reevaluacion(op, actual, nueva, documento, nota)
         actual = nueva
     if causa in ('CUSTODIA', 'SALIDA_NO_AUTORIZADA') and detalle.get('condicion_devolucion') == 'BUENO':
         registrar_regularizacion_sancion(op, actual, 'VERIFICACION', nota, documento, ahora)
@@ -85,9 +88,7 @@ def registrar_regularizacion_sancion(op: IOperacionesSancion, sancion: Sancion, 
         'SANCION', sancion.id_sancion, sancion.estado, sancion.estado,
         documento, f'Regularización {tipo}: {nota}'[:255],
     )
-    if regularizada.puede_cumplirse(ahora):
-        registrar_cierre_sancion(op, regularizada, EstadoSancion.CUMPLIDA,
-                                'Plazo cumplido y regularización aceptada.', None, ahora)
+    marcar_sancion_cumplida_si_corresponde(op, regularizada, ahora)
 
 
 def regularizar_sancion_tras_devolucion(op: IOperacionesSancion, detalle, condicion, documento, ahora):
@@ -114,11 +115,11 @@ def registrar_sancion_por_danio_en_devolucion(op: IOperacionesSancion, detalle, 
         return
     # La recepción del bien conserva la gravedad y el plazo de la sanción.
     nueva = actual.evaluar(actual.gravedad, CausaSancion.DANIO, observacion, ahora, por_recepcion=True)
-    _guardar_reevaluacion(op, actual, nueva, cuenta['dni_persona'],
-                         ('Recepción dañada; se conserva gravedad y plazo. ' + observacion)[:255])
+    _registrar_reevaluacion(op, actual, nueva, cuenta['dni_persona'],
+                           ('Recepción dañada; se conserva gravedad y plazo. ' + observacion)[:255])
 
 
-def _guardar_reevaluacion(op: IOperacionesSancion, anterior: Sancion, nueva: Sancion, documento, nota):
+def _registrar_reevaluacion(op: IOperacionesSancion, anterior: Sancion, nueva: Sancion, documento, nota):
     op.guardar_sancion(nueva)
     op.registrar_historial_estado(
         'SANCION', anterior.id_sancion, anterior.gravedad, nueva.gravedad, documento, nota,

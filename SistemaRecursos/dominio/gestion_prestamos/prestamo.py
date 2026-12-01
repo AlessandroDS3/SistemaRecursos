@@ -1,7 +1,7 @@
 """Reglas puras de entrega y cálculo de estado. Los datos se cargan bajo bloqueo."""
 
 from dataclasses import dataclass, field, fields, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TypedDict
 
 from dominio.compartido.codigos import Codigo
@@ -80,17 +80,27 @@ class DetallePrestamo:
     def esta_pendiente(self) -> bool:
         return self.fecha_devolucion is None and self.fecha_regularizacion is None
 
+    def esta_prestado_y_pendiente(self) -> bool:
+        return self.esta_pendiente() and self.estado_bien == EstadoBien.PRESTADO
+
     def esta_vencido(self, ahora: datetime) -> bool:
         return self.esta_pendiente() and self.fecha_limite_devolucion < ahora
 
     def hay_retraso(self, ahora: datetime) -> bool:
         return self.fecha_regularizacion is None and self.fecha_limite_devolucion < (self.fecha_devolucion or ahora)
 
+    def impedimento_para_recibir(self) -> str | None:
+        if not self.esta_pendiente():
+            return 'El bien ya fue recibido.'
+        if self.estado_bien not in (EstadoBien.PRESTADO, EstadoBien.PERDIDO):
+            return 'El inventario no corresponde a una entrega pendiente.'
+        return None
+
     def registrar_devolucion(
         self, ahora: datetime, condicion: CondicionBien, encargado: str, observacion: str,
     ) -> 'DetallePrestamo':
-        if not self.esta_pendiente():
-            raise Conflicto('El bien ya fue recibido.')
+        if impedimento := self.impedimento_para_recibir():
+            raise Conflicto(impedimento)
         return replace(self, fecha_devolucion=ahora, condicion_devolucion=condicion,
                        dni_encargado_devolucion=encargado, observaciones_devolucion=observacion or None)
 
@@ -110,6 +120,29 @@ class DetallePrestamo:
             raise Conflicto('La fecha límite de devolución cambió. Recarga el préstamo.')
         return replace(self, fecha_limite_devolucion=nueva_fecha, ampliado=True)
 
+    def impedimento_para_ampliar(self, ahora: datetime) -> str | None:
+        if self.fecha_regularizacion is not None:
+            return 'El bien está regularizado.'
+        if self.fecha_devolucion is not None:
+            return 'El bien ya fue devuelto.'
+        if self.estado_bien == EstadoBien.PERDIDO:
+            return 'El bien está reportado como perdido.'
+        if self.fecha_limite_devolucion <= ahora or not self.esta_prestado_y_pendiente():
+            return 'Solo se amplían bienes prestados, no vencidos y pendientes de devolución.'
+        if self.ampliado:
+            return 'Este bien ya recibió su única ampliación en este préstamo.'
+        return None
+
+    def duracion_maxima_de_ampliacion(
+        self, politica: PoliticaPrestamo, horario: HorarioAtencion | None,
+    ) -> timedelta:
+        if politica.unidad_plazo is not UnidadPlazo.HORAS:
+            return politica.duracion
+        if horario is None:
+            raise ValueError('No se encontró el horario de atención.')
+        actual = self.fecha_limite_devolucion
+        return min(politica.duracion, horario.obtener_cierre_si_hay_atencion(actual) - actual)
+
     def calcular_nueva_fecha_limite_devolucion(
         self, cantidad, unidad, fecha_anterior, ahora: datetime, politica: PoliticaPrestamo,
         horario: HorarioAtencion | None,
@@ -120,10 +153,8 @@ class DetallePrestamo:
         actual = self.fecha_limite_devolucion
         if actual != normalizar_fecha_hora_utc(fecha_anterior):
             raise Conflicto('La fecha límite de devolución cambió. Recarga antes de volver a ampliar.')
-        if actual <= ahora or not self.esta_pendiente() or self.estado_bien != EstadoBien.PRESTADO:
-            raise Conflicto('Solo se amplían bienes prestados, no vencidos y pendientes de devolución.')
-        if self.ampliado:
-            raise Conflicto('Este bien ya recibió su única ampliación en este préstamo.')
+        if impedimento := self.impedimento_para_ampliar(ahora):
+            raise Conflicto(impedimento)
         extra = UnidadPlazo(unidad).duracion(cantidad)
         if extra > politica.duracion:
             raise ValueError('La ampliación no puede superar otro plazo de la política.')
@@ -131,7 +162,9 @@ class DetallePrestamo:
             nueva = actual + extra
         except OverflowError:
             raise ValueError('La ampliación produce una fecha fuera de rango.') from None
-        if politica.unidad_plazo is UnidadPlazo.HORAS and (horario is None or nueva > horario.obtener_cierre_si_hay_atencion(actual)):
+        if politica.unidad_plazo is UnidadPlazo.HORAS and (
+            horario is None or extra > self.duracion_maxima_de_ampliacion(politica, horario)
+        ):
             raise ValueError('La ampliación debe respetar el cierre de atención.')
         return horario.calcular_proximo_dia_de_atencion(nueva) if horario is not None else nueva
 
@@ -196,6 +229,7 @@ class BienParaEntrega:
     id_bien: int
     estado: EstadoBien
     id_categoria: int
+    id_recurso: int
 
 
 @dataclass(frozen=True)
@@ -214,10 +248,15 @@ class DatosParaValidarPrestamo:
     hay_bienes_vencidos: bool
     bienes: list[BienParaEntrega]
     hay_entregas_pendientes: bool
-    hay_reservas_con_prioridad: bool
     politicas: dict[int, PoliticaPrestamo]
     horario: HorarioAtencion | None
     ahora: datetime
+
+
+def hay_reservas_en_espera_sin_bien(
+    bienes_disponibles: int, unidades_en_espera: int, cantidad_a_entregar: int = 0,
+) -> bool:
+    return unidades_en_espera > 0 and bienes_disponibles - cantidad_a_entregar < unidades_en_espera
 
 
 def validar_cupo_articulos(persona: PersonaParaPrestamo, cupo: CupoArticulos, nuevos: int = 1) -> None:
@@ -231,6 +270,11 @@ def validar_cupo_articulos(persona: PersonaParaPrestamo, cupo: CupoArticulos, nu
     if cupo.reservas:
         ocupados += f' y {cupo.reservas} bienes en reservas activas'
     raise Conflicto(f'{nombre} tiene {ocupados}. Esta operación superaría su límite de {cupo.limite}.')
+
+
+def validar_comunicacion_de_condiciones(acepta_condiciones: bool) -> None:
+    if acepta_condiciones is not True:
+        raise ValueError('Confirma que comunicaste el plazo y las condiciones de entrega.')
 
 
 def validar_participantes_adicionales(
@@ -258,6 +302,8 @@ class SolicitudPrestamo:
 
     def __post_init__(self):
         self.dni_persona, self.dni_encargado = validar_dni(self.dni_persona), validar_dni(self.dni_encargado)
+        if not isinstance(self.salida_solicitada, bool):
+            raise ValueError('Indica si el bien saldrá de la institución.')
         self.bienes = validar_identificadores_seleccionados(self.bienes)
         self.participantes = validar_participantes_adicionales(self.dni_persona, self.participantes, self.tipo_prestamo)
         self.observaciones = validar_texto(self.observaciones, 'Observaciones', 220)
@@ -278,6 +324,7 @@ class SolicitudPrestamo:
 
     def validar_entrega_y_calcular_plazos(
         self, datos: DatosParaValidarPrestamo, bienes_reservados: frozenset[int] = frozenset(),
+        *, hay_reservas_con_prioridad: bool,
     ) -> list[DetalleEntregaPlanificado]:
         for documento in self.solicitantes:
             solicitante = datos.solicitantes.get(documento)
@@ -293,7 +340,7 @@ class SolicitudPrestamo:
             raise NoEncontrado('Uno de los bienes no existe.')
         if datos.hay_entregas_pendientes:
             raise Conflicto('Uno de los bienes ya tiene una entrega pendiente.')
-        if datos.hay_reservas_con_prioridad:
+        if hay_reservas_con_prioridad:
             raise Conflicto('Atiende primero las reservas en espera de este recurso.')
         horario = datos.horario
         if horario is None:

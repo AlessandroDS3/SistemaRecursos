@@ -38,14 +38,14 @@ class ConsultaReporte:
 
 class RepositorioReporteSQL(RepositorioSQL):
 
-    def consultar_historial(self, filtro, solo_prestamos=False):
+    def consultar_historial(self, filtro, historial_propio=False):
         if self._cursor is None:
             with self.conexion.abrir_sesion() as cursor:
-                return RepositorioReporteSQL(self.conexion, cursor).consultar_historial(filtro, solo_prestamos)
+                return RepositorioReporteSQL(self.conexion, cursor).consultar_historial(filtro, historial_propio)
         resultado = RepositorioHistorialSQL(self.conexion, self._cursor).consultar_historial(
-            filtro, solo_prestamos
+            filtro, historial_propio
         )
-        self._consultar_participantes_prestamos(resultado['prestamos'])
+        self._agregar_participantes_adicionales(resultado['prestamos'])
         return resultado
 
     def _preparar_consulta_sql_del_reporte(self, filtro):
@@ -70,7 +70,7 @@ class RepositorioReporteSQL(RepositorioSQL):
         consulta = self._preparar_consulta_sql_del_reporte(filtro)
         filas = self.consultar_sql(consulta.sql_reporte, consulta.parametros)
         if filtro.tipo in ('prestamos', 'devoluciones', 'sanciones'):
-            self._consultar_participantes_prestamos(filas)
+            self._agregar_participantes_adicionales(filas)
         return filas
 
     @staticmethod
@@ -416,7 +416,7 @@ class RepositorioReporteSQL(RepositorioSQL):
 
     # Otros participantes de préstamos grupales
 
-    def _consultar_participantes_prestamos(self, filas):
+    def _agregar_participantes_adicionales(self, filas):
         identificadores = sorted(
             {fila['id_prestamo'] for fila in filas if fila['tipo_prestamo'] == 'GRUPAL'}
         )

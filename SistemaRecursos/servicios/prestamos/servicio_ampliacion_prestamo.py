@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Mapping
 
 from dominio.compartido.validacion import Conflicto, NoEncontrado, validar_entero, validar_texto
@@ -9,13 +9,15 @@ from dominio.gestion_prestamos.ampliacion_prestamo import (
     EVENTO_AMPLIACION_PLAZO, DatosParaValidarAmpliacion,
 )
 from dominio.gestion_prestamos.contratos_prestamos import IRepositorioAmpliacionPrestamo
-from dominio.gestion_prestamos.prestamo import Prestamo
+from dominio.gestion_prestamos.prestamo import Prestamo, hay_reservas_en_espera_sin_bien
 from dominio.gestion_prestamos.solicitud_ampliacion import (
     SolicitudAmpliacion,
     validar_solicitud_ampliacion_pendiente,
     validar_solicitante_del_prestamo_para_ampliacion,
 )
-from servicios.prestamos.servicio_prestamo import ServicioAplicacionPrestamo
+from servicios.prestamos.servicio_prestamo import (
+    ServicioAplicacionPrestamo, rechazar_ampliacion_pendiente_si_improcede,
+)
 
 
 class ServicioAplicacionAmpliacionPrestamo:
@@ -29,12 +31,12 @@ class ServicioAplicacionAmpliacionPrestamo:
             cuenta = validar_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'PRESTAMOS_GESTIONAR'
             )
-            contexto = self._consultar_ampliacion_directa(operacion, id_prestamo, id_detalle, cuenta['dni_persona'])
+            contexto = self._consultar_datos_para_iniciar_ampliacion(operacion, id_prestamo, id_detalle, cuenta['dni_persona'])
             prestamo, nueva = self._validar_y_calcular_nueva_fecha_limite(
                 operacion, contexto, datos.get('cantidad'), datos.get('unidad'), datos.get('fecha_limite_anterior'),
             )
             anterior = contexto.detalle.fecha_limite_devolucion
-            operacion.guardar_ampliacion_detalle(contexto.detalle.aplicar_ampliacion(nueva), anterior)
+            operacion.guardar_ampliacion_del_detalle(contexto.detalle.aplicar_ampliacion(nueva), anterior)
             self._registrar_historial_ampliacion(operacion, prestamo, id_detalle, anterior, nueva,
                                                  cuenta['dni_persona'], motivo=motivo)
         return nueva
@@ -44,50 +46,39 @@ class ServicioAplicacionAmpliacionPrestamo:
         id_prestamo, id_detalle = validar_entero(id_prestamo), validar_entero(id_detalle)
         validar_texto(datos.get('motivo'), 'Motivo', 120)
         with self.repositorio.transaccion() as operacion:
-            contexto = self._contexto_de_previsualizacion(operacion, id_prestamo, id_detalle, datos, id_usuario_operador)
+            contexto = self._consultar_datos_para_previsualizar_ampliacion(operacion, id_prestamo, id_detalle, datos, id_usuario_operador)
             _, nueva = self._validar_y_calcular_nueva_fecha_limite(
                 operacion, contexto, datos.get('cantidad'), datos.get('unidad'), datos.get('fecha_limite_anterior'),
             )
         return nueva
 
-    def _contexto_de_previsualizacion(self, operacion, id_prestamo, id_detalle, datos, id_usuario_operador):
+    def _consultar_datos_para_previsualizar_ampliacion(self, operacion, id_prestamo, id_detalle, datos, id_usuario_operador):
         cuenta = operacion.consultar_cuenta_con_rol(validar_entero(id_usuario_operador))
-        propia = datos.get('solicitud') == '1' or not cuenta or 'PRESTAMOS_GESTIONAR' not in cuenta['permisos']
-        if not propia:
-            validar_permiso(cuenta, 'PRESTAMOS_GESTIONAR')
-            return self._consultar_ampliacion_directa(operacion, id_prestamo, id_detalle, cuenta['dni_persona'])
-        validar_permiso(cuenta, 'PRESTAMOS_PROPIOS_CONSULTAR')
-        contexto = operacion.consultar_datos_para_ampliar(id_prestamo, id_detalle)
-        if contexto.prestamo is None or contexto.detalle is None:
-            raise NoEncontrado('Préstamo inexistente.')
-        validar_solicitante_del_prestamo_para_ampliacion(contexto.prestamo.dni_persona, cuenta['dni_persona'])
-        if operacion.consultar_solicitud_pendiente_del_detalle(id_detalle) is not None:
-            raise Conflicto('Primero debe resolverse la solicitud de ampliación pendiente.')
-        return contexto
+        propia = datos.get('es_solicitud') is True or not cuenta or 'PRESTAMOS_GESTIONAR' not in cuenta['permisos']
+        permiso = 'PRESTAMOS_PROPIOS_CONSULTAR' if propia else 'PRESTAMOS_GESTIONAR'
+        validar_permiso(cuenta, permiso)
+        return self._consultar_datos_para_iniciar_ampliacion(
+            operacion, id_prestamo, id_detalle, cuenta['dni_persona'], es_solicitud=propia,
+        )
 
     def consultar_condiciones_ampliacion(self, id_prestamo, id_detalle, datos, id_usuario_operador):
         id_prestamo, id_detalle = validar_entero(id_prestamo), validar_entero(id_detalle)
         with self.repositorio.transaccion() as operacion:
-            contexto = self._contexto_de_previsualizacion(operacion, id_prestamo, id_detalle, datos, id_usuario_operador)
+            contexto = self._consultar_datos_para_previsualizar_ampliacion(operacion, id_prestamo, id_detalle, datos, id_usuario_operador)
             if contexto.politica is None:
                 raise ValueError('No se encontró la política aplicada al bien.')
-            duracion = contexto.politica.duracion
-            unidad = contexto.politica.unidad_plazo.value
-            if unidad == 'HORAS':
-                if contexto.horario is None:
-                    raise ValueError('No se encontró el horario de atención.')
-                duracion = min(duracion, contexto.horario.obtener_cierre_si_hay_atencion(
-                    contexto.detalle.fecha_limite_devolucion) - contexto.detalle.fecha_limite_devolucion)
-            cantidad = int(duracion // (timedelta(hours=1) if unidad == 'HORAS' else timedelta(days=1)))
+            unidad = contexto.politica.unidad_plazo
+            duracion = contexto.detalle.duracion_maxima_de_ampliacion(contexto.politica, contexto.horario)
+            cantidad = duracion // unidad.duracion(1)
             if cantidad < 1:
                 raise Conflicto('No queda tiempo adicional disponible antes del cierre de atención.')
             self._validar_y_calcular_nueva_fecha_limite(operacion, contexto, cantidad, unidad,
                                                contexto.detalle.fecha_limite_devolucion)
-            return dict(cantidad_maxima=cantidad, unidad=unidad)
+            return dict(cantidad_maxima=cantidad, unidad=unidad.value)
 
     @staticmethod
-    def _consultar_contexto_para_operador(operacion, id_prestamo, id_detalle, dni_operador):
-        contexto = operacion.consultar_datos_para_ampliar(id_prestamo, id_detalle)
+    def _consultar_datos_para_ampliar_como_operador(operacion, id_prestamo, id_detalle, dni_operador):
+        contexto = operacion.consultar_datos_para_ampliar_con_bloqueo(id_prestamo, id_detalle)
         if contexto.prestamo is None:
             raise NoEncontrado('Préstamo inexistente.')
         if contexto.detalle is None:
@@ -97,8 +88,14 @@ class ServicioAplicacionAmpliacionPrestamo:
         )
         return contexto
 
-    def _consultar_ampliacion_directa(self, operacion, id_prestamo, id_detalle, dni_operador):
-        contexto = self._consultar_contexto_para_operador(operacion, id_prestamo, id_detalle, dni_operador)
+    def _consultar_datos_para_iniciar_ampliacion(self, operacion, id_prestamo, id_detalle, dni_operador, *, es_solicitud=False):
+        if es_solicitud:
+            contexto = operacion.consultar_datos_para_ampliar_con_bloqueo(id_prestamo, id_detalle)
+            if contexto.prestamo is None or contexto.detalle is None:
+                raise NoEncontrado('Préstamo inexistente.')
+            validar_solicitante_del_prestamo_para_ampliacion(contexto.prestamo.dni_persona, dni_operador)
+        else:
+            contexto = self._consultar_datos_para_ampliar_como_operador(operacion, id_prestamo, id_detalle, dni_operador)
         if operacion.consultar_solicitud_pendiente_del_detalle(id_detalle) is not None:
             raise Conflicto('Primero debe resolverse la solicitud de ampliación pendiente.')
         return contexto
@@ -114,12 +111,9 @@ class ServicioAplicacionAmpliacionPrestamo:
             cuenta = validar_permiso(
                 operacion.consultar_cuenta_con_rol(validar_entero(id_usuario_operador)), 'PRESTAMOS_PROPIOS_CONSULTAR'
             )
-            contexto = operacion.consultar_datos_para_ampliar(id_prestamo, id_detalle)
-            if contexto.prestamo is None or contexto.detalle is None:
-                raise NoEncontrado('Préstamo inexistente.')
-            validar_solicitante_del_prestamo_para_ampliacion(contexto.prestamo.dni_persona, cuenta['dni_persona'])
-            if operacion.consultar_solicitud_pendiente_del_detalle(id_detalle) is not None:
-                raise Conflicto('Primero debe resolverse la solicitud de ampliación pendiente.')
+            contexto = self._consultar_datos_para_iniciar_ampliacion(
+                operacion, id_prestamo, id_detalle, cuenta['dni_persona'], es_solicitud=True,
+            )
             fecha_anterior = contexto.detalle.fecha_limite_devolucion
             # Se revisa ahora contra la política para no registrar pedidos imposibles.
             prestamo, _ = self._validar_y_calcular_nueva_fecha_limite(
@@ -151,11 +145,11 @@ class ServicioAplicacionAmpliacionPrestamo:
             solicitud, contexto = self._consultar_solicitud_para_resolver(
                 operacion, identificador, cuenta['dni_persona'],
             )
-            if not operacion.rechazar_pendiente_del_detalle(solicitud.id_detalle):
+            if not rechazar_ampliacion_pendiente_si_improcede(operacion, solicitud.id_detalle):
                 prestamo, nueva = self._validar_y_calcular_nueva_fecha_limite(
                     operacion, contexto, solicitud.cantidad, solicitud.unidad, solicitud.fecha_limite_anterior,
                 )
-                operacion.guardar_ampliacion_detalle(
+                operacion.guardar_ampliacion_del_detalle(
                     contexto.detalle.aplicar_ampliacion(nueva), solicitud.fecha_limite_anterior,
                 )
                 operacion.resolver_solicitud_ampliacion(
@@ -208,7 +202,7 @@ class ServicioAplicacionAmpliacionPrestamo:
 
     def _consultar_solicitud_para_resolver(self, operacion, identificador, dni_operador):
         solicitud = validar_solicitud_ampliacion_pendiente(operacion.consultar_solicitud_ampliacion(identificador))
-        contexto = self._consultar_contexto_para_operador(
+        contexto = self._consultar_datos_para_ampliar_como_operador(
             operacion, solicitud.id_prestamo, solicitud.id_detalle, dni_operador,
         )
         solicitud = validar_solicitud_ampliacion_pendiente(
@@ -227,7 +221,7 @@ class ServicioAplicacionAmpliacionPrestamo:
                 continue
             try:
                 with self.repositorio.transaccion() as operacion:
-                    contexto = operacion.consultar_datos_para_ampliar(solicitud['id_prestamo'], solicitud['id_detalle'])
+                    contexto = operacion.consultar_datos_para_ampliar_con_bloqueo(solicitud['id_prestamo'], solicitud['id_detalle'])
                     _, nueva = self._validar_y_calcular_nueva_fecha_limite(
                         operacion, contexto, solicitud['cantidad'], solicitud['unidad'], solicitud['fecha_limite_anterior'])
                     solicitud['fecha_limite_estimada'] = nueva
@@ -240,9 +234,9 @@ class ServicioAplicacionAmpliacionPrestamo:
 
     def rechazar_solicitudes_improcedentes(self, prestamo: int | None = None) -> int:
         rechazadas = 0
-        for detalle in self.repositorio.consultar_detalles_con_solicitudes_improcedentes(prestamo):
+        for id_detalle in self.repositorio.consultar_detalles_para_revisar_ampliaciones(prestamo):
             with self.repositorio.transaccion() as operacion:
-                rechazadas += operacion.rechazar_pendiente_del_detalle(detalle)
+                rechazadas += rechazar_ampliacion_pendiente_si_improcede(operacion, id_detalle)
         return rechazadas
 
     @staticmethod
@@ -264,8 +258,8 @@ class ServicioAplicacionAmpliacionPrestamo:
         restricciones = operacion.consultar_restricciones_ampliacion(prestamo, detalle.id_recurso)
         for persona in restricciones.personas:
             validar_elegibilidad_del_solicitante(persona)
-        if restricciones.sancion:
+        if restricciones.hay_sancion_activa:
             raise Conflicto('El solicitante o un participante tiene una sanción activa.')
-        if restricciones.reservas_sin_bien:
+        if hay_reservas_en_espera_sin_bien(restricciones.bienes_disponibles, restricciones.unidades_en_espera):
             raise Conflicto('Hay reservas vigentes de este recurso sin otro bien disponible.')
         return prestamo, nueva

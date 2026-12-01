@@ -1,7 +1,8 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
-from dominio.gestion_prestamos.reserva import ESTADOS_POR_ACCION, ESTADOS_RESERVA
+from dominio.compartido.validacion import convertir_fecha_local_de_lima_a_utc, validar_entero
+from dominio.gestion_prestamos.reserva import AccionReserva, ESTADOS_POR_ACCION, ESTADOS_RESERVA
 from presentacion.seguridad import requiere_permiso
-from presentacion.formularios import recuperar_formulario_tras_error
+from presentacion.formularios import leer_observaciones_de_entrega, recuperar_formulario_tras_error
 from presentacion.navegacion import obtener_url_de_regreso_a_reservas
 
 
@@ -51,14 +52,26 @@ class ControladorReserva:
     @recuperar_formulario_tras_error(lambda self: self._mostrar_formulario_reserva())
     def registrar_reserva(self):
         if request.method == 'POST':
-            datos = request.form.to_dict()
             recursos = request.form.getlist('id_recurso')
             cantidades = request.form.getlist('cantidad')
-            if cantidades or len(recursos) > 1:
-                if len(recursos) != len(cantidades):
-                    raise ValueError('Indica una cantidad para cada recurso.')
-                datos['recursos'] = list(zip(recursos, cantidades))
-            datos['participantes'] = datos.get('participantes', '').replace(',', ' ').split()
+            if not cantidades and len(recursos) == 1:
+                cantidades = [1]
+            if len(recursos) != len(cantidades):
+                raise ValueError('Indica una cantidad para cada recurso.')
+            acepta_condiciones = request.form.get('acepta_condiciones') == '1'
+            datos = dict(
+                recursos=[
+                    (validar_entero(recurso, 'Recurso'), validar_entero(cantidad, 'Cantidad'))
+                    for recurso, cantidad in zip(recursos, cantidades)
+                ],
+                participantes=request.form.get('participantes', '').replace(',', ' ').split(),
+                tipo_reserva=request.form.get('tipo_reserva', 'INDIVIDUAL'),
+                observaciones=request.form.get('observaciones'),
+                acepta_condiciones=acepta_condiciones,
+                fecha_requerida=convertir_fecha_local_de_lima_a_utc(
+                    request.form.get('fecha_requerida'),
+                ) if acepta_condiciones else None,
+            )
             identificador = self.servicio.registrar_reserva(datos, g.usuario.id_usuario)
             flash('Reserva registrada.')
             volver = obtener_url_de_regreso_a_reservas()
@@ -112,37 +125,45 @@ class ControladorReserva:
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     def preparar_reserva(self, identificador):
-        return self._ejecutar_accion_reserva_y_redirigir(identificador, self.servicio.preparar_reserva)
+        return self._cambiar_estado_y_redirigir(identificador, 'preparar')
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     def entregar_reserva(self, identificador):
-        return self._ejecutar_accion_reserva_y_redirigir(identificador, self.servicio.entregar_reserva)
+        return self._cambiar_estado_y_redirigir(identificador, 'entregar')
 
     @requiere_permiso('RESERVAS_PROPIAS_GESTIONAR', 'PRESTAMOS_GESTIONAR')
     def cancelar_reserva(self, identificador):
-        return self._ejecutar_accion_reserva_y_redirigir(identificador, self.servicio.cancelar_reserva)
+        return self._cambiar_estado_y_redirigir(identificador, 'cancelar')
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     def rechazar_reserva(self, identificador):
-        return self._ejecutar_accion_reserva_y_redirigir(identificador, self.servicio.rechazar_reserva)
+        return self._cambiar_estado_y_redirigir(identificador, 'rechazar')
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     def expirar_reserva(self, identificador):
-        return self._ejecutar_accion_reserva_y_redirigir(identificador, self.servicio.expirar_reserva)
+        return self._cambiar_estado_y_redirigir(identificador, 'expirar')
 
     @recuperar_formulario_tras_error(
-        lambda self, identificador, operacion: self.consultar_reserva(identificador)
+        lambda self, identificador, accion: self.consultar_reserva(identificador)
     )
-    def _ejecutar_accion_reserva_y_redirigir(self, identificador, operacion):
-        prestamo = operacion(identificador, request.form.to_dict(), g.usuario.id_usuario)
+    def _cambiar_estado_y_redirigir(self, identificador, accion: AccionReserva):
+        if accion == 'entregar':
+            datos = dict(
+                acepta_condiciones=request.form.get('acepta_condiciones') == '1',
+                autorizacion=request.form.get('autorizacion'),
+                observaciones_por_bien=leer_observaciones_de_entrega(request.form),
+            )
+        else:
+            datos = {'motivo': request.form.get('motivo')}
+        prestamo = self.servicio.cambiar_estado_reserva(identificador, accion, datos, g.usuario.id_usuario)
         mensajes = {
-            'reservas.preparar_reserva': 'Reserva preparada.',
-            'reservas.entregar_reserva': 'Préstamo registrado.',
-            'reservas.cancelar_reserva': 'Reserva cancelada.',
-            'reservas.rechazar_reserva': 'Reserva rechazada.',
-            'reservas.expirar_reserva': 'Reserva vencida.',
+            'preparar': 'Reserva preparada.',
+            'entregar': 'Préstamo registrado.',
+            'cancelar': 'Reserva cancelada.',
+            'rechazar': 'Reserva rechazada.',
+            'expirar': 'Reserva vencida.',
         }
-        flash(mensajes[request.endpoint])
+        flash(mensajes[accion])
         if prestamo:
             return redirect(url_for('prestamos.consultar_prestamo', identificador=prestamo))
         volver = obtener_url_de_regreso_a_reservas()

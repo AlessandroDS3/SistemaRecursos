@@ -42,11 +42,6 @@ class RepositorioRecursoSQL(RepositorioSQL):
             parametros.extend(parametros_bien)
         return self.consultar_sql(sql + ' ORDER BY r.nombre,r.id_recurso', parametros)
 
-    def contar_bienes_disponibles(self) -> int:
-        return self.consultar_sql(
-            "SELECT COUNT(*) AS total FROM bien_material WHERE estado='DISPONIBLE'", una=True
-        )['total']
-
     def consultar_recurso(self, identificador: int, bloquear: bool = False) -> dict | None:
         return self.consultar_sql(
             'SELECT * FROM recurso WHERE id_recurso=%s' + (' FOR UPDATE' if bloquear else ''),
@@ -69,7 +64,9 @@ class RepositorioRecursoSQL(RepositorioSQL):
                 inventario = RepositorioBienMaterialSQL(self.conexion, self._cursor)
                 for bien in self.consultar_sql('''SELECT id_bien,numero_serie FROM bien_material
                         WHERE id_recurso=%s AND numero_serie<>'' FOR SHARE''', (identificador,)):
-                    inventario.validar_numero_serie_por_modelo(bien['numero_serie'], recurso.marca, recurso.modelo, bien['id_bien'])
+                    inventario.validar_serie_unica_por_marca_y_modelo(
+                        bien['numero_serie'], recurso.marca, recurso.modelo, id_bien_excluido=bien['id_bien'],
+                    )
         return recurso.id_recurso
 
     def guardar_bien_material(self, bien) -> int:

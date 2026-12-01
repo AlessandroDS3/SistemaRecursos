@@ -1,6 +1,5 @@
 """Datos de préstamos y sus escrituras atómicas; no decide elegibilidad ni plazos."""
 
-from collections import Counter
 import json
 
 from dominio.compartido.validacion import Conflicto
@@ -69,6 +68,12 @@ class RepositorioPrestamoSQL(RepositorioSQL):
     def sanciones(self):
         return RepositorioSancionSQL(self.conexion, self._cursor)
 
+    @property
+    def ampliaciones(self):
+        from repositorio.prestamos.repositorio_ampliacion_prestamo_sql import RepositorioAmpliacionPrestamoSQL
+
+        return RepositorioAmpliacionPrestamoSQL(self.conexion, self._cursor)
+
     def consultar_prestamos(self, filtros, documento=None):
         sql = f'''SELECT p.*,CONCAT(per.nombres,' ',per.apellidos) AS solicitante,
             {ESTADO_SQL} AS estado_actual,
@@ -131,7 +136,7 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             parametros = (documento, documento)
         return self.consultar_sql(sql, parametros, una=True)
 
-    def consultar_prestamo_operativo_con_bloqueo(self, identificador):
+    def consultar_prestamo_con_bloqueo(self, identificador):
         prestamo = self.consultar_sql(
             'SELECT id_prestamo,dni_persona,estado FROM prestamo WHERE id_prestamo=%s FOR UPDATE',
             (identificador,),
@@ -267,7 +272,9 @@ class RepositorioPrestamoSQL(RepositorioSQL):
                     pendientes=len(self._consultar_bienes_pendientes((documento,), bloquear=True)[documento]),
                     reservas=self._contar_reservas_activas((documento,), reserva_origen)[documento])
 
-    def contar_disponibles_y_reservas_en_espera(self, recurso, solo_en_turno=False) -> tuple[int, int]:
+    def contar_bienes_disponibles_y_unidades_en_espera(
+        self, recurso: int, *, solo_en_turno: bool = False,
+    ) -> tuple[int, int]:
         disponibles = self.consultar_sql(
             "SELECT id_bien FROM bien_material WHERE id_recurso=%s AND estado='DISPONIBLE' FOR SHARE",
             (recurso,),
@@ -281,9 +288,9 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         )
         return len(disponibles), len(esperas)
 
-    def consultar_datos_para_validar_prestamo(
+    def consultar_bienes_y_cupos_para_entrega(
         self, solicitud: SolicitudPrestamo, reserva_origen: int | None = None,
-    ) -> DatosParaValidarPrestamo:
+    ) -> tuple[list[BienParaEntrega], dict[str, SolicitanteEntrega], bool]:
         ids = tuple(sorted(solicitud.bienes))
         marcas_bienes = ','.join(['%s'] * len(ids))
         # Descubrir los recursos aparte mantiene la lectura de cupos posterior a los bloqueos.
@@ -305,7 +312,6 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         participantes = tuple(sorted(set(solicitud.solicitantes)))
         pendientes = self._consultar_bienes_pendientes(participantes, bloquear=True)
         reservas = self._contar_reservas_activas(participantes, reserva_origen)
-        tipo = personas.get(solicitud.dni_persona, {}).get('tipo')
         limites = {
             fila['tipo_persona']: fila['maximo_articulos']
             for fila in self.consultar_sql('SELECT * FROM limite_articulos_prestamo FOR SHARE')
@@ -316,22 +322,33 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             ORDER BY b.id_bien FOR UPDATE''',
             ids,
         )
-        hay_reservas_con_prioridad = False
-        if reserva_origen is None:
-            for recurso, cantidad in sorted(Counter(bien['id_recurso'] for bien in bienes).items()):
-                disponibles, en_espera = self.contar_disponibles_y_reservas_en_espera(recurso, solo_en_turno=True)
-                if en_espera and disponibles - cantidad < en_espera:
-                    hay_reservas_con_prioridad = True
-                    break
+        solicitantes = {
+            documento: SolicitanteEntrega(personas[documento], CupoArticulos(
+                limites.get(personas[documento]['tipo']), len(pendientes[documento]), reservas[documento],
+            )) for documento in participantes if documento in personas
+        }
+        bienes_para_entrega = [
+            BienParaEntrega(b['id_bien'], EstadoBien(b['estado']), b['id_categoria'], b['id_recurso']) for b in bienes
+        ]
+        hay_bienes_vencidos = any(any(vencimientos.values()) for vencimientos in pendientes.values())
+        return bienes_para_entrega, solicitantes, hay_bienes_vencidos
+
+    def consultar_datos_para_validar_prestamo(
+        self, solicitud: SolicitudPrestamo, bienes: list[BienParaEntrega],
+        solicitantes: dict[str, SolicitanteEntrega], hay_bienes_vencidos: bool,
+    ) -> DatosParaValidarPrestamo:
+        ids = tuple(sorted(solicitud.bienes))
+        marcas_bienes = ','.join(['%s'] * len(ids))
         entregas = self.consultar_sql(
             f'''SELECT id_detalle FROM detalle_prestamo
             WHERE id_bien IN ({marcas_bienes}) AND fecha_devolucion IS NULL
             AND fecha_regularizacion IS NULL FOR UPDATE''',
             ids,
         )
+        titular = solicitantes.get(solicitud.dni_persona)
         politicas = self.consultar_sql(
             'SELECT * FROM politica_prestamo WHERE tipo_persona=%s AND vigente=TRUE ORDER BY id_politica FOR SHARE',
-            (tipo,),
+            (titular.persona['tipo'] if titular else None,),
         )
         configuracion = self.consultar_sql(
             'SELECT hora_apertura,hora_cierre,dias_atencion FROM configuracion_general '
@@ -339,20 +356,17 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             una=True,
         )
         return DatosParaValidarPrestamo(
-            solicitantes={documento: SolicitanteEntrega(personas[documento], CupoArticulos(
-                limites.get(personas[documento]['tipo']), len(pendientes[documento]), reservas[documento],
-            )) for documento in participantes if documento in personas},
-            hay_sancion_activa=self.sanciones.existen_sanciones_activas(participantes),
-            hay_bienes_vencidos=any(any(bienes.values()) for bienes in pendientes.values()),
-            bienes=[BienParaEntrega(b['id_bien'], EstadoBien(b['estado']), b['id_categoria']) for b in bienes],
+            solicitantes=solicitantes,
+            hay_sancion_activa=self.sanciones.existen_sanciones_activas(solicitud.solicitantes),
+            hay_bienes_vencidos=hay_bienes_vencidos,
+            bienes=bienes,
             hay_entregas_pendientes=bool(entregas),
-            hay_reservas_con_prioridad=hay_reservas_con_prioridad,
             politicas={p['id_categoria']: PoliticaPrestamo.desde_diccionario(p) for p in politicas},
             horario=HorarioAtencion(**configuracion) if configuracion else None,
             ahora=self.consultar_fecha_actual(),
         )
 
-    def guardar_entrega_prestamo(
+    def registrar_entrega_prestamo(
         self, prestamo: Prestamo,
     ) -> int:
         identificador = self.insertar_fila_sql(
@@ -433,23 +447,16 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             detalle.dni_encargado_devolucion, datos=datos,
         )
 
-        self._rechazar_ampliacion_pendiente(detalle.id_detalle, detalle.dni_encargado_devolucion)
-
-    def consultar_evaluacion_danio(self, detalle: dict) -> str | None:
+    def consultar_evaluacion_danio(self, detalle: dict, *, bloquear: bool = True) -> str | None:
         fila = self.consultar_sql(
-            _CONSULTA_EVALUACION_DANIO.format(bien='%s', detalle='%s', devolucion='%s') + _BLOQUEO_COMPARTIDO,
+            _CONSULTA_EVALUACION_DANIO.format(bien='%s', detalle='%s', devolucion='%s')
+            + (_BLOQUEO_COMPARTIDO if bloquear else ''),
             (detalle['id_bien'], str(detalle['id_detalle']), detalle['fecha_devolucion'].isoformat()),
             una=True,
         )
         return fila['evaluacion'] if fila else None
 
-    def _rechazar_ampliacion_pendiente(self, detalle, dni_operador):
-        from repositorio.prestamos.repositorio_ampliacion_prestamo_sql import RepositorioAmpliacionPrestamoSQL
-
-        ampliaciones = RepositorioAmpliacionPrestamoSQL(self.conexion, self._cursor)
-        ampliaciones.rechazar_pendiente_del_detalle(detalle, dni_operador)
-
-    def cerrar_detalle_por_reposicion(self, detalle, fecha, dni_operador):
+    def cerrar_detalle_por_reposicion(self, detalle, fecha):
         self.ejecutar_escritura_sql(
             '''UPDATE detalle_prestamo SET fecha_regularizacion=%s
             WHERE id_detalle=%s AND fecha_devolucion IS NULL AND fecha_regularizacion IS NULL''',
@@ -457,7 +464,6 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         )
         if self._cursor.rowcount != 1:
             raise Conflicto('El detalle ya fue recibido o regularizado.')
-        self._rechazar_ampliacion_pendiente(detalle, dni_operador)
 
     def consultar_ultimo_movimiento_bien(self, bien):
         return self.consultar_sql('''SELECT * FROM historial_estado WHERE entidad='BIEN_MATERIAL'
@@ -503,4 +509,3 @@ class RepositorioPrestamoSQL(RepositorioSQL):
             dni_operador,
             'Pérdida reportada; la devolución continúa pendiente.',
         )
-        self._rechazar_ampliacion_pendiente(detalle['id_detalle'], dni_operador)

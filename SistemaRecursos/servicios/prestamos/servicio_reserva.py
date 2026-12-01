@@ -6,7 +6,9 @@ from dominio.compartido.validacion import Conflicto, NoEncontrado, validar_dni, 
 from dominio.gestion_control.politica_prestamo import ConfiguracionReservas, HorarioAtencion
 from dominio.gestion_personas_usuarios.acceso import validar_permiso
 from dominio.gestion_prestamos.contratos_prestamos import IRepositorioReserva
-from dominio.gestion_prestamos.prestamo import SolicitudPrestamo, TipoPrestamo, validar_cupo_articulos
+from dominio.gestion_prestamos.prestamo import (
+    SolicitudPrestamo, TipoPrestamo, validar_comunicacion_de_condiciones, validar_cupo_articulos,
+)
 from dominio.gestion_prestamos.reserva import (
     AccionReserva, ESTADOS_RESERVA, FILTRO_PENDIENTES, LineaReserva, ReservaConsultada,
     LISTA_PARA_RETIRO, Reserva, ReservaEnCola, validar_participante_de_reserva,
@@ -59,7 +61,7 @@ class ServicioAplicacionReserva:
         id_usuario_operador = validar_entero(id_usuario_operador)
         cuenta = validar_permiso(self.repositorio.consultar_cuenta_con_rol(id_usuario_operador), 'RESERVAS_PROPIAS_GESTIONAR')
         with self.repositorio.transaccion() as op:
-            principal = Reserva.crear(dict(datos, salida_solicitada='0'), cuenta['dni_persona'], op.consultar_fecha_actual())
+            principal = Reserva.crear(datos, cuenta['dni_persona'], op.consultar_fecha_actual())
             self._bloquear_recursos_y_personas(op, principal)
             vigente = validar_permiso(op.consultar_cuenta_con_rol(id_usuario_operador), 'RESERVAS_PROPIAS_GESTIONAR')
             if vigente['dni_persona'] != principal.dni_persona:
@@ -132,21 +134,6 @@ class ServicioAplicacionReserva:
     def _obtener_configuracion_reservas(fila: dict) -> ConfiguracionReservas:
         return ConfiguracionReservas(**{k: fila[k] for k in ConfiguracionReservas.__dataclass_fields__})
 
-    def preparar_reserva(self, identificador: int, datos: Mapping[str, str], id_usuario_operador: int) -> int | None:
-        return self._procesar_accion_reserva(identificador, 'preparar', datos, id_usuario_operador)
-
-    def entregar_reserva(self, identificador: int, datos: Mapping[str, str], id_usuario_operador: int) -> int | None:
-        return self._procesar_accion_reserva(identificador, 'entregar', datos, id_usuario_operador)
-
-    def cancelar_reserva(self, identificador: int, datos: Mapping[str, str], id_usuario_operador: int) -> int | None:
-        return self._procesar_accion_reserva(identificador, 'cancelar', datos, id_usuario_operador)
-
-    def rechazar_reserva(self, identificador: int, datos: Mapping[str, str], id_usuario_operador: int) -> int | None:
-        return self._procesar_accion_reserva(identificador, 'rechazar', datos, id_usuario_operador)
-
-    def expirar_reserva(self, identificador: int, datos: Mapping[str, str], id_usuario_operador: int) -> int | None:
-        return self._procesar_accion_reserva(identificador, 'expirar', datos, id_usuario_operador)
-
     def _asignar_bienes_para_retiro(
         self, op: IRepositorioReserva, principal: Reserva, dni_operador: str, ahora: datetime
     ) -> Reserva:
@@ -168,12 +155,11 @@ class ServicioAplicacionReserva:
         return principal.marcar_lista_para_retiro(tuple(preparadas), ahora, limite)
 
     @staticmethod
-    def _registrar_prestamo_de_reserva(
+    def _entregar_bienes_reservados(
         op: IRepositorioReserva, principal: Reserva, filas: list[LineaReserva],
-        dni_operador: str, datos: Mapping[str, str], ahora: datetime,
+        dni_operador: str, datos: Mapping, ahora: datetime,
     ) -> Reserva:
-        if datos.get('acepta_condiciones') != '1':
-            raise ValueError('Confirma que comunicaste el plazo y las condiciones de entrega.')
+        validar_comunicacion_de_condiciones(datos.get('acepta_condiciones', False))
         bienes = []
         for linea, fila in zip(principal.detalles, filas):
             if linea.id_bien is None or fila.get('recurso_bien') != linea.id_recurso:
@@ -187,13 +173,14 @@ class ServicioAplicacionReserva:
         )
         prestamo = ServicioAplicacionPrestamo.registrar_entrega_prestamo_en_transaccion(
             op.prestamos, solicitud, frozenset(bienes), principal.identificador, codigo=datos.get('autorizacion'),
-            datos_formulario=datos,
+            observaciones_por_bien=datos.get('observaciones_por_bien'),
         )
         return principal.marcar_atendida_con_prestamo(prestamo, ahora)
 
-    def _procesar_accion_reserva(
-        self, identificador: int, accion: AccionReserva, datos: Mapping[str, str], id_usuario_operador: int
+    def cambiar_estado_reserva(
+        self, identificador: int, accion: AccionReserva, datos: Mapping, id_usuario_operador: int
     ) -> int | None:
+        """Aplica la transición y devuelve el identificador del préstamo si hay entrega."""
         identificador, id_usuario_operador = validar_entero(identificador), validar_entero(id_usuario_operador)
         cuenta = self._consultar_cuenta_para_accion(self.repositorio, id_usuario_operador)
         documento = cuenta['dni_persona']
@@ -214,7 +201,7 @@ class ServicioAplicacionReserva:
                 actualizada = self._asignar_bienes_para_retiro(op, reserva, documento, ahora)
                 nota = 'Reserva preparada para retiro.'
             elif accion == 'entregar':
-                actualizada = self._registrar_prestamo_de_reserva(op, reserva, filas, documento, datos, ahora)
+                actualizada = self._entregar_bienes_reservados(op, reserva, filas, documento, datos, ahora)
                 nota = f'Préstamo #{actualizada.id_prestamo_ref} entregado.'
             else:
                 actualizada = reserva.cerrar_sin_entrega(accion, ahora)
@@ -225,8 +212,10 @@ class ServicioAplicacionReserva:
                 if no_retirado:
                     nota = f'{MENSAJE_NO_RETIRADO} {nota}'
                 self._liberar_bienes_reservados(op, reserva, documento)
-            self._guardar_estado_e_historial_reserva(op, reserva, actualizada, documento, nota)
-            return actualizada.id_prestamo_ref if accion == 'entregar' else None
+            self._guardar_transicion_reserva(op, reserva, actualizada, documento, nota)
+            if accion == 'entregar':
+                return actualizada.id_prestamo_ref
+        return None
 
     @staticmethod
     def _consultar_cuenta_para_accion(op: IRepositorioReserva, id_usuario_operador: int):
@@ -235,10 +224,10 @@ class ServicioAplicacionReserva:
         return validar_permiso(cuenta, 'PRESTAMOS_GESTIONAR' if gestionar else 'RESERVAS_PROPIAS_GESTIONAR')
 
     @staticmethod
-    def _guardar_estado_e_historial_reserva(
+    def _guardar_transicion_reserva(
         op: IRepositorioReserva, anterior: Reserva, actual: Reserva, dni_operador: str | None, nota: str
     ) -> None:
-        op.guardar_cambios_reserva(actual)
+        op.guardar_estado_reserva(actual)
         op.registrar_historial_estado('RESERVA', anterior.identificador, anterior.estado, actual.estado, dni_operador, nota)
 
     @staticmethod
@@ -265,6 +254,6 @@ class ServicioAplicacionReserva:
                 expirada = reserva.cerrar_sin_entrega('expirar', ahora)
                 self._liberar_bienes_reservados(op, reserva, None)
                 nota = MENSAJE_NO_RETIRADO if reserva.estado == LISTA_PARA_RETIRO else 'Plazo vencido.'
-                self._guardar_estado_e_historial_reserva(op, reserva, expirada, None, nota)
+                self._guardar_transicion_reserva(op, reserva, expirada, None, nota)
                 cantidad += 1
         return cantidad

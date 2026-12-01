@@ -99,9 +99,9 @@ class PoliticaPrestamo:
             'Plazo máximo',
             maximo=87600 if self.unidad_plazo is UnidadPlazo.HORAS else 3650,
         )
-        if self.permite_salida not in (True, False, 0, 1, '0', '1', ''):
+        if self.permite_salida not in (True, False):
             raise ValueError('Permiso de salida inválido.')
-        self.permite_salida = self.permite_salida in (True, 1, '1')
+        self.permite_salida = bool(self.permite_salida)
 
     @classmethod
     def desde_diccionario(cls, datos: Mapping[str, Any]) -> 'PoliticaPrestamo':

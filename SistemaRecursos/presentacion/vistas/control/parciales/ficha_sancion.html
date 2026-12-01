@@ -1,13 +1,4 @@
-{% set caso_propio = g.usuario.dni == sancion.dni_persona or sancion.participantes|selectattr('dni_persona','equalto',g.usuario.dni)|list %}
-{% set administrador = g.usuario.rol == 'ADMINISTRADOR' %}
 {% set activa = sancion.estado == 'ACTIVA' %}
-{% set puede_regularizar = activa and not sancion.fecha_regularizacion and sancion.causa != 'RETRASO' and (not caso_propio or sancion.causa in ('PERDIDA', 'DANIO')) %}
-{% set puede_levantar = activa and sancion.fecha_regularizacion and not caso_propio and (sancion.gravedad == 'LEVE' or administrador) %}
-{% set puede_reevaluar = activa and not caso_propio and (sancion.gravedad != 'MUY_GRAVE' or administrador) %}
-{% set puede_corregir = not caso_propio and administrador and g.usuario.tiene_permiso('USUARIOS_GESTIONAR') %}
-{% set puede_anular = puede_corregir and sancion.estado != 'ANULADA' %}
-{% set puede_recuperar = puede_corregir and sancion.causa == 'PERDIDA' and sancion.id_bien_reposicion and sancion.estado_bien == 'PERDIDO' and not sancion.fecha_recuperacion_original %}
-{% set requiere_devolucion = activa and not sancion.fecha_regularizacion and sancion.causa == 'RETRASO' %}
 {% set lista_url = url_for('sanciones.consultar_sanciones', **filtros_sanciones) %}
 
 {% if origen == 'prestamo' %}
@@ -78,27 +69,27 @@
   {% if sancion.revision_administrador %}<p class="aviso" role="status">La sanción grave venció sin regularización. El bloqueo sigue activo. Requiere revisión del administrador.</p>{% endif %}
 </section>
 
-{% if activa and caso_propio %}<p class="aviso">Otro operador autorizado debe revisar esta sanción.</p>{% endif %}
-{% if activa and sancion.pendiente_de_cumplimiento %}
+{% if activa and sancion.caso_propio %}<p class="aviso">Otro operador autorizado debe revisar esta sanción.</p>{% endif %}
+{% if sancion.pendiente_de_cumplimiento %}
   <p class="aviso" role="status">El plazo y la regularización están completos. La próxima revisión marcará la sanción como cumplida.
     <a href="{{ url_for('sanciones.consultar_sancion', identificador=sancion.id_sancion, **contexto_sancion) }}">Actualizar estado</a>
   </p>
 {% endif %}
-{% if activa and sancion.fecha_regularizacion and not caso_propio and not puede_levantar %}
+{% if activa and sancion.fecha_regularizacion and not sancion.caso_propio and not sancion.puede_levantar %}
   {% if sancion.gravedad == 'GRAVE' %}
     <p>La sanción puede cumplirse al terminar el plazo. Solo un administrador puede levantarla.</p>
   {% else %}
     <p>La sanción está pendiente de una decisión del administrador.</p>
   {% endif %}
 {% endif %}
-{% if requiere_devolucion or puede_regularizar or puede_levantar or puede_reevaluar or puede_anular or puede_recuperar %}
+{% if sancion.requiere_devolucion or sancion.formas_de_regularizacion or sancion.puede_levantar or sancion.opciones_reevaluacion or sancion.puede_anular or sancion.puede_recuperar %}
   <div class="acciones acciones-sancion">
-    {% if requiere_devolucion %}<a class="boton" href="{{ prestamo_url }}">Registrar devolución en el préstamo</a>{% endif %}
-    {% if puede_regularizar %}<button type="button" data-abrir-dialogo="regularizar-sancion">Aceptar regularización</button>{% endif %}
-    {% if puede_levantar %}<button type="button" data-abrir-dialogo="levantar-sancion">Levantar sanción</button>{% endif %}
-    {% if puede_reevaluar %}<button type="button" class="secundario" data-abrir-dialogo="reevaluar-sancion">Reevaluar sanción</button>{% endif %}
-    {% if puede_anular %}<button type="button" class="secundario" data-abrir-dialogo="anular-sancion">Anular sanción por error</button>{% endif %}
-    {% if puede_recuperar %}<button type="button" class="secundario" data-abrir-dialogo="recuperar-original">Registrar recuperación del original</button>{% endif %}
+    {% if sancion.requiere_devolucion %}<a class="boton" href="{{ prestamo_url }}">Registrar devolución en el préstamo</a>{% endif %}
+    {% if sancion.formas_de_regularizacion %}<button type="button" data-abrir-dialogo="regularizar-sancion">Aceptar regularización</button>{% endif %}
+    {% if sancion.puede_levantar %}<button type="button" data-abrir-dialogo="levantar-sancion">Levantar sanción</button>{% endif %}
+    {% if sancion.opciones_reevaluacion %}<button type="button" class="secundario" data-abrir-dialogo="reevaluar-sancion">Reevaluar sanción</button>{% endif %}
+    {% if sancion.puede_anular %}<button type="button" class="secundario" data-abrir-dialogo="anular-sancion">Anular sanción por error</button>{% endif %}
+    {% if sancion.puede_recuperar %}<button type="button" class="secundario" data-abrir-dialogo="recuperar-original">Registrar recuperación del original</button>{% endif %}
   </div>
 {% endif %}
 {% include 'control/parciales/operaciones_sancion.html' %}

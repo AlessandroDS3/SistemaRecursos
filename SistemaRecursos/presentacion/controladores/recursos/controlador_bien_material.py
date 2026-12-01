@@ -1,7 +1,7 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
-from dominio.gestion_recursos.bien_material import ESTADOS_BIEN, ESTADOS_MANUALES
+from dominio.gestion_recursos.bien_material import ESTADOS_BIEN
 from presentacion.seguridad import requiere_permiso
-from presentacion.formularios import recuperar_formulario_tras_error
+from presentacion.formularios import leer_filtros_inventario, recuperar_formulario_tras_error
 from presentacion.navegacion_inventario import retorno_administracion
 from datetime import datetime
 from dominio.compartido.validacion import LIMA
@@ -54,7 +54,7 @@ class ControladorBienMaterial:
         return render_template(
             VISTA_BIEN_MATERIAL,
             modo='lista',
-            bienes=self.servicio.consultar_bienes_materiales(request.args),
+            bienes=self.servicio.consultar_bienes_materiales(leer_filtros_inventario(request.args)),
             estados=ESTADOS_BIEN,
         )
 
@@ -65,7 +65,6 @@ class ControladorBienMaterial:
             modo='detalle',
             **self.servicio.consultar_detalle_bien_material(identificador),
             continuar_registro=session.pop('bien_recien_registrado', None) == identificador,
-            estados=ESTADOS_MANUALES,
         )
 
     @requiere_permiso('RECURSOS_GESTIONAR')

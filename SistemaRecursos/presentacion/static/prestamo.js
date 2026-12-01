@@ -16,7 +16,7 @@ if (formularioPrestamo) {
   const participantes = new Map();
   const bienesElegidos = new Map();
   const observacionesEntrega = new Map();
-  const reglas = document.getElementById("reglas").content.querySelectorAll("[data-persona]");
+  let condicionesEntrega = null;
   const bienInicial = JSON.parse(formularioPrestamo.dataset.bien || "null");
   if (bienInicial) {
     bienesElegidos.set(String(bienInicial.id_bien), bienInicial);
@@ -170,42 +170,20 @@ if (formularioPrestamo) {
     actualizarCondicionesDeEntrega();
   }
 
-  // Politicas y fechas estimadas. El servidor confirma los plazos al registrar.
-  function obtenerPoliticaAplicableAlBien(bien) {
-    for (const regla of reglas) {
-      if (regla.dataset.persona === tipoSolicitante.value
-          && regla.dataset.categoria === String(bien.id_categoria)) {
-        return regla.dataset;
-      }
+  function obtenerCondicionDeEntrega(bien) {
+    return condicionesEntrega?.politicas.find(condicion =>
+      condicion.tipo_persona === tipoSolicitante.value && condicion.id_categoria === Number(bien.id_categoria)
+    );
+  }
+
+  async function actualizarVistaPreviaDeEntrega() {
+    try {
+      const respuesta = await fetch(formularioPrestamo.dataset.condicionesUrl, { headers: { Accept: "application/json" } });
+      condicionesEntrega = respuesta.ok ? await respuesta.json() : null;
+    } catch {
+      condicionesEntrega = null;
     }
-    return null;
-  }
-
-  function consultarHorarioDeAtencionActual() {
-    const ahora = new Date();
-    const partes = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-    }).formatToParts(ahora).map(parte => [parte.type, parte.value]));
-    const apertura = formularioPrestamo.dataset.apertura;
-    const cierre = formularioPrestamo.dataset.cierre;
-    const hora = partes.hour + ":" + partes.minute;
-    const fecha = partes.year + "-" + partes.month + "-" + partes.day;
-    const diaLima = (new Date(fecha + "T00:00:00Z").getUTCDay() + 6) % 7;
-    const atiendeHoy = formularioPrestamo.dataset.dias.split(",").includes(String(diaLima));
-    return { cerrado: !atiendeHoy || !apertura || !cierre || hora < apertura || hora >= cierre,
-      cierre: new Date(fecha + "T" + cierre + ":00-05:00") };
-  }
-
-  function calcularFechaDevolucion(bien) {
-    const politica = obtenerPoliticaAplicableAlBien(bien);
-    if (!politica) return null;
-    const limite = Date.now() + Number(politica.horas) * 3600000;
-    if (politica.unidad === "HORAS") return new Date(Math.min(limite, consultarHorarioDeAtencionActual().cierre.getTime()));
-    const dias = formularioPrestamo.dataset.dias.split(",");
-    const diaLima = (new Date(limite - 5 * 3600000).getUTCDay() + 6) % 7;
-    const espera = Math.min(...dias.map(dia => (Number(dia) - diaLima + 7) % 7));
-    return new Date(limite + espera * 86400000);
+    actualizarCondicionesDeEntrega();
   }
 
   function actualizarCondicionesDeEntrega() {
@@ -217,17 +195,19 @@ if (formularioPrestamo) {
       autorizacion.querySelector('input').disabled = !participa;
       autorizacion.querySelector('input').required = participa;
     }
-    const cerrado = consultarHorarioDeAtencionActual().cerrado;
-    document.getElementById("atencion-cerrada").hidden = !cerrado;
+    const impedimento = condicionesEntrega?.impedimento;
+    const avisoHorario = document.getElementById("atencion-cerrada");
+    avisoHorario.hidden = !impedimento;
+    avisoHorario.textContent = impedimento || "";
     let faltaPolitica = false;
     let salidaNoPermitida = false;
     const solicitaSalida = uso.querySelector("input:checked").value === "1";
     for (const bien of bienesElegidos.values()) {
-      const politica = obtenerPoliticaAplicableAlBien(bien);
-      if (tipoSolicitante.value && !politica) {
+      const politica = obtenerCondicionDeEntrega(bien);
+      if (condicionesEntrega && tipoSolicitante.value && !politica) {
         faltaPolitica = true;
       }
-      if (solicitaSalida && politica && politica.salida === "0") {
+      if (solicitaSalida && politica && !politica.permite_salida) {
         salidaNoPermitida = true;
       }
     }
@@ -235,14 +215,14 @@ if (formularioPrestamo) {
     document.getElementById("salida-no-permitida").hidden = !salidaNoPermitida;
     document.getElementById("confirmar-prestamo").disabled =
       !seleccionSolicitante.value || seleccionSolicitante.dataset.elegible !== 'true'
-      || bienesElegidos.size === 0 || faltaPolitica || salidaNoPermitida || cerrado
+      || bienesElegidos.size === 0 || faltaPolitica || salidaNoPermitida || !!impedimento
       || [...bienesElegidos.values()].some(b => b.estado && b.estado !== 'DISPONIBLE')
       || (tipoPrestamo.querySelector("input:checked").value === "GRUPAL" && [...participantes.values()].some(p => !p.elegible))
       || !formularioPrestamo.elements.acepta_condiciones.checked
       || (tipoPrestamo.querySelector("input:checked").value === "GRUPAL" && participantes.size === 0);
     mostrarBienesSeleccionados();
     actualizarResumenDelPrestamo();
-    return faltaPolitica || salidaNoPermitida || cerrado;
+    return faltaPolitica || salidaNoPermitida || !!impedimento;
   }
 
   function actualizarResumenDelPrestamo() {
@@ -265,11 +245,11 @@ if (formularioPrestamo) {
 
     let primeraFecha = null;
     for (const bien of bienesElegidos.values()) {
-      const fecha = calcularFechaDevolucion(bien);
+      const fecha = obtenerCondicionDeEntrega(bien)?.fecha_limite;
       if (fecha && (!primeraFecha || fecha < primeraFecha)) primeraFecha = fecha;
     }
     let textoFecha = "—";
-    if (primeraFecha) textoFecha = formatoFecha.format(primeraFecha);
+    if (primeraFecha) textoFecha = formatoFecha.format(new Date(primeraFecha));
     document.getElementById("resumen-devolucion").textContent = textoFecha;
   }
 
@@ -292,16 +272,15 @@ if (formularioPrestamo) {
 
     const resumenPolitica = document.createElement("div");
     resumenPolitica.className = "prestamo-bien-reglas";
-    const politica = obtenerPoliticaAplicableAlBien(bien);
+    const politica = obtenerCondicionDeEntrega(bien);
     if (politica) {
       const plazo = document.createElement("strong");
       plazo.className = "prestamo-plazo";
-      plazo.textContent = politica.plazo;
-      let permisoSalida = "Salida no permitida";
-      if (politica.salida === "1") permisoSalida = "Salida permitida";
+      plazo.textContent = politica.plazo_maximo + " " + politica.unidad_plazo.toLowerCase();
+      const permisoSalida = politica.permite_salida ? "Salida permitida" : "Salida no permitida";
       resumenPolitica.append(plazo, document.createTextNode(" · " + permisoSalida));
     } else if (tipoSolicitante.value) {
-      resumenPolitica.textContent = "Sin política de préstamo";
+      resumenPolitica.textContent = condicionesEntrega ? "Sin política de préstamo" : "Sin vista previa de la política.";
     } else {
       resumenPolitica.textContent = "Selecciona un solicitante.";
     }
@@ -323,7 +302,7 @@ if (formularioPrestamo) {
     etiqueta.textContent = "Devolución estimada";
     const fecha = document.createElement("strong");
     fecha.textContent = "—";
-    if (politica) fecha.textContent = formatoFecha.format(calcularFechaDevolucion(bien));
+    if (politica?.fecha_limite) fecha.textContent = formatoFecha.format(new Date(politica.fecha_limite));
     devolucion.append(etiqueta, fecha);
 
     const quitar = document.createElement("button");
@@ -566,7 +545,8 @@ if (formularioPrestamo) {
       else document.getElementById("atencion-cerrada").focus();
     }
   });
-  setInterval(actualizarCondicionesDeEntrega, 15000);
+  void actualizarVistaPreviaDeEntrega();
+  setInterval(actualizarVistaPreviaDeEntrega, 15000);
 
   if (previos) {
     (async () => {

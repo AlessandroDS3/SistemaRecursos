@@ -1,4 +1,5 @@
 """Recepcion por seleccion y operaciones por bien, sin modificar datos reales."""
+from datetime import datetime
 from html.parser import HTMLParser
 import re
 import unittest
@@ -28,6 +29,42 @@ class FormulariosHTML(HTMLParser):
 
 
 class InterfazPrestamosTest(unittest.TestCase):
+    def test_vista_previa_de_entrega_usa_horario_y_plazos_del_servidor(self):
+        repositorio = self.servicios['politicas'].repositorio
+        viernes = datetime(2026, 11, 27, 20)
+        politicas = [
+            dict(tipo_persona='ESTUDIANTE', id_categoria=1, plazo_maximo=2, unidad_plazo='HORAS', permite_salida=0),
+            dict(tipo_persona='ESTUDIANTE', id_categoria=2, plazo_maximo=1, unidad_plazo='DIAS', permite_salida=1),
+        ]
+        with patch.object(repositorio, 'consultar_horario_y_plazos_de_reserva', return_value=dict(
+            hora_apertura='08:00', hora_cierre='16:00', dias_atencion=31,
+        )), patch.object(repositorio, 'consultar_politicas_prestamo', return_value=politicas), \
+                patch.object(repositorio, 'consultar_fecha_actual', side_effect=[viernes, viernes.replace(hour=21)]):
+            respuesta = self.cliente.get('/prestamos/condiciones-entrega')
+            cerrada = self.cliente.get('/prestamos/condiciones-entrega')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.cache_control.no_store)
+        previa = respuesta.get_json()
+        self.assertIsNone(previa['impedimento'])
+        self.assertEqual([p['fecha_limite'] for p in previa['politicas']],
+                         ['2026-11-27T21:00:00+00:00', '2026-11-30T20:00:00+00:00'])
+        self.assertEqual(cerrada.status_code, 200)
+        self.assertIn('08:00 a 16:00', cerrada.get_json()['impedimento'])
+        self.assertTrue(all(p['fecha_limite'] is None for p in cerrada.get_json()['politicas']))
+
+    def test_registro_de_prestamo_envia_observaciones_por_bien_y_confirmaciones_booleanas(self):
+        with patch.object(self.servicios['prestamos'], 'registrar_prestamo', return_value=4) as registrar:
+            respuesta = self.cliente.post('/prestamos/nuevo', data=dict(
+                csrf_token='token', dni_persona='20000002', bienes=['5', '8'], acepta_condiciones='1',
+                salida_solicitada='0', observacion_entrega_5='Etiqueta rayada',
+            ))
+        self.assertEqual(respuesta.status_code, 302)
+        datos = registrar.call_args.args[0]
+        self.assertEqual(datos['bienes'], [5, 8])
+        self.assertEqual(datos['observaciones_por_bien'], {5: 'Etiqueta rayada'})
+        self.assertIs(datos['acepta_condiciones'], True)
+        self.assertIs(datos['salida_solicitada'], False)
+
     def setUp(self):
         self.app=create_app(dict(TESTING=True,SECRET_KEY='prestamos-interfaz'))
         self.servicios=self.app.extensions['servicios']
@@ -60,7 +97,8 @@ class InterfazPrestamosTest(unittest.TestCase):
         self.assertEqual((formularios.maxima,formularios.profundidad),(1,0))
 
     def test_regularizado_no_ofrece_recepcion_ni_operaciones_vacias(self):
-        self.detalle.update(fecha_regularizacion=AHORA,estado_bien='PERDIDO',causas_evaluables=[])
+        self.detalle.update(fecha_regularizacion=AHORA,estado_bien='PERDIDO',situacion_detalle='REGULARIZADO',
+                            causas_evaluables=[])
         self.prestamo['estado_actual']='REGULARIZADO'
         html=self.html()
         self.assertNotIn('name="detalles"',html)
@@ -70,11 +108,20 @@ class InterfazPrestamosTest(unittest.TestCase):
         self.assertIn('El original no fue devuelto',html)
 
     def test_perdido_recuperado_puede_seleccionarse_para_recepcion(self):
-        self.detalle.update(estado_bien='PERDIDO',causas_evaluables=[])
+        self.detalle.update(estado_bien='PERDIDO',situacion_detalle='PERDIDO',causas_evaluables=[])
         html=self.html()
         self.assertIn('name="detalles"',html)
         self.assertIn('data-registrar-recepcion',html)
         self.assertNotIn('data-abrir-dialogo="perdida-bien-7"',html)
+
+    def test_discrepancia_de_inventario_conserva_el_dialogo_y_bloquea_la_recepcion(self):
+        self.detalle.update(estado_bien='MANTENIMIENTO', causas_evaluables=[])
+        html = self.html()
+        self.assertIn('El inventario no corresponde a una entrega pendiente.', html)
+        self.assertIn('data-abrir-dialogo="discrepancia-bien-7"', html)
+        self.assertIn('<dialog id="discrepancia-bien-7"', html)
+        self.assertNotIn('name="detalles"', html)
+        self.assertNotIn('data-registrar-recepcion', html)
 
     def test_rectificacion_solo_admin_ajeno_y_con_movimiento_verificado(self):
         self.detalle.update(fecha_devolucion=AHORA,condicion_devolucion='BUENO',puede_rectificar=True,causas_evaluables=[])

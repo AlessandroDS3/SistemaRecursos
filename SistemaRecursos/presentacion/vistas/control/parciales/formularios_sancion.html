@@ -22,7 +22,7 @@
   </div>
 {% endmacro %}
 
-{% macro formulario_de_evaluacion_de_sancion(accion, causas=none, formulario='', volver='', reevaluacion=false) %}
+{% macro formulario_de_evaluacion_de_sancion(accion, causas, formulario='', volver='', reevaluacion=false) %}
   <form method="post" action="{{ accion }}" class="formulario" {% if formulario %}id="{{ formulario }}"{% endif %}>
     {{ campo_oculto_csrf() }}
     {% if formulario %}<input type="hidden" name="_formulario" value="{{ formulario }}">{% endif %}
@@ -33,15 +33,16 @@
           <option value="">Seleccionar causa</option>
           {% for causa, etiqueta in (('PERDIDA', 'Pérdida confirmada'), ('DANIO', 'Daño atribuible al usuario'),
                                     ('SALIDA_NO_AUTORIZADA', 'Salida sin autorización'), ('CUSTODIA', 'Incumplimiento de custodia')) %}
-            {% if causas is none or causa in causas %}<option value="{{ causa }}"{% if valor_formulario('causa','',formulario) == causa %} selected{% endif %}>{{ etiqueta }}</option>{% endif %}
+            {% if causa in causas %}<option value="{{ causa }}"{% if reevaluacion %} data-gravedades="{{ causas[causa]|join(',') }}"{% endif %}{% if valor_formulario('causa','',formulario) == causa %} selected{% endif %}>{{ etiqueta }}</option>{% endif %}
           {% endfor %}
         </select>
       </label>
       <label>Gravedad
         <select name="gravedad" required>
           {% if reevaluacion %}<option value="">Seleccionar gravedad</option>{% endif %}
-          <option value="GRAVE">Grave</option>
-          {% if g.usuario.rol == 'ADMINISTRADOR' %}<option value="MUY_GRAVE">Muy grave</option>{% endif %}
+          {% set gravedades = causas.values()|sum(start=[]) if reevaluacion else none %}
+          {% if not reevaluacion or 'GRAVE' in gravedades %}<option value="GRAVE">Grave</option>{% endif %}
+          {% if (reevaluacion and 'MUY_GRAVE' in gravedades) or (not reevaluacion and g.usuario.rol == 'ADMINISTRADOR') %}<option value="MUY_GRAVE">Muy grave</option>{% endif %}
         </select>
       </label>
     </div>

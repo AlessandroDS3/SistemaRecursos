@@ -103,11 +103,28 @@ def validar_filtros_inventario(filtros) -> dict:
     for campo in ('id_recurso', 'id_categoria'):
         valor = filtros.get(campo)
         resultado[campo] = validar_entero(valor) if valor not in (None, '') else None
-    resultado['solo_disponibles'] = filtros.get('solo_disponibles') == '1'
+    resultado['solo_disponibles'] = filtros.get('solo_disponibles') is True
     return resultado
 
 
-def validar_cambio_estado_bien_material(actual, nuevo, esperado) -> None:
+def impedimento_para_eliminar_bien(estado: str, relaciones: dict[str, bool] | None = None) -> str | None:
+    """Sin relaciones consultadas, comprueba si el estado permite revisar la eliminación."""
+    if estado != EstadoBien.DISPONIBLE:
+        return 'Solo puedes eliminar un bien disponible.'
+    if relaciones is None:
+        return None
+    if relaciones['prestamos']:
+        return 'No puedes eliminar el bien porque tiene préstamos registrados.'
+    if relaciones['reservas']:
+        return 'No puedes eliminar el bien porque tiene solicitudes o reservas.'
+    if relaciones['historial']:
+        return 'No puedes eliminar el bien porque tiene historial de estados.'
+    return None
+
+
+def validar_cambio_estado_bien_material(
+    actual, nuevo, esperado, *, prestamo_pendiente=False, original_pendiente=False, danio_pendiente=False,
+) -> None:
     if actual != esperado:
         raise Conflicto('El estado cambió. Recarga el bien.')
     if actual in ('PRESTADO', 'RESERVADO') or nuevo not in ESTADOS_MANUALES:
@@ -118,3 +135,25 @@ def validar_cambio_estado_bien_material(actual, nuevo, esperado) -> None:
         raise Conflicto('Solo un bien disponible o dañado puede pasar a mantenimiento.')
     if actual == EstadoBien.MANTENIMIENTO and nuevo not in RESULTADOS_MANTENIMIENTO:
         raise Conflicto('Indica si el bien queda disponible o sigue dañado.')
+    if prestamo_pendiente:
+        raise Conflicto('El bien tiene una entrega pendiente.')
+    if actual == EstadoBien.PERDIDO and original_pendiente:
+        raise Conflicto('Registra la recuperación del original repuesto en la ficha de la sanción.')
+    if nuevo == EstadoBien.DISPONIBLE and danio_pendiente:
+        raise Conflicto('Acepta la reparación en la ficha de la sanción.')
+
+
+def estados_disponibles_para_cambio(
+    actual, *, prestamo_pendiente: bool, original_pendiente: bool, danio_pendiente: bool,
+) -> list[str]:
+    estados = []
+    for nuevo in ESTADOS_MANUALES:
+        try:
+            validar_cambio_estado_bien_material(
+                actual, nuevo, actual, prestamo_pendiente=prestamo_pendiente,
+                original_pendiente=original_pendiente, danio_pendiente=danio_pendiente,
+            )
+        except ValueError:
+            continue
+        estados.append(nuevo)
+    return estados

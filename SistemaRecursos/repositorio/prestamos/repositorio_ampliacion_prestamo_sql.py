@@ -13,7 +13,7 @@ from repositorio.prestamos.repositorio_prestamo_sql import RepositorioPrestamoSQ
 
 
 class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
-    def consultar_datos_para_ampliar(self, prestamo: int, detalle: int) -> DatosParaValidarAmpliacion:
+    def consultar_datos_para_ampliar_con_bloqueo(self, prestamo: int, detalle: int) -> DatosParaValidarAmpliacion:
         recurso = self.consultar_sql(
             '''SELECT b.id_recurso FROM detalle_prestamo d JOIN bien_material b ON b.id_bien=d.id_bien
             WHERE d.id_prestamo=%s AND d.id_detalle=%s''', (prestamo, detalle), una=True,
@@ -66,10 +66,10 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
             CONSULTA_PARA_PRESTAMO + f' WHERE p.dni IN ({marcas}) ORDER BY p.dni FOR SHARE', documentos,
         )
         prestamos = RepositorioPrestamoSQL(self.conexion, self._cursor)
-        disponibles, en_espera = prestamos.contar_disponibles_y_reservas_en_espera(recurso)
+        disponibles, en_espera = prestamos.contar_bienes_disponibles_y_unidades_en_espera(recurso)
         return RestriccionesAmpliacion(
-            personas=personas, sancion=prestamos.sanciones.existen_sanciones_activas(documentos),
-            reservas_sin_bien=en_espera > disponibles,
+            personas=personas, hay_sancion_activa=prestamos.sanciones.existen_sanciones_activas(documentos),
+            bienes_disponibles=disponibles, unidades_en_espera=en_espera,
         )
 
     # Solicitudes del usuario (AMP-01)
@@ -155,7 +155,7 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
         if self._cursor.rowcount != 1:
             raise Conflicto('La solicitud ya fue resuelta. Recarga la lista.')
 
-    def consultar_detalles_con_solicitudes_improcedentes(self, prestamo: int | None = None) -> list[int]:
+    def consultar_detalles_para_revisar_ampliaciones(self, prestamo: int | None = None) -> list[int]:
         sql = '''SELECT s.id_detalle FROM solicitud_ampliacion s
             JOIN detalle_prestamo d ON d.id_detalle=s.id_detalle
             JOIN bien_material b ON b.id_bien=d.id_bien WHERE s.estado='PENDIENTE' AND (
@@ -168,32 +168,15 @@ class RepositorioAmpliacionPrestamoSQL(RepositorioSQL):
         filas = self.consultar_sql(sql + ' ORDER BY s.id_solicitud LIMIT 200', parametros)
         return [fila['id_detalle'] for fila in filas]
 
-    def rechazar_pendiente_del_detalle(self, identificador: int, dni_operador: str | None = None) -> bool:
-        detalle = self.consultar_sql(
+    def consultar_detalle_bloqueado(self, id_detalle: int) -> DetallePrestamo | None:
+        fila = self.consultar_sql(
             '''SELECT d.*,b.estado AS estado_bien FROM detalle_prestamo d
             JOIN bien_material b ON b.id_bien=d.id_bien WHERE d.id_detalle=%s FOR UPDATE''',
-            (identificador,), una=True,
+            (id_detalle,), una=True,
         )
-        if detalle is None:
-            return False
-        fila = self.consultar_solicitud_pendiente_del_detalle(identificador)
-        if fila is None:
-            return False
-        solicitud = SolicitudAmpliacion.desde_diccionario(fila)
-        ahora = self.consultar_fecha_actual()
-        motivo = solicitud.causa_de_rechazo(DetallePrestamo.desde_diccionario(detalle), ahora)
-        if motivo is None:
-            return False
-        self.resolver_solicitud_ampliacion(solicitud.rechazar(ahora, motivo, dni_operador))
-        self.registrar_historial_estado(
-            'PRESTAMO', solicitud.id_prestamo, None, 'SOLICITUD_RECHAZADA', dni_operador,
-            f'Solicitud de ampliación #{solicitud.id_solicitud} rechazada automáticamente. {motivo}',
-            datos=dict(evento='RECHAZO_AUTOMATICO_AMPLIACION', id_solicitud=solicitud.id_solicitud,
-                       id_detalle=identificador, motivo=motivo),
-        )
-        return True
+        return DetallePrestamo.desde_diccionario(fila) if fila is not None else None
 
-    def guardar_ampliacion_detalle(self, detalle: DetallePrestamo, anterior: datetime) -> None:
+    def guardar_ampliacion_del_detalle(self, detalle: DetallePrestamo, anterior: datetime) -> None:
         self.ejecutar_escritura_sql(
             '''UPDATE detalle_prestamo SET fecha_limite_devolucion=%s,ampliado=%s
             WHERE id_detalle=%s AND fecha_limite_devolucion=%s

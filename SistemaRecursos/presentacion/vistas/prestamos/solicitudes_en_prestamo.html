@@ -15,7 +15,7 @@
                 <td>+{{ s.cantidad }} {{ 'horas' if s.unidad == 'HORAS' else 'días' }}<small>{{ s.motivo }}</small></td>
                 <td>{{ insignia_de_estado(s.estado) }}</td>
                 <td>
-                  {% if s.estado == 'PENDIENTE' and puede_resolver_ampliacion %}
+                  {% if s.puede_resolver %}
                     {{ acciones_solicitud(s, ficha_prestamo_url) }}
                   {% elif s.estado != 'PENDIENTE' %}
                     <small>Fecha límite anterior: {{ s.fecha_limite_anterior|fecha }}</small>
@@ -34,4 +34,4 @@
 
 
 
-{% for s in solicitudes if s.estado == 'PENDIENTE' and puede_resolver_ampliacion %}{{ dialogo_rechazo(s, ficha_prestamo_url) }}{% endfor %}
+{% for s in solicitudes if s.puede_resolver %}{{ dialogo_rechazo(s, ficha_prestamo_url) }}{% endfor %}

@@ -39,7 +39,7 @@ class ControladorSancion:
         )
         for ruta, nombre, funcion in (
             ('/configuracion', 'guardar_configuracion_sanciones', self.guardar_configuracion_sanciones),
-            ('/<int:identificador>/evaluar', 'evaluar_sancion', self.reevaluar_sancion),
+            ('/<int:identificador>/evaluar', 'reevaluar_sancion', self.reevaluar_sancion),
             ('/<int:identificador>/regularizar', 'regularizar_sancion', self.regularizar_sancion),
             ('/<int:identificador>/anular', 'anular_sancion', self.anular_sancion),
             ('/<int:identificador>/recuperar-original', 'registrar_recuperacion_del_bien_original', self.registrar_recuperacion_del_bien_original),
@@ -47,7 +47,7 @@ class ControladorSancion:
             self.blueprint.add_url_rule(ruta, nombre, funcion, methods=['POST'])
         self.blueprint.add_url_rule(
             '/prestamos/<int:id_prestamo>/detalles/<int:id_detalle>',
-            'aplicar_sancion_a_bien_prestado', self.evaluar_falta_en_detalle_prestamo, methods=['POST'],
+            'evaluar_falta_en_detalle_prestamo', self.evaluar_falta_en_detalle_prestamo, methods=['POST'],
         )
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
@@ -69,7 +69,7 @@ class ControladorSancion:
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     def consultar_sancion(self, identificador):
-        sancion = self.servicio.consultar_sancion(identificador)
+        sancion = self.servicio.consultar_sancion(identificador, g.usuario)
         contexto_sancion = _contexto_sancion()
         return render_template(
             'control/vista_sancion.html',
@@ -112,22 +112,25 @@ class ControladorSancion:
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_sancion(identificador))
     def reevaluar_sancion(self, identificador):
-        self.servicio.reevaluar_sancion(identificador, request.form, g.usuario.id_usuario)
+        datos = dict(request.form, confirma_danio_atribuible=request.form.get('confirma_danio_atribuible') == '1')
+        self.servicio.reevaluar_sancion(identificador, datos, g.usuario.id_usuario)
         flash('Evaluación registrada.')
         return _redirigir_a_sancion(identificador)
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, identificador: self.consultar_sancion(identificador))
     def regularizar_sancion(self, identificador):
-        self.servicio.regularizar_sancion(identificador, request.form, g.usuario.id_usuario)
+        datos = dict(request.form, acepta_equivalencia=request.form.get('acepta_equivalencia') == '1')
+        self.servicio.regularizar_sancion(identificador, datos, g.usuario.id_usuario)
         flash('Regularización aceptada.')
         return _redirigir_a_sancion(identificador)
 
     @requiere_permiso('PRESTAMOS_GESTIONAR')
     @recuperar_formulario_tras_error(lambda self, id_prestamo, id_detalle: self.mostrar_ficha_del_prestamo(id_prestamo))
     def evaluar_falta_en_detalle_prestamo(self, id_prestamo, id_detalle):
+        datos = dict(request.form, confirma_danio_atribuible=request.form.get('confirma_danio_atribuible') == '1')
         identificador = self.servicio.evaluar_falta_en_detalle_prestamo(
-            id_prestamo, id_detalle, request.form, g.usuario.id_usuario,
+            id_prestamo, id_detalle, datos, g.usuario.id_usuario,
         )
         flash('Sanción registrada.')
         return redirect(url_for(RUTA_SANCION, identificador=identificador, origen='prestamo',

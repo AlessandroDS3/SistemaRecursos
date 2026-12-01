@@ -75,7 +75,7 @@ class DialogosInventarioTest(unittest.TestCase):
 
     def test_ficha_no_ofrece_operaciones_bloqueadas(self):
         ficha=crear_ficha_de_bien_de_prueba(bien=crear_bien_de_prueba(estado='PRESTADO'),
-            prestamo_pendiente=4,permite_cambio_manual=False,permite_mantenimiento=False)
+            prestamo_pendiente=4,estados_cambio_manual=[],permite_mantenimiento=False,permite_prestar=False)
         with patch.object(self.servicios['bienes'],'consultar_detalle_bien_material',return_value=ficha):
             html=self.cliente.get('/bienes/5').get_data(as_text=True)
         self.assertNotIn('data-accion-bien',html)

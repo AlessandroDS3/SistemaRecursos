@@ -75,15 +75,15 @@ class PermisosFijosTest(unittest.TestCase):
         servicio = ServicioAplicacionCuenta(repo)
         datos = dict(rol='ENCARGADO_PRESTAMOS', version=calcular_version_cuenta(usuario))
         servicio.editar_cuenta('20000002', datos, 1)
-        repo.guardar_cambios_cuenta.assert_called_once_with(2, {'rol': 'ENCARGADO_PRESTAMOS'})
-        repo.guardar_cambios_cuenta.reset_mock()
+        repo.actualizar_cuenta.assert_called_once_with(2, {'rol': 'ENCARGADO_PRESTAMOS'})
+        repo.actualizar_cuenta.reset_mock()
         with self.assertRaisesRegex(ValueError, 'Rol inexistente'):
             servicio.editar_cuenta('20000002', dict(datos, rol='OTRO'), 1)
         with self.assertRaises(Conflicto):
             servicio.editar_cuenta('20000002', dict(datos, version='anterior'), 1)
         with self.assertRaisesRegex(ValueError, 'al menos una cuenta administradora'):
             servicio.editar_cuenta('20000001', dict(rol='USUARIO', version=calcular_version_cuenta(admin)), 1)
-        repo.guardar_cambios_cuenta.assert_not_called()
+        repo.actualizar_cuenta.assert_not_called()
         repo.consultar_cuenta_con_rol.return_value = dict(
             admin, rol='ENCARGADO_PRESTAMOS', permisos=obtener_permisos_del_rol('ENCARGADO_PRESTAMOS')
         )

@@ -65,38 +65,40 @@ class ServicioAplicacionPersona:
         return personas
 
     def registrar_persona(self, datos: dict, id_usuario_operador: int) -> str:
-        return self._validar_y_guardar_persona(datos, id_usuario_operador)
+        id_usuario_operador = validar_entero(id_usuario_operador)
+        persona = Persona.desde_diccionario(dict(datos, estado=EstadoPersona.ACTIVA))
+        with self.repositorio.transaccion() as operacion:
+            validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'PERSONAS_GESTIONAR')
+            operacion.registrar_persona(persona)
+        return persona.dni
 
     def editar_persona(self, documento: str, datos: dict, id_usuario_operador: int) -> str:
-        return self._validar_y_guardar_persona(datos, id_usuario_operador, validar_dni(documento))
+        documento = validar_dni(documento)
+        id_usuario_operador = validar_entero(id_usuario_operador)
+        persona = Persona.desde_diccionario(datos)
+        return self._aplicar_edicion_persona(
+            documento, persona, datos.get('version'), datos.get('motivo_cambio_tipo'), id_usuario_operador,
+        )
 
     def desactivar_persona(self, documento: str, id_usuario_operador: int) -> str:
         persona, version_actual = self.consultar_persona(documento)
-        datos = dict(persona.a_diccionario(), estado=EstadoPersona.INACTIVA, version=version_actual)
-        return self._validar_y_guardar_persona(datos, id_usuario_operador, persona.dni, exigir_correo=False)
-
-    def _validar_y_guardar_persona(
-        self, datos: dict, id_usuario_operador: int, documento_anterior: str | None = None, *, exigir_correo: bool = True,
-    ) -> str:
         id_usuario_operador = validar_entero(id_usuario_operador)
-        valores = dict(datos)
-        if documento_anterior is None:
-            valores['estado'] = EstadoPersona.ACTIVA
-        persona = Persona.desde_diccionario(valores, exigir_correo=exigir_correo)
-        bloquear_cuentas = False
-        if documento_anterior is not None:
-            # Decide los bloqueos; la versión se vuelve a comprobar dentro de la transacción.
-            persona_anterior, version_anterior = self.consultar_persona(documento_anterior)
-            validar_version_vigente(datos.get('version'), version_anterior)
-            bloquear_cuentas = (
-                persona.estado != persona_anterior.estado or persona.dni != documento_anterior
-            )
+        persona_inactiva = Persona.desde_diccionario(
+            dict(persona.a_diccionario(), estado=EstadoPersona.INACTIVA), exigir_correo=False,
+        )
+        return self._aplicar_edicion_persona(persona.dni, persona_inactiva, version_actual, None, id_usuario_operador)
+
+    def _aplicar_edicion_persona(
+        self, documento_anterior: str, persona: Persona, version: str | None,
+        motivo_cambio_tipo: str | None, id_usuario_operador: int,
+    ) -> str:
+        # La lectura previa determina los bloqueos. La versión se comprueba de nuevo bajo bloqueo.
+        persona_anterior, version_anterior = self.consultar_persona(documento_anterior)
+        validar_version_vigente(version, version_anterior)
+        bloquear_cuentas = persona.estado != persona_anterior.estado or persona.dni != documento_anterior
         with self.repositorio.transaccion() as operacion:
             cuentas = operacion.consultar_cuentas_con_bloqueo() if bloquear_cuentas else []
             actor_cuenta = validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'PERSONAS_GESTIONAR')
-            if documento_anterior is None:
-                operacion.guardar_persona(persona)
-                return persona.dni
 
             # Estado y DNI conservan el orden cuentas -> persona; los demás cambios
             # bloquean únicamente la ficha y sus datos institucionales.
@@ -104,15 +106,15 @@ class ServicioAplicacionPersona:
             if anterior is None:
                 raise NoEncontrado('Persona inexistente.')
             ficha_anterior = Persona.desde_diccionario(anterior, exigir_correo=False)
-            validar_version_vigente(datos.get('version'), calcular_version_de_registro(ficha_anterior.a_diccionario()))
-            motivo_cambio_tipo = None
-            if persona.tipo != anterior['tipo']:
+            validar_version_vigente(version, calcular_version_de_registro(ficha_anterior.a_diccionario()))
+            cambio_de_tipo = persona.tipo != ficha_anterior.tipo
+            if cambio_de_tipo:
                 if actor_cuenta['rol'] != 'ADMINISTRADOR':
                     raise PermissionError('Solo el administrador puede cambiar el tipo de persona.')
                 if persona.dni != documento_anterior:
                     raise ValueError('Conserva el DNI al cambiar el tipo de persona.')
                 motivo_cambio_tipo = validar_texto(
-                    datos.get('motivo_cambio_tipo'), 'Motivo del cambio de tipo', 255, True
+                    motivo_cambio_tipo, 'Motivo del cambio de tipo', 255, True
                 )
             cuenta = next((c for c in cuentas if c['dni_persona'] == documento_anterior), None)
             if cuenta:
@@ -127,8 +129,8 @@ class ServicioAplicacionPersona:
                 if cuenta['id_usuario'] == id_usuario_operador and persona.estado != EstadoPersona.ACTIVA:
                     raise ValueError('No puedes desactivar tu propia persona.')
                 operacion.cerrar_sesiones_de_cuenta(cuenta['id_usuario'])
-            if motivo_cambio_tipo is None:
-                operacion.guardar_persona(persona, documento_anterior)
-            else:
+            if cambio_de_tipo:
                 operacion.cambiar_tipo_persona(anterior, persona, motivo_cambio_tipo, actor_cuenta['dni_persona'])
+            else:
+                operacion.editar_persona(documento_anterior, persona)
         return persona.dni
