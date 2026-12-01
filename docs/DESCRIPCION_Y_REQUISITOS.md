@@ -88,173 +88,222 @@ Para registrar reservas o recibir nuevas entregas, la persona debe estar activa 
 
 # 5. Requisitos funcionales
 
-Se conservan los códigos RF01 a RF30 para mantener sus referencias. RF31 a RF33 explicitan operaciones adicionales que ya forman parte del sistema.
+Los requisitos RF01 a RF26 describen las operaciones del sistema. Las condiciones que se aplican a varias operaciones se detallan en la sección 7.
 
 ## 5.1. Acceso, personas y cuentas
 
 | Código | Requisito |
 | --- | --- |
-| **RF01** | Permitir iniciar y cerrar sesión y cambiar la contraseña. Exigir el cambio de contraseña cuando la cuenta lo requiera, controlar la expiración de la sesión e invalidar el acceso cuando cambien las credenciales, el rol o los estados que lo habilitan. |
-| **RF02** | Permitir al administrador y al encargado registrar, consultar, modificar y desactivar personas. Reservar al administrador el cambio justificado de tipo de persona y la desactivación de personas con cuenta administradora. Impedir la desactivación propia y proteger la existencia de un administrador habilitado. |
-| **RF03** | Registrar el DNI, los nombres, los apellidos, el correo y los datos institucionales del tipo de persona correspondiente. Validar formatos y unicidad de identificadores y conservar las referencias históricas al modificar el DNI. |
-| **RF04** | Permitir al administrador crear y gestionar una cuenta por persona. Utilizar un código de activación de un solo uso para establecer la contraseña inicial y permitir el restablecimiento justificado del acceso de cuentas de usuario y encargado. |
-| **RF05** | Permitir al administrador asignar a cada cuenta uno de los roles fijos: usuario, encargado de préstamos o administrador, respetando las restricciones de protección de administradores. |
-| **RF06** | Aplicar los permisos predefinidos de cada rol y permitir al administrador consultar su matriz de permisos. |
+| **RF01** | El sistema debe permitir a una persona con cuenta habilitada iniciar sesión con sus credenciales y cerrar su sesión cuando lo decida. |
+| **RF01.1** | El sistema debe permitir al usuario cambiar su contraseña y exigirle el cambio cuando la cuenta esté marcada para ello. |
+| **RF01.2** | El sistema debe invalidar la sesión si cambian las credenciales, el rol o el estado que habilita el acceso de la cuenta o de su titular. La sesión también debe finalizar al superar el tiempo de inactividad o la duración máxima definidos en la sección 7.7. |
+| **RF02** | El sistema debe permitir al administrador y al encargado registrar, consultar y modificar el DNI, los nombres, los apellidos, el correo y los datos institucionales de cada persona. Antes de guardar, debe validar los formatos y la unicidad de los identificadores. |
+| **RF02.1** | Solo el administrador puede cambiar el tipo institucional de una persona. El sistema debe registrar el motivo del cambio. |
+| **RF02.2** | El sistema debe permitir al administrador y al encargado desactivar a otra persona. Si esta tiene una cuenta administradora, solo otro administrador puede desactivarla y debe quedar al menos un administrador habilitado. |
+| **RF03** | El sistema debe permitir al administrador crear y gestionar la cuenta de una persona, con un máximo de una cuenta por persona. |
+| **RF03.1** | El titular debe poder establecer su contraseña mediante un código de activación de un solo uso. Para restablecer el acceso de una cuenta de usuario o encargado, el administrador debe poder emitir un nuevo código y registrar el motivo. |
+| **RF04** | El sistema debe permitir al administrador asignar a cada cuenta uno de los tres roles predefinidos (usuario, encargado de préstamos o administrador), con las restricciones de la sección 7.2. |
+| **RF04.1** | El sistema debe comprobar los permisos del rol en cada operación y permitir al administrador consultar la matriz de permisos. |
 
 ## 5.2. Catálogo e inventario
 
 | Código | Requisito |
 | --- | --- |
-| **RF07** | Permitir al administrador registrar, consultar y modificar categorías y eliminarlas cuando sus relaciones lo permitan. |
-| **RF08** | Permitir al administrador registrar, consultar y modificar recursos, asociarlos a una categoría y registrar su marca, modelo y descripción cuando corresponda. |
-| **RF09** | Registrar cada bien bajo un recurso con un código de inventario único y un identificador único generado por el sistema. Permitir registrar serie, ubicación, fecha de adquisición y descripción. Impedir la repetición de una serie para la misma marca y modelo. |
-| **RF10** | Permitir consultar el catálogo y la disponibilidad de sus recursos. Mostrar al personal autorizado la información de inventario necesaria para sus operaciones. |
-| **RF11** | Controlar las transiciones entre los estados disponible, prestado, reservado, dañado, en mantenimiento y perdido. Asignar los estados prestado y reservado mediante los flujos de entrega y preparación de reservas. |
-| **RF12** | Conservar y permitir consultar los movimientos de cada bien, con fecha, estados, responsable y observación cuando correspondan. |
+| **RF05** | El sistema debe permitir al administrador registrar, consultar y modificar las categorías del catálogo. |
+| **RF05.1** | El sistema debe permitir al administrador eliminar una categoría solo si no existen registros que dependan de ella. Si los hay, debe rechazar la eliminación y conservar los registros vinculados. |
+| **RF06** | El sistema debe permitir al administrador registrar, consultar y modificar los recursos de cada categoría. La ficha del recurso admite marca, modelo y descripción. |
+| **RF07** | El sistema debe registrar cada bien bajo un recurso, con un código de inventario único y un identificador único generado por el sistema. La ficha admite ubicación, fecha de adquisición, descripción y serie del fabricante. Cuando se registra una serie, debe ser única entre los bienes de la misma marca y modelo. |
+| **RF08** | El sistema debe permitir buscar recursos en el catálogo y consultar su disponibilidad y sus condiciones de préstamo. |
+| **RF08.1** | El sistema debe permitir al personal autorizado consultar la ficha de inventario de cada bien. |
+| **RF09** | El sistema debe controlar las transiciones entre los estados disponible, prestado, reservado, dañado, en mantenimiento y perdido. Al preparar una reserva, los bienes asignados pasan a reservados. Al confirmar su entrega en préstamo, los bienes entregados pasan a prestados. |
+| **RF10** | El sistema debe registrar y permitir consultar los movimientos de cada bien con su fecha, estado anterior, estado nuevo, responsable y observación cuando corresponda. |
 
-## 5.3. Préstamos, reservas y ampliaciones
-
-| Código | Requisito |
-| --- | --- |
-| **RF13** | Registrar el préstamo al confirmar la entrega física dentro del horario de atención, identificando al solicitante, al encargado y a los bienes entregados. Permitir la entrega directa o desde una reserva preparada. |
-| **RF14** | Comprobar la disponibilidad y prioridad de los bienes antes de entregarlos. Impedir dos préstamos pendientes del mismo bien y exigir que los bienes asignados a una reserva pertenezcan a los recursos solicitados. Permitir el uso externo solo si las políticas de todos los bienes lo autorizan. |
-| **RF15** | Calcular una fecha límite por bien según la política aplicada y el calendario de atención. Limitar los préstamos por horas al cierre de atención y ajustar los plazos por días al siguiente día de atención cuando corresponda. |
-| **RF16** | Registrar préstamos individuales y grupales. Identificar al solicitante y a los demás participantes sin duplicarlos y comprobar su elegibilidad y cupo. Cada bien pendiente ocupa una unidad de cupo para cada participante. |
-| **RF17** | Registrar la devolución de uno o varios bienes, indicando fecha, receptor, condición y observaciones. Solicitar la evaluación del daño cuando corresponda y mantener pendientes los bienes no recibidos. |
-| **RF18** | Actualizar el estado del préstamo y de sus bienes según las entregas, devoluciones, vencimientos y regularizaciones. Distinguir préstamos activos, vencidos, parcialmente devueltos, devueltos y regularizados por reposición. |
-| **RF19** | Permitir reservas individuales o grupales de una o varias unidades para una fecha futura. Gestionar su preparación y entrega según el orden de atención, los plazos y su estado. Permitir al solicitante cancelar su reserva y al personal autorizado cancelarla, rechazarla o expirarla cuando corresponda, liberando los bienes preparados. Asociar cada préstamo generado a una sola reserva. |
-| **RF20** | Permitir al solicitante solicitar una ampliación por bien y a un operador autorizado ajeno al préstamo aprobarla, rechazarla o conceder una ampliación directa. Admitir una sola ampliación por detalle, dentro de los límites de su política y horario. Impedirla si el bien está vencido, devuelto, regularizado o perdido. Si existe una solicitud pendiente, exigir su resolución antes de una ampliación directa. |
-
-## 5.4. Sanciones, seguimiento y condiciones del servicio
+## 5.3. Préstamos y devoluciones
 
 | Código | Requisito |
 | --- | --- |
-| **RF21** | Registrar y evaluar hechos asociados a un bien prestado por retraso, daño, pérdida, salida no autorizada o falta de custodia. Distinguir un daño atribuible al usuario de uno no atribuible o pendiente de determinación. |
-| **RF22** | Gestionar sanciones leves, graves y muy graves. Aplicar la leve por retraso y reservar la aplicación de muy graves al administrador. Marcar una leve o grave como cumplida cuando termine su plazo y esté regularizada. Permitir levantar una leve regularizada con justificación y reservar al administrador el levantamiento de graves y muy graves regularizadas, incluso antes del vencimiento de una grave. Permitir al administrador anular sanciones por error con motivo registrado. Impedir resolver sanciones de un préstamo en el que participe el operador. |
-| **RF23** | Permitir al administrador configurar políticas por tipo de persona y categoría, con plazo en horas o días y permiso de salida. Configurar días y horas de atención, límites de bienes, plazos de espera y retiro de reservas y plazos de sanción. |
-| **RF24** | Conservar historiales de préstamos, reservas, ampliaciones, bienes y sanciones y los cambios de configuración de sanciones. En el historial administrativo por persona, identificar su intervención como solicitante, participante, operadora o persona afectada. Distinguir los estados registrados en cada evento del estado actual consultado y las obligaciones personales de las gestiones administrativas. |
-| **RF25** | Revisar periódicamente los vencimientos mientras el sistema esté en ejecución. Actualizar préstamos y reservas, aplicar las sanciones por retraso que correspondan, comprobar el cumplimiento de sanciones y rechazar solicitudes de ampliación improcedentes. Mostrar alertas de posible pérdida o falta de custodia para evaluación del personal. |
-| **RF26** | Permitir buscar y filtrar préstamos por su estado y localizar aquellos con bienes pendientes o perdidos. Restringir la consulta del usuario a los préstamos en los que sea solicitante o participante. |
-| **RF27** | Mostrar en Inicio los indicadores y accesos correspondientes al rol, incluidos préstamos pendientes, préstamos vencidos, bienes disponibles y solicitudes pendientes cuando proceda. |
-| **RF28** | Permitir al administrador y al encargado consultar reportes filtrados e historiales por persona o bien y exportarlos en CSV y PDF. Presentar primero la cronología e incluir las solicitudes de ampliación y sus resoluciones. Permitir al usuario consultar y descargar «Mi historial de préstamos» mediante su identidad autenticada, limitado a los préstamos en los que sea solicitante o participante. Identificar la unidad de conteo de cada reporte y distinguir los préstamos de sus bienes o detalles. |
-| **RF29** | Comprobar que los solicitantes estén activos y los estudiantes tengan matrícula vigente. Rechazar nuevas reservas y entregas ante sanciones activas, bienes vencidos pendientes o cupo insuficiente. Considerar las reservas activas en el cupo y comprobar las restricciones de todos los participantes de una operación grupal. Permitir la recepción de bienes aunque existan restricciones para nuevos préstamos. |
-| **RF30** | Registrar la regularización mediante devolución, recuperación, reparación, reposición o verificación, según la causa de la sanción. Para una reposición, registrar un bien equivalente con identificación propia, cerrar el pendiente por reposición y conservar el historial del original. Si el original se recupera después, registrar su revisión sin eliminar el reemplazo. |
+| **RF11** | El sistema debe registrar el préstamo cuando el encargado confirme la entrega física dentro del horario de atención, con el solicitante, el encargado y los bienes entregados. La entrega puede ser directa o proceder de una reserva preparada. |
+| **RF11.1** | El sistema debe comprobar, antes de confirmar una entrega, la disponibilidad de los bienes y la prioridad de las reservas, e impedir que un bien tenga dos préstamos pendientes. |
+| **RF11.2** | El sistema debe autorizar el uso externo solo si la política de cada bien permite retirarlo de la institución. |
+| **RF11.3** | El sistema debe permitir registrar préstamos individuales y grupales. En los grupales debe identificar al solicitante y a los participantes adicionales, sin repetir personas. |
+| **RF11.4** | Antes de confirmar un préstamo grupal, el sistema debe comprobar la elegibilidad y el cupo de cada integrante, incluido el solicitante, según la sección 7.4. |
+| **RF12** | El sistema debe calcular la fecha límite de cada bien según la política vigente al entregarlo y el calendario de atención. Para plazos en horas, el vencimiento no puede superar el cierre de atención de ese día. Para plazos en días, solo se traslada al siguiente día de atención si la fecha calculada cae en un día sin atención. |
+| **RF13** | El sistema debe permitir al encargado recibir uno o varios bienes de un préstamo en una sola devolución. Debe registrar la fecha, quién los recibe, la condición de cada bien y las observaciones. Los bienes que aún no se reciben deben seguir pendientes. |
+| **RF14** | El sistema debe actualizar el estado del préstamo y de sus bienes al registrar una entrega, devolución o regularización, o al detectar un vencimiento. |
+| **RF14.1** | Según los bienes pendientes y el resultado de la operación, el préstamo debe quedar activo, vencido, parcialmente devuelto, devuelto o regularizado por reposición. |
 
-La configuración inicial establece 14 días para sanciones leves, 180 días para graves y 7 días adicionales para revisar una posible pérdida. Cada sanción conserva la configuración aplicada. Las sanciones muy graves no tienen vencimiento automático. En un préstamo grupal, una sanción activa restringe a todos sus participantes.
-
-## 5.5. Mantenimiento y correcciones de operaciones
+## 5.4. Reservas y ampliaciones
 
 | Código | Requisito |
 | --- | --- |
-| **RF31** | Permitir al administrador registrar el envío de un bien a mantenimiento y su recepción, indicando responsable, destinatario, observaciones y resultado. Impedir su entrega en préstamo mientras permanezca en mantenimiento. |
-| **RF32** | Permitir registrar discrepancias durante la recepción. Reservar al administrador ajeno al préstamo la rectificación justificada de una devolución cuando el historial identifique la recepción y no existan movimientos posteriores, otra entrega pendiente o sanciones que impidan la operación. Conservar el registro original y la corrección. |
-| **RF33** | Exigir autorización de otro administrador para que un operador registre una entrega o recepción de un préstamo en el que participe. Limitar la autorización a la operación correspondiente, a un solo uso y a 24 horas de vigencia. Esta autorización no habilita resolver ampliaciones ni sanciones propias. |
+| **RF15** | El sistema debe permitir al solicitante registrar reservas individuales o grupales de una o varias unidades para una fecha futura, según la anticipación y el horario establecidos en la sección 7.4. |
+| **RF15.1** | El sistema debe permitir al personal autorizado preparar la reserva completa según su estado, el plazo y el orden de atención. Debe comprobar que los bienes asignados pertenecen a los recursos solicitados y cubren las cantidades requeridas de cada uno. |
+| **RF15.2** | Al confirmar la entrega completa de una reserva preparada, el sistema debe vincularla con el préstamo generado. Ese préstamo solo puede atender una reserva. La entrega directa prevista en RF11 puede registrarse sin reserva. |
+| **RF15.3** | El sistema debe permitir al solicitante consultar sus propias reservas y cancelarlas en los estados habilitados. Si cancela una reserva preparada, el sistema debe liberar los bienes asignados. |
+| **RF15.4** | El sistema debe permitir al personal autorizado cerrar una reserva por cancelación, rechazo o expiración según su estado. Al cerrarla sin entrega, debe liberar los bienes preparados. |
+| **RF16** | El sistema debe permitir solo al solicitante del préstamo pedir la ampliación de un bien que siga prestado y pendiente dentro de su plazo. |
+| **RF16.1** | El sistema debe admitir una sola ampliación por bien en cada préstamo, e impedirla si el bien está vencido, devuelto, regularizado o perdido. |
+| **RF16.2** | El sistema debe permitir a un operador autorizado que no participe en el préstamo aprobar o rechazar una solicitud de ampliación, respetando los límites de la política y el calendario de atención. |
+| **RF16.3** | El sistema debe permitir a un operador autorizado que no participe en el préstamo conceder una ampliación directa cuando el bien cumpla las condiciones y no exista una solicitud pendiente para ese bien. |
 
-# 6. Requisitos no funcionales
+## 5.5. Incidencias y sanciones
 
-| Código | Tipo | Requisito |
+| Código | Requisito |
+| --- | --- |
+| **RF17** | El sistema debe permitir al personal autorizado registrar un hecho asociado a un bien prestado por retraso, daño, pérdida, salida no autorizada o falta de custodia. |
+| **RF17.1** | Si se recibe un bien dañado, el sistema debe permitir que el personal autorizado evalúe la atribución del daño. Esta puede quedar registrada como atribuible al usuario, no atribuible o pendiente de determinación. |
+| **RF18** | El sistema debe registrar sanciones leves, graves y muy graves según la falta evaluada. Solo el administrador puede aplicar sanciones muy graves. |
+| **RF18.1** | El sistema debe aplicar una sanción leve por retraso cuando corresponda según la sección 7.6. Si el retraso del mismo bien ya generó una sanción en ese préstamo, debe conservar la sanción y su periodo. |
+| **RF18.2** | El sistema debe marcar como cumplida una sanción leve o grave cuando haya vencido su periodo y conste su regularización. |
+| **RF18.3** | El sistema debe permitir al personal autorizado levantar, con justificación, una sanción leve regularizada. |
+| **RF18.4** | Solo el administrador puede levantar, con justificación, una sanción grave o muy grave regularizada. En el caso de una sanción grave, puede hacerlo antes de que venza su periodo. |
+| **RF18.5** | El sistema debe permitir solo al administrador anular una sanción aplicada por error, y registrar el motivo. |
+| **RF18.6** | El sistema debe impedir que un operador resuelva una sanción de un préstamo en el que figure como solicitante o participante. |
+
+## 5.6. Configuración del servicio
+
+| Código | Requisito |
+| --- | --- |
+| **RF19** | El sistema debe permitir al administrador configurar, por tipo de persona y categoría, el plazo de préstamo en horas o días y el permiso de salida de los bienes. |
+| **RF19.1** | El sistema debe permitir al administrador configurar el límite de bienes por tipo de persona. |
+| **RF19.2** | El sistema debe permitir al administrador configurar los días y las horas de atención y los plazos de espera y retiro de las reservas. |
+| **RF19.3** | El sistema debe permitir al administrador configurar la duración de las sanciones leves y graves y el plazo adicional para revisar una posible pérdida, según la sección 7.1. |
+
+## 5.7. Historiales, seguimiento y reportes
+
+| Código | Requisito |
+| --- | --- |
+| **RF20** | El sistema debe conservar el historial de los préstamos, las reservas, las ampliaciones, los bienes, las sanciones y los cambios de configuración de sanciones. |
+| **RF20.1** | En el historial administrativo por persona, el sistema debe identificar su intervención como solicitante, participante, responsable de una operación o persona afectada. Debe distinguir las obligaciones personales de las operaciones que gestionó y el estado registrado en cada evento del estado actual. |
+| **RF21** | Mientras la aplicación esté en ejecución, el sistema debe revisar periódicamente los vencimientos de préstamos y reservas, actualizar sus estados, aplicar las sanciones por retraso que correspondan y comprobar si se cumplen las condiciones de RF18.2. Si una solicitud de ampliación pendiente deja de proceder, debe rechazarla y registrar el motivo según la sección 7.5. |
+| **RF21.1** | El sistema debe mostrar al personal autorizado alertas de posible pérdida o falta de custodia para que evalúe cada caso. |
+| **RF22** | El sistema debe permitir buscar y filtrar préstamos por estado e identificar los que tengan bienes pendientes o perdidos. En la consulta del usuario solo deben aparecer los préstamos en los que figure como solicitante o participante. |
+| **RF23** | El sistema debe mostrar en Inicio los accesos e indicadores correspondientes al rol de la cuenta. Los indicadores incluyen los préstamos pendientes o vencidos, los bienes disponibles y las solicitudes pendientes, según corresponda. |
+| **RF24** | El sistema debe permitir al administrador y al encargado filtrar reportes y consultar historiales por persona o por bien. Los historiales deben incluir las solicitudes de ampliación y sus resoluciones. Cada reporte debe indicar si cuenta préstamos o bienes cuando presente esas cantidades. |
+| **RF24.1** | El sistema debe permitir al administrador y al encargado exportar los reportes e historiales en CSV y PDF. |
+| **RF24.2** | El sistema debe permitir al usuario autenticado consultar su historial de préstamos y descargarlo en CSV y PDF. El historial debe incluir únicamente los préstamos en los que figure como solicitante o participante. |
+
+## 5.8. Condiciones para reservar y recibir bienes
+
+| Código | Requisito |
+| --- | --- |
+| **RF25** | El sistema debe comprobar, al registrar una reserva o confirmar una entrega, que el solicitante y los participantes estén activos y que cada estudiante tenga matrícula vigente. |
+| **RF25.1** | El sistema debe rechazar la reserva o la entrega si algún integrante tiene una sanción activa, bienes vencidos pendientes o cupo insuficiente. Para cada integrante, el cupo ocupado incluye los bienes pendientes y las unidades de las reservas activas, según la sección 7.4. |
+| **RF25.2** | El sistema debe permitir la recepción de bienes aunque el solicitante o un participante tenga restricciones para reservar o recibir nuevos préstamos. |
+
+## 5.9. Regularización y reposición
+
+| Código | Requisito |
+| --- | --- |
+| **RF26** | El sistema debe registrar la regularización por devolución, recuperación, reparación, reposición o verificación, según la causa de la sanción. |
+| **RF26.1** | El sistema debe registrar, al regularizar por reposición, un bien equivalente con identificación propia, cerrar el pendiente por reposición y conservar el historial del bien original. |
+| **RF26.2** | Si se recupera el bien original después de una reposición, el sistema debe registrar su revisión mediante mantenimiento y conservar el bien de reemplazo. |
+
+## 5.10. Funcionalidades adicionales implementadas
+
+| Función | Comportamiento |
+| --- | --- |
+| **Mantenimiento de bienes** | El administrador registra el envío y la recepción del bien, con el responsable, el destinatario del envío, las observaciones y el resultado de la revisión. Mientras permanece en mantenimiento, el bien queda fuera de los préstamos. |
+| **Discrepancias y rectificación de devoluciones** | El personal autorizado registra discrepancias durante la recepción. Un administrador ajeno al préstamo puede rectificar una devolución con justificación si el historial identifica la recepción y no existen movimientos posteriores, otra entrega pendiente ni sanciones que impidan la corrección. El historial conserva la recepción original y su rectificación. |
+| **Autorización de entregas o recepciones propias** | Si el operador participa en el préstamo, necesita autorización de otro administrador para registrar la entrega o recepción. La autorización se usa una sola vez, vence a las 24 horas y se limita a esa operación. Las restricciones para resolver ampliaciones, sanciones y rectificaciones propias se detallan en la sección 7.5. |
+
+# 6. Requisitos no funcionales y condiciones de operación
+
+## 6.1. Atributos de calidad del sistema
+
+| Código | Atributo | Requisito |
 | --- | --- | --- |
-| **RNF01** | Seguridad | Almacenar las contraseñas mediante hashes, proteger las operaciones de modificación con tokens CSRF y evitar la recuperación de contraseñas o códigos sensibles en formularios fallidos. |
-| **RNF02** | Control de acceso | Comprobar en el servidor los permisos y el alcance de cada operación, incluidos los datos propios y las restricciones por participación en un préstamo. Aplicar la protección aunque se acceda directamente a una ruta. |
-| **RNF03** | Integridad | Ejecutar conjuntamente las escrituras de cada operación mediante transacciones. Utilizar restricciones y controles de concurrencia para evitar entregas duplicadas, asignaciones incompatibles y cambios basados en información desactualizada. |
-| **RNF04** | Rendimiento | Establecer como objetivo que las consultas habituales respondan en un máximo de 3 segundos. Su cumplimiento queda pendiente de medición con volumen de datos, concurrencia y equipo de referencia definidos. |
-| **RNF05** | Usabilidad | Presentar campos, filtros y mensajes comprensibles. Ante errores, conservar los datos no sensibles del formulario utilizado y facilitar su corrección sin modificar otros formularios de la pantalla. |
-| **RNF06** | Persistencia | Almacenar los datos y sus relaciones en MySQL 8.0.16 o superior, con claves, índices y restricciones compatibles con el esquema de instalación. Conservar los hechos relevantes en los historiales correspondientes. |
-| **RNF07** | Mantenibilidad | Organizar el código en presentación, servicios de aplicación, dominio y repositorios. Separar las reglas del negocio, la atención de peticiones y la persistencia y acompañar los cambios de reglas con pruebas pertinentes. |
-| **RNF08** | Respaldo | Contemplar copias periódicas de la base de datos y comprobar su restauración mediante herramientas de MySQL. Su programación, ejecución y custodia son responsabilidades de operación; el sistema no incorpora un servicio automático de copias de seguridad. |
-| **RNF09** | Validación | Validar en el servidor los datos obligatorios, formatos, fechas, estados y transiciones antes de guardar. Las comprobaciones de la interfaz complementan estas validaciones. |
-| **RNF10** | Trazabilidad | Registrar las operaciones relevantes con fecha, referencia, estados y responsable cuando corresponda. Conservar los datos originales de operaciones rectificadas y evitar atribuir estados históricos o responsables que no estén registrados. |
+| **RNF01** | Seguridad | Proteger las contraseñas almacenadas y las operaciones que modifican datos. Al recuperar un formulario con errores, excluir las contraseñas y los códigos de activación. La sección 7.7 describe los mecanismos utilizados. |
+| **RNF02** | Control de acceso | Comprobar en el servidor los permisos del rol, el acceso a datos propios y las restricciones por participación en un préstamo, incluso cuando se acceda directamente a una ruta. |
+| **RNF03** | Integridad | Confirmar todos los cambios de una operación en conjunto o revertirlos si falla. Ante operaciones simultáneas, impedir que un bien se entregue dos veces, que reciba asignaciones incompatibles o que se sobrescriban cambios a partir de datos desactualizados. |
+| **RNF05** | Usabilidad | Identificar el dato que debe corregirse cuando falla un formulario y conservar los demás datos no sensibles que se hayan introducido. Los demás formularios de la pantalla deben conservar su contenido. |
+| **RNF06** | Persistencia | Conservar las operaciones confirmadas y sus vínculos con las personas y los bienes para que puedan consultarse después de cerrar y volver a iniciar la aplicación. |
+| **RNF07** | Mantenibilidad | Mantener las reglas de negocio separadas de la presentación y de la persistencia para poder verificarlas mediante pruebas al modificarlas. La sección 8.2 describe la distribución del código por capas. |
+| **RNF09** | Validación | Comprobar en el servidor los campos obligatorios, formatos, fechas, estados y transiciones antes de guardar la operación. |
+| **RNF10** | Trazabilidad | Conservar la fecha, la referencia, los estados y el responsable de cada operación cuando corresponda. Al rectificarla, mantener el hecho original y la corrección para poder reconstruir lo ocurrido. |
 
-# 7. Políticas y reglas del sistema
+## 6.2. Meta de rendimiento
 
-Las políticas configurables permiten adaptar las condiciones del servicio desde la aplicación. Las reglas de negocio establecen las condiciones que deben cumplir las operaciones y permanecen vigentes para todos los roles. Los parámetros técnicos corresponden al funcionamiento de la aplicación y no se editan en los formularios de políticas.
+**RNF04.** El proyecto plantea un máximo de tres segundos para las consultas habituales. La verificación está pendiente de definir las consultas de referencia, el volumen de datos, la cantidad de usuarios simultáneos y el equipo de prueba, y de medir los tiempos en esas condiciones.
 
-## 7.1. Políticas configurables por el administrador
+## 6.3. Respaldo operativo
 
-| Política | Configuración y alcance |
+**RNF08.** El personal responsable de la base de datos se encarga de programar, ejecutar y custodiar las copias de seguridad y de comprobar que pueden restaurarse con las herramientas de MySQL. El respaldo se realiza fuera de la aplicación.
+
+# 7. Políticas de préstamo y reglas del sistema
+
+El administrador configura el calendario, el cupo, los plazos y los permisos de salida. Al entregar un bien, el sistema aplica la política vigente para el tipo de solicitante y la categoría del recurso.
+
+## 7.1. Condiciones configurables
+
+| Condición | Política |
 | --- | --- |
-| Plazo de préstamo | Se define por tipo de persona y categoría de recurso. Admite horas o días y se utiliza para calcular la fecha límite de cada bien entregado. Debe existir una política vigente para la combinación aplicable. |
-| Permiso de salida | Cada política indica si permite retirar los bienes de la institución. Un préstamo para uso externo debe estar autorizado por las políticas de todos los bienes seleccionados. |
-| Límite de bienes | Se establece un máximo por tipo de persona. El cupo ocupado considera los bienes pendientes y las unidades de reservas activas. La falta de un límite configurado impide autorizar nuevas operaciones; no significa cupo ilimitado. |
-| Calendario de atención | Se seleccionan los días de atención y las horas de apertura y cierre. Debe existir al menos un día habilitado y la apertura debe ser anterior al cierre. El horario se utiliza para validar entregas y calcular plazos. |
-| Plazo de espera de reserva | Determina el vencimiento de una reserva en espera, contado desde la fecha requerida. Admite horas o días. La configuración inicial de demostración utiliza 2 días. |
-| Plazo de retiro de reserva | Determina cuánto tiempo se conserva una reserva preparada. Se cuenta desde la preparación o desde la fecha requerida, la que sea posterior. Admite horas o días. La configuración inicial de demostración utiliza 24 horas. |
-| Duración de sanción leve | Define el periodo de una sanción leve. El valor inicial es 14 días. |
-| Duración de sanción grave | Define el periodo de una sanción grave. El valor inicial es 180 días. |
-| Espera adicional para revisar una posible pérdida | Se suma al periodo leve para determinar la fecha de revisión de una posible pérdida. El valor inicial es 7 días. El vencimiento de esta espera genera una alerta para evaluar el caso; no confirma automáticamente una pérdida. |
+| Plazo de préstamo | Se fija en horas o días para cada combinación de tipo de persona y categoría de recurso. La entrega requiere una política vigente para cada bien. |
+| Permiso de salida | Un bien puede retirarse de la institución si lo permite la política de su categoría y del tipo de solicitante. En un préstamo externo, el permiso debe aplicarse a todos los bienes entregados. |
+| Cupo | El administrador fija el máximo de bienes para estudiantes, docentes y administrativos. Cada bien pendiente y cada unidad de una reserva activa ocupan una unidad de cupo. Para reservar o recibir bienes, cada integrante debe tener un límite configurado para su tipo de persona. |
+| Horario de atención | El administrador habilita al menos un día de atención y fija una hora de apertura anterior a la de cierre. Las entregas siguen el horario configurado. Los datos de demostración usan de lunes a viernes, de 08:00 a 16:00, hora de Lima. |
+| Espera de reserva | Se cuenta desde la fecha y hora requeridas para el retiro. Los datos de demostración usan 2 días. |
+| Retiro de reserva | Se cuenta desde la fecha y hora de preparación o desde la fecha y hora requeridas para el retiro, la que sea posterior. Los datos de demostración usan 24 horas. |
+| Sanción leve | Su periodo se fija al registrarla. El valor inicial es de 14 días. |
+| Sanción grave | Su periodo se fija al registrarla. El valor inicial es de 180 días. |
+| Revisión de posible pérdida | La fecha de revisión se calcula sumando el periodo leve y la espera adicional a la fecha de inicio de la sanción. Si llega esa fecha y el bien sigue pendiente con una sanción leve activa, se muestra una alerta. La espera adicional inicial es de 7 días. |
 
-Los plazos de reserva admiten de 1 a 720 horas o de 1 a 30 días. Los periodos leve y grave admiten de 1 a 3650 días y la espera adicional por posible pérdida, de 1 a 365 días. Estos límites de validación no son opciones de configuración adicionales.
+- Los plazos de espera y retiro de reservas transcurren de forma continua, incluso fuera del horario de atención. Cada uno admite de 1 a 720 horas o de 1 a 30 días. Las sanciones leves y graves admiten periodos de 1 a 3650 días. La espera adicional para revisar una posible pérdida admite de 1 a 365 días.
+- Para iniciar la atención en una instalación nueva con `schema.sql`, se debe configurar el calendario, el cupo por tipo de persona y las políticas de las combinaciones que se atenderán. Los valores que carga `datos_prueba.sql` se pueden modificar desde la aplicación.
+- Cada bien prestado conserva la versión de la política aplicada y la fecha límite registrada. Cada sanción conserva los plazos aplicados, incluso para una reevaluación. En las reservas se aplica el plazo de espera vigente al registrarlas y el de retiro vigente al prepararlas.
 
-La instalación con `schema.sql` requiere completar la configuración antes de operar. Los valores de demostración de `datos_prueba.sql` son datos iniciales y pueden modificarse mediante las opciones habilitadas al administrador.
+## 7.2. Personas, cuentas y acceso
 
-### Conservación de las condiciones aplicadas
+- Una persona puede tener ficha sin cuenta y, como máximo, una cuenta. La consulta de la ficha completa requiere el permiso para consultar personas.
+- Los roles de usuario, encargado de préstamos y administrador tienen permisos predefinidos. El administrador asigna esos roles. El tipo institucional determina las condiciones de préstamo que se aplican a cada persona, incluidos los administradores y encargados cuando actúan como solicitantes.
+- El sistema impide que un operador deshabilite su propia cuenta o desactive su ficha, y exige que quede al menos un administrador habilitado. Solo otro administrador puede desactivar a una persona que tenga cuenta administradora.
+- Cambiar el DNI conserva los vínculos con cuentas, préstamos, participaciones e historiales. Solo el administrador puede cambiar el tipo institucional, con un motivo registrado y en una operación distinta del cambio de DNI.
+- Los códigos de activación y restablecimiento son de un solo uso y vencen a las 24 horas. El titular establece su contraseña con ese código. El restablecimiento administrativo se aplica a cuentas de usuario y encargado.
 
-Al editar una política de préstamo, el sistema conserva la versión anterior y registra una nueva versión vigente. Cada detalle de préstamo mantiene la referencia a la política con la que se entregó el bien. El cambio no recalcula automáticamente las fechas límite ya registradas.
+## 7.3. Catálogo y bienes
 
-Cada sanción conserva los plazos de configuración aplicados a su registro. Cambiar los valores generales no modifica las sanciones existentes. Una reevaluación utiliza la configuración conservada en la sanción y las reglas correspondientes al cambio de gravedad.
+- El recurso es el registro del catálogo y el bien representa una unidad física. Al reservar se solicitan unidades de un recurso. Al preparar la reserva se asignan los bienes concretos.
+- Cada bien tiene un identificador interno de base de datos, un código de inventario y un identificador único del sistema. Si el recurso tiene marca y modelo y se registra la serie del fabricante, esa serie debe ser única entre los bienes de la misma marca y modelo.
+- La entrega directa requiere un bien disponible. La preparación de una reserva, la entrega, la devolución y el mantenimiento registran los cambios del inventario y su historial en la misma operación.
+- El envío a mantenimiento parte de un bien disponible o dañado y registra a quién se entrega. Al recibirlo de mantenimiento se indica si queda disponible o dañado. El bien conserva su identidad y su historial.
+- La eliminación de una categoría, un recurso o un bien está sujeta a las referencias de los demás registros.
 
-## 7.2. Reglas de personas, cuentas y acceso
+## 7.4. Préstamos, reservas y devoluciones
 
-- **Separación entre persona y cuenta:** la persona conserva sus datos institucionales y puede existir sin acceso a la aplicación. Solo se permite una cuenta por persona.
-- **Roles fijos:** usuario, encargado de préstamos y administrador tienen permisos predefinidos. El administrador asigna roles, pero no crea roles ni modifica su matriz desde la interfaz.
-- **Tipo institucional independiente del rol:** estudiante, docente y administrativo determinan las condiciones del préstamo. Tener un rol de administrador o encargado no elimina las restricciones como solicitante.
-- **Elegibilidad:** la persona debe estar activa y, si es estudiante, tener matrícula vigente para nuevas reservas y entregas. Las restricciones para nuevos préstamos no impiden registrar una devolución.
-- **Protección de administradores:** se impide deshabilitar la propia cuenta o persona y dejar el sistema sin un administrador habilitado. Solo el administrador puede cambiar el tipo de persona o desactivar una persona con cuenta administradora.
-- **Cambio de identificación:** modificar un DNI debe conservar las asociaciones con cuentas, préstamos, participantes e historiales. Cambiar el tipo institucional requiere un motivo y no puede combinarse con un cambio de DNI en la misma operación.
-- **Activación de cuentas:** el acceso inicial y el restablecimiento habilitado utilizan códigos de un solo uso con vigencia de 24 horas. El usuario establece su contraseña al activar el acceso. El restablecimiento administrativo se aplica a usuarios y encargados.
+- El préstamo se registra cuando se confirma la entrega física dentro del horario de atención. Cada bien puede tener un solo préstamo pendiente de devolución o regularización. Si se declara perdido, sigue pendiente hasta su devolución o el cierre por reposición.
+- Cada bien tiene su propia fecha límite. Un plazo por horas vence a la hora calculada o al cierre de atención del día de entrega, lo que ocurra primero. Si el vencimiento de un plazo en días cae en un día sin atención, se traslada al siguiente día habilitado.
+- Para reservar o recibir bienes, el solicitante y los demás participantes deben estar activos. Los estudiantes deben tener matrícula vigente. Una sanción activa, un bien vencido pendiente o un cupo insuficiente bloquean esas operaciones para la persona afectada.
+- En una operación grupal, las personas deben ser distintas y elegibles. Cada unidad pendiente o reservada ocupa una unidad del cupo de cada integrante. Por ejemplo, si tres personas reciben dos bienes, cada una ocupa dos unidades de su cupo. Una sanción activa de ese préstamo restringe a todos sus integrantes. Al entregar una reserva, sus unidades se cuentan una sola vez en el cupo.
+- La fecha requerida de una reserva debe ser futura, estar dentro del horario de atención y tener como máximo 7 días de anticipación. Este máximo es fijo para todas las reservas.
+- La preparación y las entregas directas respetan la prioridad de las reservas en espera para el recurso. Una reserva se prepara y se entrega como conjunto. Los bienes quedan apartados al asignarlos durante la preparación. Se puede preparar y entregar la reserva antes de la fecha requerida si se respetan las condiciones de atención y prioridad.
+- Al confirmar la entrega completa, se vincula la reserva con el préstamo y se calcula el plazo desde la entrega efectiva. Si la reserva se cancela, rechaza o expira, se liberan los bienes preparados y se conserva el registro de la reserva.
+- La devolución puede ser total o parcial. Los bienes que todavía no se reciben siguen pendientes. La recepción está permitida aunque algún integrante tenga restricciones para reservar o recibir nuevos préstamos.
 
-## 7.3. Reglas del catálogo y los bienes
+## 7.5. Ampliaciones y operaciones propias
 
-- **Recurso y bien:** el recurso pertenece al catálogo; el bien material representa una unidad física. Las reservas solicitan unidades de recursos y la preparación asigna bienes concretos.
-- **Identificación:** cada bien tiene un identificador interno de base de datos, un código institucional de inventario y un identificador único del sistema. La serie del fabricante se registra cuando existe y no puede repetirse dentro de la misma marca y modelo.
-- **Disponibilidad:** un bien prestado, reservado, dañado, en mantenimiento o perdido no se trata como disponible para una entrega directa.
-- **Estado e historial:** las entregas, reservas, devoluciones y movimientos de mantenimiento deben actualizar el inventario y conservar su movimiento de historial dentro de la misma operación.
-- **Mantenimiento:** el envío parte de un bien disponible o dañado y registra a quién se entrega. La recepción indica si queda disponible o dañado. El mantenimiento no elimina la identidad ni el historial del bien.
-- **Conservación de referencias:** las eliminaciones deben respetar las relaciones existentes. No se elimina información relacionada solo para liberar una categoría, un recurso o un bien.
+- Solo el solicitante puede pedir la ampliación de un bien. El bien debe seguir prestado, pendiente y dentro de su plazo. La fecha límite original sigue vigente mientras se resuelve la solicitud.
+- Cada bien admite una ampliación por préstamo. El tiempo adicional se limita a otro periodo de la política aplicada y debe respetar el calendario de atención.
+- Un operador autorizado ajeno al préstamo puede aprobar o rechazar la solicitud, o conceder una ampliación directa si el bien carece de una solicitud pendiente. Para ampliar, se comprueba que los integrantes sigan siendo elegibles y estén libres de sanciones activas, y que queden suficientes bienes disponibles para cubrir las unidades de las reservas en espera del recurso.
+- La solicitud pendiente se rechaza con un motivo registrado si el bien vence, se devuelve, se regulariza, se declara perdido o ya fue ampliado.
+- Si el operador participa en el préstamo, necesita autorización de otro administrador para registrar la entrega o la recepción. Se concede para una sola operación, se usa una sola vez y vence a las 24 horas. Si el operador recibe un bien dañado en una operación propia, la atribución queda pendiente de evaluación por otro operador autorizado.
+- La resolución de ampliaciones o sanciones corresponde al personal autorizado que sea ajeno al préstamo. Solo un administrador ajeno al préstamo puede rectificar una devolución.
 
-## 7.4. Reglas de préstamos y reservas
+## 7.6. Sanciones y regularización
 
-- **Entrega efectiva:** la existencia de una reserva no constituye un préstamo. Este se registra al confirmar la entrega física dentro del horario de atención.
-- **Un pendiente por bien:** un bien no puede tener dos detalles pendientes de devolución o regularización. Un bien perdido continúa pendiente hasta que se devuelva o se cierre por reposición.
-- **Política por bien:** el plazo corresponde a la política aplicable al solicitante y a la categoría de cada bien. Los préstamos por horas no superan el cierre del día; los plazos por días se ajustan al siguiente día de atención cuando corresponda.
-- **Responsabilidad grupal:** el solicitante y los demás participantes deben ser personas distintas y elegibles. Cada unidad pendiente o reservada ocupa cupo para cada participante del grupo. Las sanciones activas afectan a todos los participantes del préstamo asociado.
-- **Control del cupo:** una entrega desde reserva considera su origen para no contar dos veces las mismas unidades. Se comprueban los pendientes y reservas de cada participante antes de confirmar la operación.
-- **Anticipación de reservas:** la fecha requerida debe ser futura, estar dentro del horario de atención y tener como máximo 7 días de anticipación. Este máximo está fijado en las reglas y no se edita desde Políticas.
-- **Orden de atención:** la preparación y las entregas directas respetan la prioridad de las reservas aplicables al recurso. Registrar una reserva no garantiza que ya exista un bien apartado.
-- **Preparación y entrega completas:** una reserva de varios bienes se prepara y entrega como conjunto. Cada bien asignado debe pertenecer al recurso solicitado. Una reserva atendida se vincula al préstamo generado y ese préstamo no puede atender otra reserva.
-- **Atención anticipada:** se permite preparar y entregar una reserva antes de la fecha requerida cuando cumple las validaciones de atención y prioridad. El plazo de préstamo se calcula desde la entrega efectiva.
-- **Cierre sin entrega:** cancelar, rechazar o expirar una reserva libera los bienes que estuvieran preparados. La reserva permanece registrada para su consulta e historial.
-- **Devoluciones parciales:** se puede recibir uno o varios bienes sin cerrar los pendientes restantes. La condición física recibida y el estado del préstamo son datos diferentes.
-
-## 7.5. Reglas de ampliación y operaciones propias
-
-- **Solicitud del solicitante:** solo el solicitante solicita una ampliación, incluso si su cuenta tiene rol de encargado o administrador. Un participante no solicitante no presenta la solicitud en su lugar.
-- **Resolución por otro operador:** ningún participante del préstamo puede conceder la ampliación directa ni aprobar o rechazar su solicitud, cualquiera sea su rol.
-- **Una ampliación por detalle:** cada bien admite una sola ampliación en el préstamo. El tiempo adicional no puede superar otro periodo de su política y debe respetar el calendario de atención.
-- **Vigencia del plazo:** el bien debe seguir prestado, no vencido y pendiente. Presentar la solicitud no modifica la fecha límite ni suspende sus efectos.
-- **Solicitud pendiente:** una ampliación directa no puede competir con una solicitud pendiente del mismo detalle. El operador debe aprobar o rechazar la solicitud.
-- **Condiciones de aprobación:** se vuelven a comprobar las restricciones de los participantes y la existencia de reservas que necesiten el recurso sin otro bien disponible.
-- **Solicitud improcedente:** si el bien vence, se devuelve, se regulariza, se declara perdido o ya fue ampliado, la solicitud pendiente se rechaza con el motivo correspondiente.
-- **Entrega o recepción propia:** un operador que participa en el préstamo necesita autorización de otro administrador para registrar su entrega o recepción. La autorización vale para una operación, tiene un solo uso y vence a las 24 horas. En una recepción propia de un bien dañado, la atribución del daño queda pendiente de otro operador.
-- **Alcance de la autorización:** una autorización para entregar o recibir no habilita resolver ampliaciones, sanciones ni rectificaciones del propio préstamo.
-
-## 7.6. Reglas de sanciones y regularización
-
-| Situación | Tratamiento establecido |
+| Situación | Regla |
 | --- | --- |
-| Retraso | Se aplica una sanción leve cuando corresponde al detalle vencido, sin duplicar el mismo hecho ni reiniciar su periodo. |
-| Daño | Se distingue entre atribuible, no atribuible y pendiente de determinación. El daño atribuible puede generar o reevaluar una sanción; el desgaste o daño no atribuible no se sanciona como responsabilidad del usuario. |
-| Pérdida o falta de custodia | Requiere evaluación y confirmación del personal autorizado. Una alerta por vencimiento no equivale a pérdida confirmada. |
-| Reevaluación | Se conserva el registro de la sanción. No se permite reducir su gravedad ni reiniciar el plazo por volver a registrar el mismo hecho. La recepción dañada de un caso ya grave o muy grave conserva su gravedad y periodo según las reglas de recepción. |
-| Sanción leve o grave cumplida | Requiere regularización y vencimiento del periodo. El cumplimiento se comprueba mediante el procesamiento automático. |
-| Sanción muy grave | Solo la aplica el administrador y no tiene fecha de vencimiento automático. Su levantamiento requiere regularización y justificación del administrador. |
-| Levantamiento | Una leve regularizada puede levantarla el personal autorizado con justificación. Una grave o muy grave regularizada solo puede levantarla el administrador; una grave puede levantarse antes de completar su periodo. |
-| Anulación por error | Solo la realiza el administrador, con motivo. No exige regularización ni cumplimiento del periodo, pues corrige la aplicación de la sanción. |
-| Regularización | La forma aceptada depende de la causa: devolución, recuperación, reparación, reposición o verificación. Registrar la regularización no equivale por sí solo a levantar o cumplir la sanción. |
-| Reposición | Se registra un bien equivalente con identidad propia y se cierra el pendiente por reposición. No se registra una devolución física del original. |
-| Recuperación del original repuesto | Se conserva el reemplazo y se registra la recuperación del original para revisión mediante mantenimiento. |
+| Retraso | Cuando corresponde sancionar un bien vencido que sigue pendiente, se aplica una sanción leve. Si el mismo retraso ya está sancionado, se conserva la sanción y su periodo. |
+| Daño | El personal autorizado registra si el daño es atribuible al usuario, ajeno a su responsabilidad o todavía está pendiente de determinación. Un daño atribuible puede dar lugar a una sanción o a su reevaluación. El desgaste normal se considera ajeno a la responsabilidad del usuario. |
+| Pérdida o falta de custodia | El personal autorizado evalúa el caso, incluso si empezó por una alerta. Si confirma la pérdida, registra el motivo y el bien queda perdido y pendiente. |
+| Reevaluación | Se conserva el registro y se puede mantener o aumentar la gravedad. Si se repite el registro de un hecho ya sancionado, el plazo original sigue vigente. Al recibir un bien dañado con una sanción grave o muy grave, se conservan su gravedad y su periodo. |
+| Cumplimiento | Una sanción leve o grave pasa a cumplida cuando vence su periodo y consta la regularización. La aplicación revisa estas condiciones automáticamente. |
+| Sanción muy grave | Solo la aplica el administrador. Sigue activa hasta que un administrador la levante o la anule. |
+| Levantamiento | Requiere que la sanción esté activa y regularizada, y que se registre una justificación. El personal autorizado puede levantar una leve. Las graves y muy graves corresponden al administrador. Una grave puede levantarse antes de que termine su periodo. |
+| Anulación por error | Solo un administrador puede anular una sanción aplicada por error y debe registrar el motivo. Puede hacerlo aunque el periodo siga vigente o el incidente esté pendiente de regularización. |
+| Regularización | Por retraso, corresponde la devolución. Por pérdida, la recuperación o la reposición. Por daño, la reparación o la reposición. Por salida no autorizada o falta de custodia, la verificación. La regularización se registra por separado del cierre de la sanción. |
+| Reposición y recuperación del original | Se registra un bien equivalente con identidad propia y se cierra el pendiente por reposición. Si luego se recupera el original, se registra su recuperación para revisión mediante mantenimiento y se conserva el reemplazo. |
 
-El operador que participa en el préstamo no puede resolver su sanción. La posibilidad de registrar una entrega o devolución propia con autorización no elimina esta restricción.
+El personal que resuelve una sanción debe ser ajeno al préstamo, conforme a la sección 7.5.
 
 ## 7.7. Seguridad y parámetros técnicos
 
@@ -276,7 +325,7 @@ La conexión MySQL, el puerto web, la clave de sesión y los dominios de correo 
 
 ## 8.1. Organización general
 
-La aplicación está implementada en Python con Flask, plantillas HTML y JavaScript para la interacción del navegador, y MySQL para la persistencia. Se ejecuta como una aplicación modular en un mismo proceso, acompañada por un hilo de revisión de vencimientos. Los módulos no son servicios independientes desplegados por separado.
+La aplicación utiliza Python con Flask, plantillas HTML y JavaScript para la interacción en el navegador, y MySQL 8.0.16 o superior para la persistencia. Se ejecuta como una aplicación modular en un mismo proceso, con un hilo de revisión de vencimientos.
 
 El código se organiza en cuatro capas y cuatro contextos de negocio: personas y usuarios, recursos, préstamos y control. Reportes e historial ofrecen consultas que reúnen información de esos contextos. La separación busca mantener las reglas del negocio comprensibles y evitar que los controladores o las consultas SQL decidan por sí solos las condiciones de una operación.
 
@@ -423,3 +472,36 @@ Las etiquetas de códigos compartidas por HTML y PDF se encuentran en
 `dominio/compartido/etiquetas.py`. Los CSV conservan cabeceras técnicas; las
 proyecciones renombradas incluyen `registrado_por` y `participantes_adicionales`.
 El reporte de bienes vencidos utiliza la clave `vencidos`.
+
+# 9. Actividades del equipo por unidad
+
+La siguiente propuesta organiza las actividades de los cuatro integrantes a partir de los módulos asignados y del trabajo compartido en la tercera unidad.
+
+## 9.1. Primera unidad. Análisis y diseño
+
+| Integrante | Módulo principal | Actividades |
+| --- | --- | --- |
+| Claudia | Catálogo e inventario | Definir las categorías y distinguir los recursos del catálogo de los bienes físicos. Identificar los datos de cada bien, sus estados y los movimientos que debían quedar en el historial. |
+| Diego | Personas y usuarios | Definir los datos de estudiantes, docentes y administrativos. Distinguir la ficha institucional de la cuenta de acceso y especificar los permisos del administrador, el encargado y el usuario. |
+| Álvaro | Préstamos y devoluciones | Describir el flujo desde la entrega física hasta la devolución. Definir cómo registrar a los participantes, la fecha límite de cada bien y las devoluciones parciales. |
+| Fernando | Reservas | Diseñar el registro de reservas por recurso y cantidad, la preparación con bienes concretos y la entrega. Definir el orden de atención y las condiciones de cancelación y vencimiento. |
+
+## 9.2. Segunda unidad. Implementación de los módulos principales
+
+| Integrante | Módulo principal | Actividades |
+| --- | --- | --- |
+| Claudia | Catálogo e inventario | Implementar la gestión de categorías, recursos y bienes. Incorporar la identificación de las unidades físicas, la consulta de disponibilidad y el registro de sus cambios de estado. |
+| Diego | Personas y usuarios | Implementar el registro y la edición de personas, la gestión y activación de cuentas, el inicio de sesión y la comprobación de permisos por rol. |
+| Álvaro | Préstamos y devoluciones | Implementar los préstamos individuales y grupales, el cálculo del vencimiento por bien y las devoluciones totales y parciales. Actualizar el estado del préstamo según los bienes pendientes. |
+| Fernando | Reservas | Implementar el registro y la consulta de reservas, su preparación, la asignación de bienes y la entrega vinculada con el préstamo. Liberar los bienes preparados cuando la reserva se cierre sin entrega. |
+
+## 9.3. Tercera unidad. Reportes, sanciones y ampliaciones
+
+Tras el retiro de Álvaro y Fernando del proyecto, Diego y Claudia fueron los únicos integrantes de la tercera unidad. Compartieron por igual la implementación de **reportes y sanciones** y se distribuyeron las **ampliaciones** y los ajustes a los módulos existentes.
+
+| Actividad | Diego | Claudia |
+| --- | --- | --- |
+| **Reportes** | Desarrollar los reportes e historiales por persona, aplicar los permisos de consulta e incorporar los filtros y las exportaciones en CSV y PDF. | Desarrollar los reportes de inventario y el historial por bien, con filtros y exportaciones en CSV y PDF. |
+| **Sanciones** | Implementar las sanciones por retraso, la revisión de su cumplimiento y el bloqueo de nuevas reservas o entregas cuando un integrante tiene una sanción activa. | Implementar la evaluación de daños y pérdidas y el registro de su regularización por reparación, recuperación o reposición, según corresponda. |
+| **Ampliaciones** | Implementar el registro de solicitudes por bien, su aprobación o rechazo y la ampliación directa. Registrar el motivo cuando una solicitud pendiente deje de proceder. | Implementar el cálculo de la nueva fecha límite según la política aplicada y el calendario de atención. Comprobar que queden suficientes bienes para atender las reservas en espera antes de conceder la ampliación. |
+| **Ajustes a módulos existentes** | Vincular los historiales con las fichas de las personas. Ajustar préstamos y devoluciones para actualizar la fecha límite al aprobar una ampliación y rechazar solicitudes pendientes cuando cambie la situación del bien. | Integrar los cambios de estado por daño o pérdida con el inventario y conservar el historial del bien original cuando se reponga. Ajustar el cupo para contar una sola vez las unidades que pasan de una reserva al préstamo. |
