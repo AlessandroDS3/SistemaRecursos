@@ -1488,6 +1488,54 @@ img {
     padding: 16px 14px 10px;
 }
 
+/* Resultados de reportes: título alineado con la tabla y descargas a la derecha. */
+.cabecera.cabecera-resultados {
+    align-items: center;
+    gap: 12px 24px;
+    margin: 0;
+    padding: 16px 14px 12px;
+}
+
+.cabecera-resultados h2 {
+    margin: 0 0 4px;
+}
+
+.cabecera.cabecera-resultados > div:last-child {
+    margin-right: 0;
+}
+
+.cabecera-resultados .acciones {
+    justify-content: flex-end;
+    margin: 0;
+}
+
+.cabecera-resultados .suave {
+    margin-top: 6px;
+    text-align: right;
+}
+
+@media (max-width: 600px) {
+    .cabecera.cabecera-resultados > div {
+        flex-basis: 100%;
+    }
+
+    .cabecera-resultados .acciones {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cabecera-resultados .boton {
+        width: 100%;
+        justify-content: center;
+        padding-inline: 8px;
+        text-align: center;
+    }
+
+    .cabecera-resultados .suave {
+        text-align: left;
+    }
+}
+
 .panel-tabla .tabla {
     padding: 0;
     background: transparent;
