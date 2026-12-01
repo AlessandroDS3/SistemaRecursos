@@ -47,6 +47,15 @@ EVALUACION_DANIO_SQL = '(' + _CONSULTA_EVALUACION_DANIO.format(
     devolucion="REPLACE(CAST(d.fecha_devolucion AS CHAR), ' ', 'T')",
 ) + ')'
 
+_PRESTAMOS_RECIENTES_DEL_RECURSO = f"""SELECT b.codigo_inventario,p.fecha_entrega,d.fecha_devolucion,
+    CONCAT(per.nombres,' ',per.apellidos) AS solicitante,
+    (SELECT COUNT(*) FROM participante_prestamo pp
+        WHERE pp.id_prestamo=p.id_prestamo AND pp.dni_persona<>p.dni_persona) AS otros_participantes,
+    {SITUACION_BIEN_SQL} AS situacion
+    FROM detalle_prestamo d JOIN prestamo p ON p.id_prestamo=d.id_prestamo
+    JOIN persona per ON per.dni=p.dni_persona JOIN bien_material b ON b.id_bien=d.id_bien
+    WHERE b.id_recurso=%s ORDER BY p.fecha_entrega DESC,d.id_detalle DESC LIMIT %s"""
+
 
 class RepositorioPrestamoSQL(RepositorioSQL):
     @property
@@ -95,6 +104,9 @@ class RepositorioPrestamoSQL(RepositorioSQL):
         return self.consultar_sql(
             sql + ' ORDER BY p.fecha_entrega DESC,p.id_prestamo DESC', parametros
         )
+
+    def consultar_prestamos_recientes_del_recurso(self, id_recurso: int, limite: int) -> list[dict]:
+        return self.consultar_sql(_PRESTAMOS_RECIENTES_DEL_RECURSO, (id_recurso, limite))
 
     def consultar_prestamos_por_marcar_vencidos(self) -> list[int]:
         filas = self.consultar_sql("""SELECT p.id_prestamo FROM prestamo p

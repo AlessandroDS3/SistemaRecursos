@@ -82,7 +82,7 @@
           <div class="usuario-menu">
             <span class="iniciales-usuario"
                   aria-hidden="true">{{ g.usuario.nombres[:1] }}{{ g.usuario.apellidos[:1] }}</span>
-            <div><strong>{{ g.usuario.nombre_completo }}</strong><small>{{ g.usuario.rol|etiqueta_codigo }}</small></div>
+            <div><strong title="{{ g.usuario.nombre_completo }}">{{ g.usuario.nombre_completo }}</strong><small>{{ g.usuario.rol|etiqueta_codigo }}</small></div>
           </div>
           <a class="enlace-menu"
              href="{{ url_for('cuentas.cambiar_clave_propia') }}">Cambiar mi contraseña</a>

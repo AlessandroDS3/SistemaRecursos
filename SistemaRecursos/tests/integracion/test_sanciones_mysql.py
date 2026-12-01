@@ -100,6 +100,16 @@ class SancionesMySQLTest(BaseMySQLTest):
                                                   observacion_1='Verificación física del bien',
                                                   evaluacion_danio_1=evaluacion if condicion == 'DANADO' else None), 2)
 
+    def test_prestamos_recientes_del_recurso_muestran_la_devolucion(self):
+        reciente, = self.prestamos.consultar_prestamos_recientes_del_recurso(1)
+        self.assertEqual(reciente['solicitante'], 'Estudiante Prueba')
+        self.assertEqual(reciente['situacion'], 'VENCIDO')
+        self.assertIsNone(reciente['fecha_devolucion'])
+        self.registrar_devolucion_del_bien_de_prueba()
+        reciente, = self.prestamos.consultar_prestamos_recientes_del_recurso(1)
+        self.assertEqual(reciente['situacion'], 'DEVUELTO')
+        self.assertIsNotNone(reciente['fecha_devolucion'])
+
     def test_desgaste_deja_el_bien_danado_y_regulariza_el_retraso_sin_sancionar_por_danio(self):
         cliente = self.crear_cliente_para_rol('ENCARGADO_PRESTAMOS')
         pantalla = cliente.get('/prestamos/1')

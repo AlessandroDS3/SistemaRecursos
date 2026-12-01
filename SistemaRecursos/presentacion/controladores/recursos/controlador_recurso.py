@@ -10,9 +10,9 @@ VISTA_RECURSO = 'recursos/vista_recurso.html'
 RUTA_ADMINISTRACION_RECURSOS = 'recursos.consultar_administracion_recursos'
 
 class ControladorRecurso:
-    def __init__(self, servicio, bienes, politicas, personas):
+    def __init__(self, servicio, bienes, politicas, personas, prestamos):
         self.servicio, self.bienes, self.politicas = servicio, bienes, politicas
-        self.personas = personas
+        self.personas, self.prestamos = personas, prestamos
         self.blueprint = Blueprint('recursos', __name__, url_prefix='/recursos')
         for ruta, nombre, funcion, metodos in (
             ('', 'consultar_recursos', self.consultar_recursos, ['GET']),
@@ -68,6 +68,10 @@ class ControladorRecurso:
         if not g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR'):
             persona, _ = self.personas.consultar_persona(g.usuario.dni)
             politica_usuario = politicas_por_tipo.get(persona.tipo.value)
+        prestamos_recientes = []
+        # Los nombres de quienes reciben los bienes solo se consultan para quien gestiona préstamos.
+        if bienes and g.usuario.tiene_permiso('PRESTAMOS_GESTIONAR'):
+            prestamos_recientes = self.prestamos.consultar_prestamos_recientes_del_recurso(identificador)
         return render_template(
             VISTA_RECURSO,
             modo='detalle',
@@ -78,6 +82,7 @@ class ControladorRecurso:
             disponibles=sum(b['estado'] == 'DISPONIBLE' for b in bienes),
             politicas_por_tipo=politicas_por_tipo,
             politica_usuario=politica_usuario,
+            prestamos_recientes=prestamos_recientes,
             tipos_persona=TIPOS_PERSONA,
         )
 

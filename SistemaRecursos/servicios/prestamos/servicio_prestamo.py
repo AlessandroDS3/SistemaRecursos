@@ -25,10 +25,17 @@ from servicios.control.operaciones_sancion import (
     regularizar_sancion_tras_devolucion,
 )
 
+LIMITE_PRESTAMOS_RECIENTES = 5
+
 
 class ServicioAplicacionPrestamo:
     def __init__(self, repositorio: IRepositorioPrestamo):
         self.repositorio = repositorio
+
+    def consultar_prestamos_recientes_del_recurso(self, id_recurso: int) -> list[dict]:
+        return self.repositorio.consultar_prestamos_recientes_del_recurso(
+            validar_entero(id_recurso), LIMITE_PRESTAMOS_RECIENTES
+        )
 
     def autorizar_operacion_propia(self, datos, id_usuario_operador):
         operador = validar_dni(datos.get('dni_operador'))

@@ -156,6 +156,7 @@
       </table>
       </div>
     </section>
+    {% if gestionar_prestamos and bienes %}{% include 'recursos/parciales/prestamos_recurso.html' %}{% endif %}
     {% if g.usuario.tiene_permiso('RECURSOS_GESTIONAR') %}
       <details class="panel">
         <summary>Eliminar recurso</summary>

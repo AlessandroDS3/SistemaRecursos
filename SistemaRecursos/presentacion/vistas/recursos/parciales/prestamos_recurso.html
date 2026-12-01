@@ -1,0 +1,29 @@
+<section class="panel panel-tabla" id="prestamos-recientes" aria-labelledby="titulo-prestamos-recientes">
+  <h2 id="titulo-prestamos-recientes">Préstamos recientes</h2>
+  <div class="tabla">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Persona</th>
+          <th scope="col">Código de inventario</th>
+          <th scope="col">Fecha de préstamo</th>
+          <th scope="col">Fecha de devolución</th>
+          <th scope="col">Situación</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in prestamos_recientes %}
+          <tr>
+            <td>{{ p.solicitante }}{% if p.otros_participantes %}<small>Grupal: {{ p.otros_participantes }} {{ 'participante más' if p.otros_participantes == 1 else 'participantes más' }}</small>{% endif %}</td>
+            <td>{{ p.codigo_inventario }}</td>
+            <td>{{ p.fecha_entrega|fecha }}</td>
+            <td>{{ p.fecha_devolucion|fecha }}</td>
+            <td>{{ insignia_de_estado(p.situacion, 'En préstamo' if p.situacion == 'PENDIENTE' else '') }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5">Este artículo todavía no se ha prestado.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>

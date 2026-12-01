@@ -905,6 +905,7 @@ img {
     margin-top: auto;
     padding: 14px 0 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
     justify-items: stretch;
 }
@@ -950,13 +951,16 @@ img {
 }
 
 .pie-menu strong {
-    display: block;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     font-size: var(--letra-pequena);
     font-weight: 500;
+    line-height: 1.3;
     color: var(--texto);
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 .pie-menu small {
