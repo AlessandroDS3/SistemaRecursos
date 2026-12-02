@@ -81,16 +81,23 @@ class ServicioAplicacionBienMaterial:
         identificador, id_usuario_operador = validar_entero(identificador), validar_entero(id_usuario_operador)
         with self.repositorio.transaccion() as operacion:
             validar_permiso(operacion.consultar_cuenta_con_rol(id_usuario_operador), 'RECURSOS_GESTIONAR')
+            previo = operacion.consultar_bien_material(identificador)
+            if previo is None:
+                raise NoEncontrado('Bien inexistente.')
+            version = datos.get('version')
+            validar_version_vigente(version, calcular_version_bien_material(previo))
+            cambios = {campo: datos[campo] for campo in CAMPOS_DESCRIPTIVOS_BIEN if campo in datos}
+            bien = BienMaterial.desde_diccionario(
+                previo | cambios,
+                id_recurso=previo['id_recurso'],
+                id_bien=identificador,
+            )
+            if bien.numero_serie:
+                operacion.bloquear_recursos_para_serie(bien.id_recurso)
             actual = operacion.consultar_bien_material(identificador, bloquear=True)
             if actual is None:
                 raise NoEncontrado('Bien inexistente.')
-            validar_version_vigente(datos.get('version'), calcular_version_bien_material(actual))
-            cambios = {campo: datos[campo] for campo in CAMPOS_DESCRIPTIVOS_BIEN if campo in datos}
-            bien = BienMaterial.desde_diccionario(
-                actual | cambios,
-                id_recurso=actual['id_recurso'],
-                id_bien=identificador,
-            )
+            validar_version_vigente(version, calcular_version_bien_material(actual))
             if bien.codigo_inventario != actual['codigo_inventario'] and (
                 actual['estado'] in ('PRESTADO', 'RESERVADO')
                 or operacion.consultar_prestamo_pendiente(identificador)
