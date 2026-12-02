@@ -1,8 +1,10 @@
--- SISTEMA DE PRESTAMOS DE RECURSOS - CARGA DE DEMOSTRACION V9 (MySQL 8)
+-- VERSION CORREGIDA: SIN LEAST(), comparaciones de fechas numericas.
+-- SISTEMA DE PRESTAMOS DE RECURSOS - CARGA DE DEMOSTRACION V9 - HORARIOS CORREGIDOS (MySQL 8)
 -- Operaciones simuladas distribuidas entre Quisocala y Mamani Salazar.
 -- 48 estudiantes del VI ciclo, 6 docentes, 2 administrativos (1 de directorio y 1 ficticio).
 -- 20 recursos y 30 unidades inventariadas: 9 prestadas, 1 reservada, 20 disponibles.
--- 7 bienes con plazo vigente y 2 bienes vencidos. Prestamo grupal mixto y devolucion parcial.
+-- En horario: 7 bienes con plazo vigente y 2 vencidos; los prestamos por horas pueden vencer al cierre.
+-- Prestamo grupal mixto, devolucion parcial y seis prestamos historicos de estudiantes.
 -- Los nombres y correos de estudiantes/docentes provienen de las listas suministradas.
 -- Raquel se incorpora con los datos del directorio previamente consultado.
 -- 13 CUI se asignaron por orden alfabetico y requieren confirmacion individual.
@@ -21,91 +23,98 @@
 -- dmamanisal@unsa.edu.pe: ENCARGADO_PRESTAMOS.
 -- Se conservan los roles de Raquel y Mariana.
 -- Las cuentas de prueba tienen debe_cambiar_clave=FALSE.
---
-SET NAMES utf8mb4;
+
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS prestamos_escuela_pruebas
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE prestamos_escuela_pruebas;
--- ESTRUCTURA DE TABLAS
+
 -- 1. PERSONAS Y USUARIOS
 CREATE TABLE IF NOT EXISTS persona (
-  dni        VARCHAR(8) PRIMARY KEY CHECK (dni REGEXP '^[0-9]{8}$'),
-  nombres    VARCHAR(100) NOT NULL,
-  apellidos  VARCHAR(100) NOT NULL,
-  telefono   VARCHAR(20),
-  correo     VARCHAR(120) NOT NULL CHECK (CHAR_LENGTH(TRIM(correo)) > 0),
-  estado     ENUM('ACTIVA','INACTIVA') NOT NULL DEFAULT 'ACTIVA',
+  dni VARCHAR(8) PRIMARY KEY CHECK (dni REGEXP '^[0-9]{8}$'),
+  nombres VARCHAR(100) NOT NULL,
+  apellidos VARCHAR(100) NOT NULL,
+  telefono VARCHAR(20),
+  correo VARCHAR(120) NOT NULL CHECK (CHAR_LENGTH(TRIM(correo)) > 0),
+  estado ENUM('ACTIVA','INACTIVA') NOT NULL DEFAULT 'ACTIVA',
   CONSTRAINT uq_persona_correo UNIQUE (correo),
   INDEX idx_persona_apellidos_nombres (apellidos, nombres)
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS estudiante (
-  dni               VARCHAR(8) PRIMARY KEY,
-  cui               VARCHAR(8) NOT NULL CHECK (cui REGEXP '^[0-9]{8}$'),
-  ciclo             INT CHECK (ciclo > 0),
-  estado_matricula  ENUM('VIGENTE','NO_VIGENTE') NOT NULL DEFAULT 'VIGENTE',
+  dni VARCHAR(8) PRIMARY KEY,
+  cui VARCHAR(8) NOT NULL CHECK (cui REGEXP '^[0-9]{8}$'),
+  ciclo INT CHECK (ciclo > 0),
+  estado_matricula ENUM('VIGENTE','NO_VIGENTE') NOT NULL DEFAULT 'VIGENTE',
   CONSTRAINT uq_estudiante_cui UNIQUE (cui),
   FOREIGN KEY (dni) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS docente (
-  dni                     VARCHAR(8) PRIMARY KEY,
-  codigo_docente          VARCHAR(20) NOT NULL UNIQUE,
-  departamento_academico  VARCHAR(100) NOT NULL,
-  facultad                VARCHAR(100) NOT NULL,
-  escuela_profesional     VARCHAR(100) NOT NULL,
+  dni VARCHAR(8) PRIMARY KEY,
+  codigo_docente VARCHAR(20) NOT NULL UNIQUE,
+  departamento_academico VARCHAR(100) NOT NULL,
+  facultad VARCHAR(100) NOT NULL,
+  escuela_profesional VARCHAR(100) NOT NULL,
   FOREIGN KEY (dni) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS administrativo (
-  dni              VARCHAR(8) PRIMARY KEY,
-  codigo_empleado  VARCHAR(20) NOT NULL UNIQUE,
-  area             VARCHAR(100) NOT NULL,
+  dni VARCHAR(8) PRIMARY KEY,
+  codigo_empleado VARCHAR(20) NOT NULL UNIQUE,
+  area VARCHAR(100) NOT NULL,
   FOREIGN KEY (dni) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS usuario_sistema (
-  id_usuario      INT AUTO_INCREMENT PRIMARY KEY,
-  dni_persona     VARCHAR(8) NOT NULL UNIQUE,
-  nombre_usuario  VARCHAR(50) NOT NULL UNIQUE,
+  id_usuario INT AUTO_INCREMENT PRIMARY KEY,
+  dni_persona VARCHAR(8) NOT NULL UNIQUE,
+  nombre_usuario VARCHAR(50) NOT NULL UNIQUE,
   contrasena_hash VARCHAR(255) NOT NULL,
   debe_cambiar_clave BOOLEAN NOT NULL DEFAULT FALSE,
-  rol             ENUM('USUARIO','ENCARGADO_PRESTAMOS','ADMINISTRADOR') NOT NULL DEFAULT 'USUARIO',
-  estado_cuenta   ENUM('ACTIVA','INACTIVA','BLOQUEADA') NOT NULL DEFAULT 'ACTIVA',
-  ultimo_acceso   DATETIME,
+  rol ENUM('USUARIO','ENCARGADO_PRESTAMOS','ADMINISTRADOR') NOT NULL DEFAULT 'USUARIO',
+  estado_cuenta ENUM('ACTIVA','INACTIVA','BLOQUEADA') NOT NULL DEFAULT 'ACTIVA',
+  ultimo_acceso DATETIME,
   FOREIGN KEY (dni_persona) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
+
 -- 2. RECURSOS Y BIENES
 CREATE TABLE IF NOT EXISTS categoria_recurso (
-  id_categoria  INT AUTO_INCREMENT PRIMARY KEY,
-  nombre        VARCHAR(80) NOT NULL UNIQUE,
-  descripcion   VARCHAR(255)
+  id_categoria INT AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(80) NOT NULL UNIQUE,
+  descripcion VARCHAR(255)
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS recurso (
-  id_recurso        INT AUTO_INCREMENT PRIMARY KEY,
-  id_categoria  INT NOT NULL,
-  nombre            VARCHAR(120) NOT NULL,
-  marca             VARCHAR(80),
-  modelo            VARCHAR(80),
-  descripcion       VARCHAR(255),
+  id_recurso INT AUTO_INCREMENT PRIMARY KEY,
+  id_categoria INT NOT NULL,
+  nombre VARCHAR(120) NOT NULL,
+  marca VARCHAR(80),
+  modelo VARCHAR(80),
+  descripcion VARCHAR(255),
   INDEX idx_recurso_nombre (nombre),
   INDEX idx_recurso_marca_modelo (marca, modelo),
   FOREIGN KEY (id_categoria) REFERENCES categoria_recurso(id_categoria)
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS bien_material (
-  id_bien            INT AUTO_INCREMENT PRIMARY KEY,
-  id_recurso     INT NOT NULL,
-  codigo_inventario  VARCHAR(40) NOT NULL UNIQUE,
+  id_bien INT AUTO_INCREMENT PRIMARY KEY,
+  id_recurso INT NOT NULL,
+  codigo_inventario VARCHAR(40) NOT NULL UNIQUE,
   identificador_sistema VARCHAR(20) NOT NULL,
-  numero_serie       VARCHAR(60),
-  fecha_adquisicion  DATE NULL,
-  fecha_registro     DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
-  estado             ENUM('DISPONIBLE','PRESTADO','RESERVADO','DANADO','MANTENIMIENTO','PERDIDO')
-                     NOT NULL DEFAULT 'DISPONIBLE',
-  ubicacion          VARCHAR(120),
-  descripcion_bien   VARCHAR(255) NULL,
+  numero_serie VARCHAR(60),
+  fecha_adquisicion DATE NULL,
+  fecha_registro DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
+  estado ENUM('DISPONIBLE','PRESTADO','RESERVADO','DANADO','MANTENIMIENTO','PERDIDO') NOT NULL DEFAULT 'DISPONIBLE',
+  ubicacion VARCHAR(120),
+  descripcion_bien VARCHAR(255) NULL,
   INDEX idx_bien_estado_recurso_codigo (estado, id_recurso, codigo_inventario),
   INDEX idx_bien_recurso_codigo (id_recurso, codigo_inventario),
   UNIQUE KEY uq_bien_identificador_sistema (identificador_sistema),
   UNIQUE KEY uq_bien_recurso (id_recurso, id_bien),
   FOREIGN KEY (id_recurso) REFERENCES recurso(id_recurso)
 ) ENGINE=InnoDB;
+
 -- 3. CONTROL: REGLAS DEL SERVICIO
 CREATE TABLE IF NOT EXISTS configuracion_general (
   id_configuracion TINYINT PRIMARY KEY CHECK (id_configuracion=1),
@@ -123,36 +132,40 @@ CREATE TABLE IF NOT EXISTS configuracion_general (
   CHECK (plazo_espera BETWEEN 1 AND CASE WHEN unidad_espera='HORAS' THEN 720 ELSE 30 END),
   CHECK (plazo_retiro BETWEEN 1 AND CASE WHEN unidad_retiro='HORAS' THEN 720 ELSE 30 END)
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS limite_articulos_prestamo (
-  tipo_persona      ENUM('ESTUDIANTE','DOCENTE','ADMINISTRATIVO') PRIMARY KEY,
-  maximo_articulos  INT NULL CHECK (maximo_articulos > 0)
+  tipo_persona ENUM('ESTUDIANTE','DOCENTE','ADMINISTRATIVO') PRIMARY KEY,
+  maximo_articulos INT NULL CHECK (maximo_articulos > 0)
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS politica_prestamo (
-  id_politica               INT AUTO_INCREMENT PRIMARY KEY,
-  tipo_persona              ENUM('ESTUDIANTE','DOCENTE','ADMINISTRATIVO') NOT NULL,
-  id_categoria            INT NOT NULL,
-  plazo_maximo              INT NOT NULL CHECK (plazo_maximo > 0),
-  unidad_plazo              ENUM('HORAS','DIAS') NOT NULL,
-  permite_salida            BOOLEAN NOT NULL DEFAULT FALSE,
-  vigente                   BOOLEAN NOT NULL DEFAULT TRUE,
-  categoria_vigente         INT GENERATED ALWAYS AS (CASE WHEN vigente THEN id_categoria ELSE NULL END) STORED,
+  id_politica INT AUTO_INCREMENT PRIMARY KEY,
+  tipo_persona ENUM('ESTUDIANTE','DOCENTE','ADMINISTRATIVO') NOT NULL,
+  id_categoria INT NOT NULL,
+  plazo_maximo INT NOT NULL CHECK (plazo_maximo > 0),
+  unidad_plazo ENUM('HORAS','DIAS') NOT NULL,
+  permite_salida BOOLEAN NOT NULL DEFAULT FALSE,
+  vigente BOOLEAN NOT NULL DEFAULT TRUE,
+  categoria_vigente INT GENERATED ALWAYS AS (CASE WHEN vigente THEN id_categoria ELSE NULL END) STORED,
   UNIQUE KEY uq_politica_persona_categoria_vigente (tipo_persona, categoria_vigente),
   FOREIGN KEY (id_categoria) REFERENCES categoria_recurso(id_categoria)
 ) ENGINE=InnoDB;
+
 -- 4. PRESTAMOS, RESERVAS Y DEVOLUCIONES
 CREATE TABLE IF NOT EXISTS prestamo (
-  id_prestamo       INT AUTO_INCREMENT PRIMARY KEY,
-  dni_persona    VARCHAR(8) NOT NULL,
-  dni_encargado  VARCHAR(8) NOT NULL,
-  tipo_prestamo     ENUM('INDIVIDUAL','GRUPAL') NOT NULL DEFAULT 'INDIVIDUAL',
-  fecha_solicitud   DATETIME NOT NULL,
-  fecha_entrega     DATETIME,
-  estado            ENUM('ACTIVO','VENCIDO','DEVUELTO','PARCIALMENTE_DEVUELTO','REGULARIZADO') NOT NULL DEFAULT 'ACTIVO',
-  observaciones     VARCHAR(255),
+  id_prestamo INT AUTO_INCREMENT PRIMARY KEY,
+  dni_persona VARCHAR(8) NOT NULL,
+  dni_encargado VARCHAR(8) NOT NULL,
+  tipo_prestamo ENUM('INDIVIDUAL','GRUPAL') NOT NULL DEFAULT 'INDIVIDUAL',
+  fecha_solicitud DATETIME NOT NULL,
+  fecha_entrega DATETIME,
+  estado ENUM('ACTIVO','VENCIDO','DEVUELTO','PARCIALMENTE_DEVUELTO','REGULARIZADO') NOT NULL DEFAULT 'ACTIVO',
+  observaciones VARCHAR(255),
   INDEX idx_prestamo_fecha_id (fecha_entrega, id_prestamo),
-  FOREIGN KEY (dni_persona)   REFERENCES persona(dni) ON UPDATE CASCADE,
+  FOREIGN KEY (dni_persona) REFERENCES persona(dni) ON UPDATE CASCADE,
   FOREIGN KEY (dni_encargado) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS detalle_prestamo (
   id_detalle INT AUTO_INCREMENT PRIMARY KEY,
   id_prestamo INT NOT NULL,
@@ -175,8 +188,7 @@ CREATE TABLE IF NOT EXISTS detalle_prestamo (
   UNIQUE (id_prestamo,id_bien),
   INDEX idx_detalle_vencimiento(fecha_devolucion,fecha_limite_devolucion,id_prestamo),
   CHECK (
-    (fecha_devolucion IS NULL AND condicion_devolucion IS NULL
-      AND observaciones_devolucion IS NULL)
+    (fecha_devolucion IS NULL AND condicion_devolucion IS NULL AND observaciones_devolucion IS NULL)
     OR (fecha_devolucion IS NOT NULL AND condicion_devolucion IS NOT NULL)
   ),
   FOREIGN KEY (id_prestamo) REFERENCES prestamo(id_prestamo) ON DELETE CASCADE,
@@ -184,27 +196,29 @@ CREATE TABLE IF NOT EXISTS detalle_prestamo (
   FOREIGN KEY (id_politica) REFERENCES politica_prestamo(id_politica),
   FOREIGN KEY (dni_encargado_devolucion) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS participante_prestamo (
-  id_participante   INT AUTO_INCREMENT PRIMARY KEY,
-  id_prestamo       INT NOT NULL,
-  dni_persona    VARCHAR(8) NOT NULL,
+  id_participante INT AUTO_INCREMENT PRIMARY KEY,
+  id_prestamo INT NOT NULL,
+  dni_persona VARCHAR(8) NOT NULL,
   UNIQUE (id_prestamo, dni_persona),
   INDEX idx_participante_persona_prestamo (dni_persona, id_prestamo),
-  FOREIGN KEY (id_prestamo)     REFERENCES prestamo(id_prestamo) ON DELETE CASCADE,
-  FOREIGN KEY (dni_persona)  REFERENCES persona(dni) ON UPDATE CASCADE
+  FOREIGN KEY (id_prestamo) REFERENCES prestamo(id_prestamo) ON DELETE CASCADE,
+  FOREIGN KEY (dni_persona) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS reserva (
-  id_reserva        INT AUTO_INCREMENT PRIMARY KEY,
-  dni_persona    VARCHAR(8) NOT NULL,
-  fecha_solicitud   DATETIME NOT NULL,
-  fecha_requerida   DATETIME NOT NULL,
+  id_reserva INT AUTO_INCREMENT PRIMARY KEY,
+  dni_persona VARCHAR(8) NOT NULL,
+  fecha_solicitud DATETIME NOT NULL,
+  fecha_requerida DATETIME NOT NULL,
   fecha_preparacion DATETIME NULL,
   fecha_limite_vencimiento DATETIME NULL,
-  observaciones     VARCHAR(220) NOT NULL DEFAULT '',
+  observaciones VARCHAR(220) NOT NULL DEFAULT '',
   salida_solicitada BOOLEAN NOT NULL DEFAULT FALSE,
-  id_prestamo_ref   INT NULL,
+  id_prestamo_ref INT NULL,
   participantes JSON NULL,
-  estado            ENUM('EN_ESPERA','LISTA_PARA_RETIRO','ATENDIDA','CANCELADA','EXPIRADA','RECHAZADA') NOT NULL DEFAULT 'EN_ESPERA',
+  estado ENUM('EN_ESPERA','LISTA_PARA_RETIRO','ATENDIDA','CANCELADA','EXPIRADA','RECHAZADA') NOT NULL DEFAULT 'EN_ESPERA',
   UNIQUE KEY uq_reserva_prestamo (id_prestamo_ref),
   INDEX idx_reserva_persona_estado (dni_persona,estado),
   INDEX idx_reserva_vencimiento (estado,fecha_limite_vencimiento,id_reserva),
@@ -214,26 +228,27 @@ CREATE TABLE IF NOT EXISTS reserva (
 
 CREATE TABLE IF NOT EXISTS detalle_reserva (
   id_detalle_reserva INT AUTO_INCREMENT PRIMARY KEY,
-  id_reserva         INT NOT NULL,
-  id_recurso         INT NOT NULL,
-  id_bien            INT NULL,
+  id_reserva INT NOT NULL,
+  id_recurso INT NOT NULL,
+  id_bien INT NULL,
   INDEX idx_detalle_reserva_recurso (id_recurso,id_reserva),
   FOREIGN KEY (id_reserva) REFERENCES reserva(id_reserva) ON DELETE CASCADE,
   FOREIGN KEY (id_recurso) REFERENCES recurso(id_recurso),
   CONSTRAINT fk_detalle_reserva_bien_recurso FOREIGN KEY (id_recurso, id_bien)
     REFERENCES bien_material(id_recurso, id_bien)
 ) ENGINE=InnoDB;
+
 -- 5. CONTROL: SANCIONES
 CREATE TABLE IF NOT EXISTS sancion (
-  id_sancion         INT AUTO_INCREMENT PRIMARY KEY,
-  id_detalle         INT NOT NULL,
-  causa              ENUM('RETRASO','DANIO','PERDIDA','SALIDA_NO_AUTORIZADA','CUSTODIA') NOT NULL,
-  motivo             VARCHAR(255) NOT NULL,
-  fecha              DATETIME NOT NULL,
-  estado             ENUM('ACTIVA','CUMPLIDA','LEVANTADA','ANULADA') NOT NULL DEFAULT 'ACTIVA',
-  fecha_cierre          DATETIME NULL,
-  dni_cierre            VARCHAR(8) NULL,
-  justificacion_cierre  VARCHAR(255) NULL,
+  id_sancion INT AUTO_INCREMENT PRIMARY KEY,
+  id_detalle INT NOT NULL,
+  causa ENUM('RETRASO','DANIO','PERDIDA','SALIDA_NO_AUTORIZADA','CUSTODIA') NOT NULL,
+  motivo VARCHAR(255) NOT NULL,
+  fecha DATETIME NOT NULL,
+  estado ENUM('ACTIVA','CUMPLIDA','LEVANTADA','ANULADA') NOT NULL DEFAULT 'ACTIVA',
+  fecha_cierre DATETIME NULL,
+  dni_cierre VARCHAR(8) NULL,
+  justificacion_cierre VARCHAR(255) NULL,
   gravedad ENUM('LEVE','GRAVE','MUY_GRAVE') NOT NULL DEFAULT 'LEVE',
   dias_leve INT NOT NULL DEFAULT 14,
   dias_grave INT NOT NULL DEFAULT 180,
@@ -263,52 +278,52 @@ CREATE TABLE IF NOT EXISTS sancion (
   ),
   CONSTRAINT ck_sancion_muy_grave CHECK (gravedad<>'MUY_GRAVE' OR fecha_fin IS NULL)
 ) ENGINE=InnoDB;
+
 -- 6. HISTORIALES
 CREATE TABLE IF NOT EXISTS historial_estado (
-  id_historial_estado  INT AUTO_INCREMENT PRIMARY KEY,
-  entidad              ENUM('BIEN_MATERIAL','RESERVA','SANCION','PRESTAMO','CONFIGURACION_SANCIONES','TIPO_PERSONA','AUTORIZACION_PROPIA','RECTIFICACION_DEVOLUCION','CUENTA','INCIDENCIA_HISTORICA') NOT NULL,
-  id_entidad           INT NULL,
-  estado_anterior      VARCHAR(30),
-  estado_nuevo         VARCHAR(30) NOT NULL,
-  fecha                DATETIME NOT NULL,
-  observacion          VARCHAR(255),
-  dni_responsable   VARCHAR(8),
-  dni_objetivo        VARCHAR(8) NULL,
-  datos               JSON NULL,
+  id_historial_estado INT AUTO_INCREMENT PRIMARY KEY,
+  entidad ENUM('BIEN_MATERIAL','RESERVA','SANCION','PRESTAMO','CONFIGURACION_SANCIONES','TIPO_PERSONA','AUTORIZACION_PROPIA','RECTIFICACION_DEVOLUCION','CUENTA') NOT NULL,
+  id_entidad INT NULL,
+  estado_anterior VARCHAR(30),
+  estado_nuevo VARCHAR(30) NOT NULL,
+  fecha DATETIME NOT NULL,
+  observacion VARCHAR(255),
+  dni_responsable VARCHAR(8),
+  dni_objetivo VARCHAR(8) NULL,
+  datos JSON NULL,
   INDEX (entidad, id_entidad),
   INDEX idx_historial_dni_objetivo (entidad, dni_objetivo),
   FOREIGN KEY (dni_responsable) REFERENCES persona(dni) ON UPDATE CASCADE,
   CONSTRAINT fk_historial_dni_objetivo FOREIGN KEY (dni_objetivo) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
--- 7. SESIONES, MANTENIMIENTOS, SOLICITUDES DE AMPLIACION Y PROCESADOR
-
+-- 7. SESIONES Y SOLICITUDES DE AMPLIACION
 CREATE TABLE IF NOT EXISTS sesion_usuario (
-  id_sesion         CHAR(64) PRIMARY KEY,
-  id_usuario        INT NOT NULL,
-  fecha_inicio      DATETIME NOT NULL,
-  ultima_actividad  DATETIME NOT NULL,
-  fecha_cierre      DATETIME NULL,
+  id_sesion CHAR(64) PRIMARY KEY,
+  id_usuario INT NOT NULL,
+  fecha_inicio DATETIME NOT NULL,
+  ultima_actividad DATETIME NOT NULL,
+  fecha_cierre DATETIME NULL,
   INDEX idx_sesion_usuario (id_usuario, fecha_cierre),
   FOREIGN KEY (id_usuario) REFERENCES usuario_sistema(id_usuario) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS solicitud_ampliacion (
-  id_solicitud            INT AUTO_INCREMENT PRIMARY KEY,
-  id_prestamo             INT NOT NULL,
-  id_detalle              INT NOT NULL,
-  dni_solicitante         VARCHAR(8) NOT NULL,
-  cantidad                INT NOT NULL CHECK (cantidad > 0),
-  unidad                  ENUM('HORAS','DIAS') NOT NULL,
-  motivo                  VARCHAR(255) NOT NULL,
-  fecha_solicitud         DATETIME NOT NULL,
-  fecha_limite_anterior   DATETIME NOT NULL,
-  estado                  ENUM('PENDIENTE','APROBADA','RECHAZADA') NOT NULL DEFAULT 'PENDIENTE',
-  fecha_resolucion        DATETIME NULL,
-  dni_resolucion          VARCHAR(8) NULL,
-  fecha_limite_nueva      DATETIME NULL,
-  observacion_resolucion  VARCHAR(255) NULL,
-  pendiente               TINYINT GENERATED ALWAYS AS (IF(estado='PENDIENTE', 1, NULL)) STORED,
+  id_solicitud INT AUTO_INCREMENT PRIMARY KEY,
+  id_prestamo INT NOT NULL,
+  id_detalle INT NOT NULL,
+  dni_solicitante VARCHAR(8) NOT NULL,
+  cantidad INT NOT NULL CHECK (cantidad > 0),
+  unidad ENUM('HORAS','DIAS') NOT NULL,
+  motivo VARCHAR(255) NOT NULL,
+  fecha_solicitud DATETIME NOT NULL,
+  fecha_limite_anterior DATETIME NOT NULL,
+  estado ENUM('PENDIENTE','APROBADA','RECHAZADA') NOT NULL DEFAULT 'PENDIENTE',
+  fecha_resolucion DATETIME NULL,
+  dni_resolucion VARCHAR(8) NULL,
+  fecha_limite_nueva DATETIME NULL,
+  observacion_resolucion VARCHAR(255) NULL,
+  pendiente TINYINT GENERATED ALWAYS AS (IF(estado='PENDIENTE', 1, NULL)) STORED,
   UNIQUE KEY uq_solicitud_pendiente (id_detalle, pendiente),
   INDEX idx_solicitud_estado (estado, fecha_solicitud),
   FOREIGN KEY (id_prestamo) REFERENCES prestamo(id_prestamo),
@@ -317,34 +332,78 @@ CREATE TABLE IF NOT EXISTS solicitud_ampliacion (
   FOREIGN KEY (dni_resolucion) REFERENCES persona(dni) ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
--- DATOS DE DEMOSTRACION
+-- CARGA INICIAL DE DATOS
 START TRANSACTION;
 
--- Fechas relativas a la carga, en UTC. Los casos vigentes y vencidos
--- conservan su estado inicial aunque cambie el dia de importacion.
+-- Fechas UTC relativas a la carga. Lima = UTC-5.
+-- Las entregas y devoluciones se simulan de lunes a viernes, de 08:00 a 16:00 Lima.
+-- Las solicitudes de reserva pueden efectuarse a cualquier hora.
 SET @ahora = UTC_TIMESTAMP();
-SET @entrega = @ahora - INTERVAL 10 MINUTE;
+SET @ahora_lima = @ahora - INTERVAL 5 HOUR;
+
+-- Ultimo dia de atencion con tiempo suficiente para simular la solicitud y entrega.
+-- Si se carga antes de las 08:15, usar el dia habil anterior.
+SET @dia_atencion = DATE(@ahora_lima) - INTERVAL (IF(TIME_TO_SEC(TIME(@ahora_lima)) < 29700, 1, 0)) DAY;
+SET @dia_atencion = @dia_atencion - INTERVAL (CASE WEEKDAY(@dia_atencion) WHEN 5 THEN 1 WHEN 6 THEN 2 ELSE 0 END) DAY;
+SET @cierre = TIMESTAMP(@dia_atencion, '21:00:00'); -- 16:00 Lima
+
+SET @entrega = CASE
+    WHEN TIMESTAMPDIFF(SECOND, CAST(@cierre AS DATETIME) - INTERVAL 10 MINUTE, CAST(@ahora AS DATETIME) - INTERVAL 10 MINUTE) > 0
+    THEN CAST(@cierre AS DATETIME) - INTERVAL 10 MINUTE
+    ELSE CAST(@ahora AS DATETIME) - INTERVAL 10 MINUTE
+END;
 SET @solicitud = @entrega - INTERVAL 5 MINUTE;
 SET @devolucion_parcial = @entrega + INTERVAL 5 MINUTE;
--- Los dos prestamos vencidos fueron entregados antes de vencer el primero.
-SET @entrega_vencida1 = @ahora - INTERVAL 9 DAY;
-SET @entrega_vencida2 = @ahora - INTERVAL 8 DAY;
+
+-- Los prestamos por horas no exceden el cierre de atencion.
+-- TIMESTAMPDIFF compara fechas mediante una diferencia numerica de segundos.
+SET @limite_8h = CASE
+    WHEN TIMESTAMPDIFF(SECOND, CAST(@cierre AS DATETIME), CAST(@entrega AS DATETIME) + INTERVAL 8 HOUR) > 0
+    THEN CAST(@cierre AS DATETIME)
+    ELSE CAST(@entrega AS DATETIME) + INTERVAL 8 HOUR
+END;
+SET @limite_3h = CASE
+    WHEN TIMESTAMPDIFF(SECOND, CAST(@cierre AS DATETIME), CAST(@entrega AS DATETIME) + INTERVAL 3 HOUR) > 0
+    THEN CAST(@cierre AS DATETIME)
+    ELSE CAST(@entrega AS DATETIME) + INTERVAL 3 HOUR
+END;
+SET @estado_8h = IF(TIMESTAMPDIFF(SECOND, CAST(@limite_8h AS DATETIME), CAST(@ahora AS DATETIME)) > 0, 'VENCIDO', 'ACTIVO');
+SET @estado_3h = IF(TIMESTAMPDIFF(SECOND, CAST(@limite_3h AS DATETIME), CAST(@ahora AS DATETIME)) > 0, 'VENCIDO', 'ACTIVO');
+SET @estado_parcial = IF(TIMESTAMPDIFF(SECOND, CAST(@limite_3h AS DATETIME), CAST(@ahora AS DATETIME)) > 0, 'VENCIDO', 'PARCIALMENTE_DEVUELTO');
+
+-- Plazos por dias: si terminan en fin de semana, pasan al siguiente dia habil.
+SET @limite_libro = @entrega + INTERVAL 7 DAY;
+SET @limite_libro_ampliado = @limite_libro + INTERVAL 1 DAY;
+SET @limite_libro_ampliado = @limite_libro_ampliado + INTERVAL (CASE WEEKDAY(@limite_libro_ampliado) WHEN 5 THEN 2 WHEN 6 THEN 1 ELSE 0 END) DAY;
+SET @limite_laptop = @entrega + INTERVAL 5 DAY;
+SET @limite_laptop = @limite_laptop + INTERVAL (CASE WEEKDAY(@limite_laptop) WHEN 5 THEN 2 WHEN 6 THEN 1 ELSE 0 END) DAY;
+
+-- Prestamos historicos y vencidos: entregas en dias habiles, a media manana.
+SET @dia_vencida1 = DATE(@ahora_lima) - INTERVAL 9 DAY;
+SET @dia_vencida1 = @dia_vencida1 - INTERVAL (CASE WEEKDAY(@dia_vencida1) WHEN 5 THEN 1 WHEN 6 THEN 2 ELSE 0 END) DAY;
+SET @dia_vencida2 = DATE(@ahora_lima) - INTERVAL 8 DAY;
+SET @dia_vencida2 = @dia_vencida2 - INTERVAL (CASE WEEKDAY(@dia_vencida2) WHEN 5 THEN 1 WHEN 6 THEN 2 ELSE 0 END) DAY;
+SET @entrega_vencida1 = TIMESTAMP(@dia_vencida1, '15:00:00'); -- 10:00 Lima
+SET @entrega_vencida2 = TIMESTAMP(@dia_vencida2, '16:00:00'); -- 11:00 Lima
 SET @limite_vencido1 = @entrega_vencida1 + INTERVAL 7 DAY;
 SET @limite_vencido2 = @entrega_vencida2 + INTERVAL 7 DAY;
-SET @entrega_hist = @ahora - INTERVAL 35 DAY;
+
+SET @dia_hist = DATE(@ahora_lima) - INTERVAL 35 DAY;
+SET @dia_hist = @dia_hist - INTERVAL (CASE WEEKDAY(@dia_hist) WHEN 5 THEN 1 WHEN 6 THEN 2 ELSE 0 END) DAY;
+SET @entrega_hist = TIMESTAMP(@dia_hist, '14:30:00'); -- 09:30 Lima
 SET @limite_hist = @entrega_hist + INTERVAL 7 DAY;
 SET @devolucion_hist = @limite_hist + INTERVAL 1 DAY;
+SET @devolucion_hist = @devolucion_hist + INTERVAL (CASE WEEKDAY(@devolucion_hist) WHEN 5 THEN 2 WHEN 6 THEN 1 ELSE 0 END) DAY;
 SET @cierre_hist = @limite_hist + INTERVAL 14 DAY;
+
+-- Reservas: conservar fechas relativas y permitir solicitudes fuera del horario.
 SET @preparacion = @ahora - INTERVAL 5 MINUTE;
 SET @dia_retiro = DATE(@ahora - INTERVAL 5 HOUR) + INTERVAL 1 DAY;
 SET @dia_retiro = @dia_retiro + INTERVAL (CASE WEEKDAY(@dia_retiro) WHEN 5 THEN 2 WHEN 6 THEN 1 ELSE 0 END) DAY;
 SET @fecha_reserva = TIMESTAMP(@dia_retiro, '14:00:00'); -- 09:00 Lima
 
 -- 1. PERSONAS Y CUENTAS
--- DNI ficticios: 99000001 a 99000048 (estudiantes); 99000049 a 99000054 (docentes).
--- DNI 99000055 y 99000057: administrativos.
--- Raquel: nombre y correo de directorio; cargo actual no confirmado.
--- Mariana: persona ficticia. Roles y operaciones solo de prueba.
+-- Matricula vigente asumida; cargo actual de Raquel no confirmado.
 INSERT INTO persona (dni, nombres, apellidos, telefono, correo, estado) VALUES
 ('99000001', 'JESUS ALBERTO', 'ALFARO BUIZA', NULL, 'jalfarob@unsa.edu.pe', 'ACTIVA'),
 ('99000002', 'MARCO ANTONIO', 'ARMENDARIZ PAREDES', NULL, 'marmendariz@unsa.edu.pe', 'ACTIVA'),
@@ -453,7 +512,6 @@ INSERT INTO estudiante (dni, cui, ciclo, estado_matricula) VALUES
 ('99000047', '20053497', 6, 'VIGENTE'),
 ('99000048', '20240847', 6, 'VIGENTE');
 
--- Departamento tomado de la carga original; los codigos docentes son de prueba.
 INSERT INTO docente (dni, codigo_docente, departamento_academico, facultad, escuela_profesional) VALUES
 ('99000049', 'DOC-PRUEBA-01', 'Ciencia de la Computación', 'Facultad de Ingeniería de Producción y Servicios', 'Ciencia de la Computación'),
 ('99000050', 'DOC-PRUEBA-02', 'Ciencia de la Computación', 'Facultad de Ingeniería de Producción y Servicios', 'Ciencia de la Computación'),
@@ -525,18 +583,17 @@ INSERT INTO usuario_sistema (dni_persona, nombre_usuario, rol, contrasena_hash, 
 ('99000057', 'mariana.pena@example.invalid', 'ENCARGADO_PRESTAMOS', 'scrypt:32768:8:1$GLlTvRZr6Kin4Gkx$65ce4a9c7ef057d3a4429b1297f7f5d2ffddb87b7068e46dd92bde33c7220b2ec3dcbced49863d234a8118b664ce836d8c77c724ca9f55336547e1b457002460', 0);
 
 -- 2. CATALOGO E INVENTARIO
--- Se conservan las nueve categorias y las politicas del SQL original.
-INSERT INTO `categoria_recurso` (`id_categoria`, `nombre`, `descripcion`) VALUES
+-- Solo las siete categorias solicitadas.
+INSERT INTO categoria_recurso (id_categoria, nombre, descripcion) VALUES
 (1, 'Equipos informáticos', 'Laptops, computadoras, tablets y calculadoras científicas'),
 (2, 'Libros', 'Bibliografía y material de consulta'),
 (3, 'Deportes', 'Balones, paletas y otros implementos deportivos'),
 (4, 'Mobiliario', 'Mesas, sillas y muebles de uso común'),
 (5, 'Juegos de mesa', 'Ajedrez y Ludo'),
 (6, 'Accesorios tecnológicos', 'Periféricos, monitores, cables y cargadores'),
-(7, 'Equipos audiovisuales', 'Proyectores, cámaras y parlantes'),
-(8, 'Robótica y prototipado', 'Drones, robots, sensores, placas e impresoras 3D'),
-(9, 'Realidad virtual y simulación', 'Visores y controladores de realidad virtual');
+(7, 'Equipos audiovisuales', 'Proyectores, cámaras y parlantes');
 
+-- Se conservan los 20 recursos originales; los recursos 14 y 15 pasan a la categoria 1.
 INSERT INTO recurso (id_recurso, id_categoria, nombre, marca, modelo, descripcion) VALUES
 (1, 2, 'Introducción a los algoritmos', 'MIT Press', 'Cuarta edición', 'Libro de consulta'),
 (2, 2, 'Estructuras de datos', 'Pearson', 'Tercera edición', 'Texto de estructuras y algoritmos'),
@@ -551,8 +608,8 @@ INSERT INTO recurso (id_recurso, id_categoria, nombre, marca, modelo, descripcio
 (11, 5, 'Ludo', 'Genérico', 'Clásico', 'Tablero, dado y 16 fichas de cuatro colores'),
 (12, 3, 'Pelota de fútbol', 'Genérico', 'N.º 5', 'Balón para fútbol'),
 (13, 3, 'Pelota de vóley', 'Genérico', 'N.º 5', 'Balón para voleibol'),
-(14, 9, 'Visor de realidad virtual Meta Quest 3', 'Meta', 'Quest 3', 'Visor para prácticas de simulación'),
-(15, 9, 'Controladores de realidad virtual', 'Meta', 'Touch Plus', 'Par de controladores compatible con el visor'),
+(14, 1, 'Visor de realidad virtual Meta Quest 3', 'Meta', 'Quest 3', 'Visor para prácticas de simulación'),
+(15, 1, 'Controladores de realidad virtual', 'Meta', 'Touch Plus', 'Par de controladores compatible con el visor'),
 (16, 1, 'Computadora de escritorio', 'HP', 'ProDesk', 'Equipo para laboratorio'),
 (17, 1, 'Laptop Lenovo ThinkPad', 'Lenovo', 'T14', 'Laptop de laboratorio'),
 (18, 6, 'Cable HDMI', 'Ugreen', '2 metros', 'Cable para conexión audiovisual'),
@@ -591,16 +648,17 @@ INSERT INTO bien_material (id_bien, id_recurso, codigo_inventario, identificador
 (29, 8, 'PR-DEP-PING-004', 'SR-2026-00760C', NULL, '2026-08-01', TIMESTAMP('2026-08-01','12:00:00'), 'DISPONIBLE', 'Almacén deportivo', NULL),
 (30, 8, 'PR-DEP-PING-005', 'SR-2026-007C4B', NULL, '2026-08-01', TIMESTAMP('2026-08-01','12:00:00'), 'DISPONIBLE', 'Almacén deportivo', NULL);
 
--- 3. CONFIGURACION Y POLITICAS (sin cambios respecto a la carga original)
-INSERT INTO `configuracion_general` (`id_configuracion`, `hora_apertura`, `hora_cierre`, `dias_atencion`, `plazo_espera`, `unidad_espera`, `plazo_retiro`, `unidad_retiro`, `dias_leve`, `dias_grave`, `dias_espera_perdida`) VALUES
+-- 3. CONFIGURACION Y POLITICAS
+INSERT INTO configuracion_general (id_configuracion, hora_apertura, hora_cierre, dias_atencion, plazo_espera, unidad_espera, plazo_retiro, unidad_retiro, dias_leve, dias_grave, dias_espera_perdida) VALUES
 (1, '08:00:00', '16:00:00', 31, 2, 'DIAS', 24, 'HORAS', 14, 180, 7);
 
-INSERT INTO `limite_articulos_prestamo` (`tipo_persona`, `maximo_articulos`) VALUES
+INSERT INTO limite_articulos_prestamo (tipo_persona, maximo_articulos) VALUES
 ('ESTUDIANTE', 3),
 ('DOCENTE', 5),
 ('ADMINISTRATIVO', 4);
 
-INSERT INTO `politica_prestamo` (`id_politica`, `tipo_persona`, `plazo_maximo`, `unidad_plazo`, `permite_salida`, `id_categoria`, `vigente`) VALUES
+-- 21 politicas vigentes y tres historicas de categorias conservadas.
+INSERT INTO politica_prestamo (id_politica, tipo_persona, plazo_maximo, unidad_plazo, permite_salida, id_categoria, vigente) VALUES
 (24, 'ESTUDIANTE', 8, 'HORAS', 0, 1, 0),
 (26, 'DOCENTE', 14, 'DIAS', 1, 2, 0),
 (130, 'ESTUDIANTE', 8, 'HORAS', 0, 1, 1),
@@ -624,41 +682,34 @@ INSERT INTO `politica_prestamo` (`id_politica`, `tipo_persona`, `plazo_maximo`, 
 (148, 'ESTUDIANTE', 4, 'HORAS', 0, 7, 1),
 (149, 'DOCENTE', 8, 'HORAS', 0, 7, 1),
 (150, 'ADMINISTRATIVO', 8, 'HORAS', 0, 7, 1),
-(151, 'ESTUDIANTE', 3, 'DIAS', 0, 8, 1),
-(152, 'DOCENTE', 7, 'DIAS', 0, 8, 1),
-(153, 'ADMINISTRATIVO', 5, 'DIAS', 0, 8, 1),
-(154, 'ESTUDIANTE', 2, 'DIAS', 0, 9, 1),
-(155, 'DOCENTE', 3, 'DIAS', 0, 9, 1),
-(156, 'ADMINISTRATIVO', 3, 'DIAS', 0, 9, 1),
 (157, 'ESTUDIANTE', 2, 'DIAS', 1, 2, 0);
 
--- 4. PRESTAMOS: 5 activos, 1 parcialmente devuelto, 2 vencidos y 1 devuelto.
--- El docente es responsable del prestamo grupal mixto #6.
--- Deportes tiene un plazo de 3 horas para todos los tipos de persona.
--- Los prestamos vencidos corresponden exclusivamente a Mariana (persona ficticia).
+-- 4. PRESTAMOS: los casos por horas pueden vencer al llegar el cierre.
+-- Los dos prestamos historicos pendientes corresponden a Mariana.
 INSERT INTO prestamo (id_prestamo, dni_persona, dni_encargado, tipo_prestamo, fecha_solicitud, fecha_entrega, estado, observaciones) VALUES
-(1, '99000001', '99000025', 'INDIVIDUAL', @solicitud, @entrega, 'ACTIVO', 'Préstamo de demostración de un libro.'),
-(2, '99000002', '99000025', 'INDIVIDUAL', @solicitud, @entrega, 'ACTIVO', 'Préstamo de demostración de un libro.'),
-(3, '99000003', '99000025', 'GRUPAL', @solicitud, @entrega, 'ACTIVO', 'Práctica grupal de realidad virtual.'),
-(4, '99000049', '99000032', 'INDIVIDUAL', @solicitud, @entrega, 'ACTIVO', 'Préstamo de demostración a un docente.'),
-(5, '99000057', '99000025', 'INDIVIDUAL', @entrega_hist - INTERVAL 5 MINUTE, @entrega_hist, 'DEVUELTO', 'Caso histórico ficticio para probar devoluciones y sanciones.'),
-(6, '99000049', '99000025', 'GRUPAL', @solicitud, @entrega, 'ACTIVO', 'Préstamo recreativo de demostración con un docente y dos estudiantes.'),
-(7, '99000057', '99000025', 'INDIVIDUAL', @entrega_vencida1 - INTERVAL 5 MINUTE, @entrega_vencida1, 'VENCIDO', 'Caso ficticio: libro pendiente de devolución.'),
-(8, '99000057', '99000025', 'INDIVIDUAL', @entrega_vencida2 - INTERVAL 5 MINUTE, @entrega_vencida2, 'VENCIDO', 'Caso ficticio: segundo libro pendiente de devolución.'),
-(9, '99000012', '99000032', 'INDIVIDUAL', @solicitud, @entrega, 'PARCIALMENTE_DEVUELTO', 'Caso de demostración: balón de fútbol devuelto; balón de vóley pendiente.');
+(1, '99000001', '99000025', 'INDIVIDUAL', @solicitud, @entrega, 'ACTIVO', 'Préstamo de un libro.'),
+(2, '99000002', '99000025', 'INDIVIDUAL', @solicitud, @entrega, 'ACTIVO', 'Préstamo de un libro.'),
+(3, '99000003', '99000025', 'GRUPAL', @solicitud, @entrega, @estado_8h, 'Práctica grupal de realidad virtual.'),
+(4, '99000049', '99000032', 'INDIVIDUAL', @solicitud, @entrega, 'ACTIVO', 'Préstamo de una laptop a un docente.'),
+(5, '99000057', '99000025', 'INDIVIDUAL', @entrega_hist - INTERVAL 5 MINUTE, @entrega_hist, 'DEVUELTO', 'Préstamo de un libro devuelto fuera del plazo.'),
+(6, '99000049', '99000025', 'GRUPAL', @solicitud, @entrega, @estado_3h, 'Préstamo recreativo con un docente y dos estudiantes.'),
+(7, '99000057', '99000025', 'INDIVIDUAL', @entrega_vencida1 - INTERVAL 5 MINUTE, @entrega_vencida1, 'VENCIDO', 'Libro pendiente de devolución.'),
+(8, '99000057', '99000025', 'INDIVIDUAL', @entrega_vencida2 - INTERVAL 5 MINUTE, @entrega_vencida2, 'VENCIDO', 'Segundo libro pendiente de devolución.'),
+(9, '99000012', '99000032', 'INDIVIDUAL', @solicitud, @entrega, @estado_parcial, 'Balón de fútbol devuelto; balón de vóley pendiente.');
 
+-- Los detalles 3 y 4 ahora aplican la politica 130: estudiante, equipos informaticos, 8 horas.
 INSERT INTO detalle_prestamo (id_detalle, id_prestamo, id_bien, id_politica, fecha_limite_devolucion, condicion_entrega, fecha_devolucion, dni_encargado_devolucion, condicion_devolucion, observaciones_devolucion) VALUES
-(1, 1, 1, 133, @entrega + INTERVAL 7 DAY, 'BUENO', NULL, NULL, NULL, NULL),
-(2, 2, 3, 133, @entrega + INTERVAL 7 DAY, 'BUENO', NULL, NULL, NULL, NULL),
-(3, 3, 14, 154, @entrega + INTERVAL 2 DAY, 'BUENO', NULL, NULL, NULL, NULL),
-(4, 3, 15, 154, @entrega + INTERVAL 2 DAY, 'BUENO', NULL, NULL, NULL, NULL),
-(5, 4, 17, 131, @entrega + INTERVAL 5 DAY, 'BUENO', NULL, NULL, NULL, NULL),
+(1, 1, 1, 133, @limite_libro, 'BUENO', NULL, NULL, NULL, NULL),
+(2, 2, 3, 133, @limite_libro, 'BUENO', NULL, NULL, NULL, NULL),
+(3, 3, 14, 130, @limite_8h, 'BUENO', NULL, NULL, NULL, NULL),
+(4, 3, 15, 130, @limite_8h, 'BUENO', NULL, NULL, NULL, NULL),
+(5, 4, 17, 131, @limite_laptop, 'BUENO', NULL, NULL, NULL, NULL),
 (6, 5, 2, 135, @limite_hist, 'BUENO', @devolucion_hist, '99000032', 'BUENO', 'Libro recibido en buen estado, fuera del plazo.'),
-(7, 6, 13, 137, @entrega + INTERVAL 3 HOUR, 'BUENO', NULL, NULL, NULL, NULL),
+(7, 6, 13, 137, @limite_3h, 'BUENO', NULL, NULL, NULL, NULL),
 (8, 7, 4, 135, @limite_vencido1, 'BUENO', NULL, NULL, NULL, NULL),
 (9, 8, 5, 135, @limite_vencido2, 'BUENO', NULL, NULL, NULL, NULL),
-(10, 9, 21, 136, @entrega + INTERVAL 3 HOUR, 'BUENO', @devolucion_parcial, '99000032', 'BUENO', 'Balón de fútbol recibido en buen estado.'),
-(11, 9, 23, 136, @entrega + INTERVAL 3 HOUR, 'BUENO', NULL, NULL, NULL, NULL);
+(10, 9, 21, 136, @limite_3h, 'BUENO', @devolucion_parcial, '99000032', 'BUENO', 'Balón de fútbol recibido en buen estado.'),
+(11, 9, 23, 136, @limite_3h, 'BUENO', NULL, NULL, NULL, NULL);
 
 INSERT INTO participante_prestamo (id_participante, id_prestamo, dni_persona) VALUES
 (1, 3, '99000006'),
@@ -675,27 +726,22 @@ INSERT INTO detalle_reserva (id_detalle_reserva, id_reserva, id_recurso, id_bien
 (1, 1, 11, 11),
 (2, 2, 1, NULL);
 
--- 6. AMPLIACIONES: una pendiente y una aprobada por Quisocala.
+-- 6. AMPLIACIONES: una pendiente y una aprobada.
 INSERT INTO solicitud_ampliacion (id_solicitud, id_prestamo, id_detalle, dni_solicitante, cantidad, unidad, motivo, fecha_solicitud, fecha_limite_anterior, estado) VALUES
-(1, 1, 1, '99000001', 2, 'DIAS', 'Dos días adicionales para terminar la lectura.', @entrega + INTERVAL 5 MINUTE, @entrega + INTERVAL 7 DAY, 'PENDIENTE');
+(1, 1, 1, '99000001', 2, 'DIAS', 'Dos días adicionales para terminar la lectura.', @entrega + INTERVAL 5 MINUTE, @limite_libro, 'PENDIENTE');
 
-INSERT INTO solicitud_ampliacion (id_solicitud, id_prestamo, id_detalle, dni_solicitante, cantidad, unidad, motivo,
-  fecha_solicitud, fecha_limite_anterior, estado, fecha_resolucion, dni_resolucion,
-  fecha_limite_nueva, observacion_resolucion) VALUES
-(2, 2, 2, '99000002', 1, 'DIAS', 'Un día adicional para completar la consulta del libro.',
- @entrega + INTERVAL 4 MINUTE, @entrega + INTERVAL 7 DAY, 'APROBADA',
- @entrega + INTERVAL 7 MINUTE, '99000032', @entrega + INTERVAL 8 DAY,
- 'Ampliación autorizada antes del vencimiento.');
+INSERT INTO solicitud_ampliacion (id_solicitud, id_prestamo, id_detalle, dni_solicitante, cantidad, unidad, motivo, fecha_solicitud, fecha_limite_anterior, estado, fecha_resolucion, dni_resolucion, fecha_limite_nueva, observacion_resolucion) VALUES
+(2, 2, 2, '99000002', 1, 'DIAS', 'Un día adicional para completar la consulta del libro.', @entrega + INTERVAL 4 MINUTE, @limite_libro, 'APROBADA', @entrega + INTERVAL 7 MINUTE, '99000032', @limite_libro_ampliado, 'Ampliación autorizada antes del vencimiento.');
 
 UPDATE detalle_prestamo
-SET fecha_limite_devolucion = @entrega + INTERVAL 8 DAY, ampliado = TRUE
+SET fecha_limite_devolucion = @limite_libro_ampliado, ampliado = TRUE
 WHERE id_detalle = 2;
 
--- 7. SANCIONES: una cumplida y dos activas por retraso de la persona ficticia.
+-- 7. SANCIONES: una cumplida y dos activas por retraso.
 INSERT INTO sancion (id_sancion, id_detalle, causa, motivo, fecha, estado, fecha_cierre, justificacion_cierre, gravedad, fecha_inicio_nivel, fecha_fin, fecha_revision, fecha_regularizacion, tipo_regularizacion, dni_regularizacion) VALUES
 (1, 6, 'RETRASO', 'Devolución tardía de un libro.', @limite_hist, 'CUMPLIDA', @cierre_hist, 'Plazo de sanción cumplido y devolución registrada.', 'LEVE', @limite_hist, @cierre_hist, @limite_hist + INTERVAL 21 DAY, @devolucion_hist, 'DEVOLUCION', '99000032'),
-(2, 8, 'RETRASO', 'Caso ficticio: libro de ingeniería de software pendiente de devolución.', @limite_vencido1, 'ACTIVA', NULL, NULL, 'LEVE', @limite_vencido1, @limite_vencido1 + INTERVAL 14 DAY, @limite_vencido1 + INTERVAL 21 DAY, NULL, NULL, NULL),
-(3, 9, 'RETRASO', 'Caso ficticio: libro de sistemas operativos pendiente de devolución.', @limite_vencido2, 'ACTIVA', NULL, NULL, 'LEVE', @limite_vencido2, @limite_vencido2 + INTERVAL 14 DAY, @limite_vencido2 + INTERVAL 21 DAY, NULL, NULL, NULL);
+(2, 8, 'RETRASO', 'Libro de ingeniería de software pendiente de devolución.', @limite_vencido1, 'ACTIVA', NULL, NULL, 'LEVE', @limite_vencido1, @limite_vencido1 + INTERVAL 14 DAY, @limite_vencido1 + INTERVAL 21 DAY, NULL, NULL, NULL),
+(3, 9, 'RETRASO', 'Libro de sistemas operativos pendiente de devolución.', @limite_vencido2, 'ACTIVA', NULL, NULL, 'LEVE', @limite_vencido2, @limite_vencido2 + INTERVAL 14 DAY, @limite_vencido2 + INTERVAL 21 DAY, NULL, NULL, NULL);
 
 -- 8. HISTORIALES
 INSERT INTO historial_estado (entidad, id_entidad, estado_anterior, estado_nuevo, fecha, observacion, dni_responsable) VALUES
@@ -733,55 +779,119 @@ INSERT INTO historial_estado (entidad, id_entidad, estado_anterior, estado_nuevo
 ('BIEN_MATERIAL', 5, 'DISPONIBLE', 'PRESTADO', @entrega_vencida2, 'Entrega en préstamo #8.', '99000025'),
 ('PRESTAMO', 7, 'ACTIVO', 'VENCIDO', @limite_vencido1, 'Plazo de devolución vencido.', NULL),
 ('PRESTAMO', 8, 'ACTIVO', 'VENCIDO', @limite_vencido2, 'Plazo de devolución vencido.', NULL),
-('SANCION', 2, NULL, 'ACTIVA', @limite_vencido1, 'Sanción leve por retraso (caso ficticio).', NULL),
-('SANCION', 3, NULL, 'ACTIVA', @limite_vencido2, 'Sanción leve por retraso (caso ficticio).', NULL);
+('SANCION', 2, NULL, 'ACTIVA', @limite_vencido1, 'Sanción leve por retraso.', NULL),
+('SANCION', 3, NULL, 'ACTIVA', @limite_vencido2, 'Sanción leve por retraso.', NULL);
 
-INSERT INTO historial_estado (entidad,id_entidad,estado_nuevo,fecha,observacion,dni_responsable,datos)
-VALUES ('INCIDENCIA_HISTORICA',6,'RESUELTA',@limite_hist,
-        'Devolución tardía de un libro de demostración.',NULL,
-        JSON_OBJECT('id_incidencia',1,'id_sancion',1,'causa','RETRASO',
-                    'descripcion_sancion','Se recibió el libro en buen estado y se cumplió el plazo.')),
-       ('INCIDENCIA_HISTORICA',8,'REGISTRADA',@limite_vencido1,
-        'Caso ficticio: préstamo #7 vencido sin devolución.',NULL,
-        JSON_OBJECT('id_incidencia',2,'id_sancion',2,'causa','RETRASO',
-                    'descripcion_sancion','El libro sigue pendiente de devolución.')),
-       ('INCIDENCIA_HISTORICA',9,'REGISTRADA',@limite_vencido2,
-        'Caso ficticio: préstamo #8 vencido sin devolución.',NULL,
-        JSON_OBJECT('id_incidencia',3,'id_sancion',3,'causa','RETRASO',
-                    'descripcion_sancion','El libro sigue pendiente de devolución.'));
-
--- Evento de ampliacion en el mismo formato del SQL original.
 INSERT INTO historial_estado (entidad, id_entidad, estado_anterior, estado_nuevo,
   fecha, observacion, dni_responsable, dni_objetivo, datos) VALUES
 ('PRESTAMO', 2, 'ACTIVO', 'ACTIVO', @entrega + INTERVAL 7 MINUTE,
  'Solicitud #2 aprobada. Detalle #2: se amplió el plazo un día.',
  '99000032', '99000002', JSON_OBJECT('evento', 'AMPLIACION_PLAZO',
    'id_detalle', 2, 'id_solicitud', 2,
-   'fecha_limite_anterior', DATE_FORMAT(@entrega + INTERVAL 7 DAY, '%Y-%m-%dT%H:%i:%s'),
-   'fecha_limite_nueva', DATE_FORMAT(@entrega + INTERVAL 8 DAY, '%Y-%m-%dT%H:%i:%s')));
+   'fecha_limite_anterior', DATE_FORMAT(@limite_libro, '%Y-%m-%dT%H:%i:%s'),
+   'fecha_limite_nueva', DATE_FORMAT(@limite_libro_ampliado, '%Y-%m-%dT%H:%i:%s')));
+
+-- Si se carga fuera de horario, registrar los vencimientos reales de los prestamos por horas.
+-- No se simulan nuevas sanciones: se mantienen los tres casos de sancion originales.
+INSERT INTO historial_estado (entidad, id_entidad, estado_anterior, estado_nuevo, fecha, observacion, dni_responsable)
+SELECT 'PRESTAMO', 3, 'ACTIVO', 'VENCIDO', @limite_8h, 'Plazo de devolución vencido.', NULL
+WHERE @estado_8h = 'VENCIDO'
+UNION ALL
+SELECT 'PRESTAMO', 6, 'ACTIVO', 'VENCIDO', @limite_3h, 'Plazo de devolución vencido.', NULL
+WHERE @estado_3h = 'VENCIDO'
+UNION ALL
+SELECT 'PRESTAMO', 9, 'PARCIALMENTE_DEVUELTO', 'VENCIDO', @limite_3h, 'Plazo de devolución vencido del bien pendiente.', NULL
+WHERE @estado_parcial = 'VENCIDO';
+
+-- Dos jornadas anteriores de atencion, para el historial de estudiantes.
+SET @dia_hist_est_1 = @dia_atencion - INTERVAL 14 DAY;
+SET @dia_hist_est_2 = @dia_atencion - INTERVAL 7 DAY;
+
+-- Seis prestamos finalizados: dos por estudiante, con devoluciones a tiempo.
+-- Las horas se almacenan en UTC (hora de Lima + 5 horas).
+INSERT INTO prestamo (id_prestamo, dni_persona, dni_encargado, tipo_prestamo, fecha_solicitud, fecha_entrega, estado, observaciones) VALUES
+(10, '99000001', '99000025', 'INDIVIDUAL', TIMESTAMP(@dia_hist_est_1, '13:55:00') - INTERVAL 5 MINUTE, TIMESTAMP(@dia_hist_est_1, '13:55:00'), 'DEVUELTO', 'Uso recreativo de la mesa de ping pong.'),
+(11, '99000002', '99000032', 'INDIVIDUAL', TIMESTAMP(@dia_hist_est_1, '14:30:00') - INTERVAL 5 MINUTE, TIMESTAMP(@dia_hist_est_1, '14:30:00'), 'DEVUELTO', 'Préstamo de ajedrez para la sala de estudio.'),
+(12, '99000012', '99000025', 'INDIVIDUAL', TIMESTAMP(@dia_hist_est_1, '15:15:00') - INTERVAL 5 MINUTE, TIMESTAMP(@dia_hist_est_1, '15:15:00'), 'DEVUELTO', 'Uso de una computadora para una práctica académica.'),
+(13, '99000001', '99000032', 'INDIVIDUAL', TIMESTAMP(@dia_hist_est_2, '15:00:00') - INTERVAL 5 MINUTE, TIMESTAMP(@dia_hist_est_2, '15:00:00'), 'DEVUELTO', 'Préstamo de ajedrez para una actividad recreativa.'),
+(14, '99000002', '99000025', 'INDIVIDUAL', TIMESTAMP(@dia_hist_est_2, '17:00:00') - INTERVAL 5 MINUTE, TIMESTAMP(@dia_hist_est_2, '17:00:00'), 'DEVUELTO', 'Préstamo de un balón de básquet.'),
+(15, '99000012', '99000032', 'INDIVIDUAL', TIMESTAMP(@dia_hist_est_2, '16:15:00') - INTERVAL 5 MINUTE, TIMESTAMP(@dia_hist_est_2, '16:15:00'), 'DEVUELTO', 'Préstamo de un cable HDMI para una exposición.');
+
+INSERT INTO detalle_prestamo (id_detalle, id_prestamo, id_bien, id_politica, fecha_limite_devolucion, condicion_entrega, fecha_devolucion, dni_encargado_devolucion, condicion_devolucion, observaciones_devolucion) VALUES
+(12, 10, 6, 136, TIMESTAMP(@dia_hist_est_1, '16:55:00'), 'BUENO', TIMESTAMP(@dia_hist_est_1, '15:30:00'), '99000032', 'BUENO', 'Bien devuelto a tiempo y en buen estado.'),
+(13, 11, 10, 142, TIMESTAMP(@dia_hist_est_1, '17:30:00'), 'BUENO', TIMESTAMP(@dia_hist_est_1, '16:00:00'), '99000025', 'BUENO', 'Bien devuelto a tiempo y en buen estado.'),
+(14, 12, 16, 130, TIMESTAMP(@dia_hist_est_1, '21:00:00'), 'BUENO', TIMESTAMP(@dia_hist_est_1, '17:45:00'), '99000032', 'BUENO', 'Bien devuelto a tiempo y en buen estado.'),
+(15, 13, 10, 142, TIMESTAMP(@dia_hist_est_2, '18:00:00'), 'BUENO', TIMESTAMP(@dia_hist_est_2, '16:45:00'), '99000025', 'BUENO', 'Bien devuelto a tiempo y en buen estado.'),
+(16, 14, 25, 136, TIMESTAMP(@dia_hist_est_2, '20:00:00'), 'BUENO', TIMESTAMP(@dia_hist_est_2, '18:30:00'), '99000032', 'BUENO', 'Bien devuelto a tiempo y en buen estado.'),
+(17, 15, 18, 145, TIMESTAMP(@dia_hist_est_2, '20:15:00'), 'BUENO', TIMESTAMP(@dia_hist_est_2, '18:15:00'), '99000025', 'BUENO', 'Bien devuelto a tiempo y en buen estado.');
+
+-- Historial de entrega, cambio de estado del bien, devolucion y cierre.
+-- Se conserva la trazabilidad por persona, prestamo, detalle y bien.
+INSERT INTO historial_estado (entidad, id_entidad, estado_anterior, estado_nuevo,
+  fecha, observacion, dni_responsable, dni_objetivo, datos)
+SELECT 'PRESTAMO', p.id_prestamo, NULL, 'ACTIVO', p.fecha_entrega,
+       'Entrega registrada.', p.dni_encargado, p.dni_persona, NULL
+FROM prestamo p WHERE p.id_prestamo BETWEEN 10 AND 15
+UNION ALL
+SELECT 'BIEN_MATERIAL', d.id_bien, 'DISPONIBLE', 'PRESTADO', p.fecha_entrega,
+       CONCAT('Entrega en préstamo #', p.id_prestamo, '.'), p.dni_encargado, p.dni_persona,
+       JSON_OBJECT('evento', 'ENTREGA', 'id_prestamo', p.id_prestamo, 'id_detalle', d.id_detalle)
+FROM prestamo p JOIN detalle_prestamo d ON d.id_prestamo = p.id_prestamo
+WHERE p.id_prestamo BETWEEN 10 AND 15
+UNION ALL
+SELECT 'BIEN_MATERIAL', d.id_bien, 'PRESTADO', 'DISPONIBLE', d.fecha_devolucion,
+       d.observaciones_devolucion, d.dni_encargado_devolucion, p.dni_persona,
+       JSON_OBJECT('evento', 'DEVOLUCION', 'id_prestamo', p.id_prestamo,
+                   'id_detalle', d.id_detalle,
+                   'fecha_devolucion', DATE_FORMAT(d.fecha_devolucion, '%Y-%m-%dT%H:%i:%s'))
+FROM prestamo p JOIN detalle_prestamo d ON d.id_prestamo = p.id_prestamo
+WHERE p.id_prestamo BETWEEN 10 AND 15
+UNION ALL
+SELECT 'PRESTAMO', p.id_prestamo, 'ACTIVO', 'DEVUELTO', d.fecha_devolucion,
+       'Devolución completa.', d.dni_encargado_devolucion, p.dni_persona, NULL
+FROM prestamo p JOIN detalle_prestamo d ON d.id_prestamo = p.id_prestamo
+WHERE p.id_prestamo BETWEEN 10 AND 15;
 
 COMMIT;
 
--- 9. CONSULTAS DE CONTROL (solo lectura).
+-- 9. CONSULTAS DE CONTROL (solo lectura)
+-- Resultado esperado inmediatamente despues de la carga:
+-- categorias=7, recursos=20, articulos=30, disponibles=20, prestados=9, reservados=1.
+-- En horario, si los plazos por horas siguen vigentes: 5 activos, 2 vencidos,
+-- 1 parcial y 7 devueltos (15 prestamos en total). Fuera del horario, los prestamos por horas ya
+-- vencidos se contabilizan como VENCIDO.
 SELECT
     (SELECT COUNT(*) FROM estudiante) AS estudiantes,
     (SELECT COUNT(*) FROM docente) AS docentes,
     (SELECT COUNT(*) FROM administrativo) AS administrativos,
     (SELECT COUNT(*) FROM persona) AS personas,
     (SELECT COUNT(*) FROM usuario_sistema) AS cuentas,
+    (SELECT COUNT(*) FROM categoria_recurso) AS categorias,
     (SELECT COUNT(*) FROM recurso) AS tipos_recurso,
     (SELECT COUNT(*) FROM bien_material) AS articulos,
+    (SELECT COUNT(*) FROM bien_material WHERE estado='DISPONIBLE') AS articulos_disponibles,
     (SELECT COUNT(*) FROM bien_material WHERE estado='PRESTADO') AS articulos_prestados,
+    (SELECT COUNT(*) FROM bien_material WHERE estado='RESERVADO') AS articulos_reservados,
     (SELECT COUNT(*) FROM prestamo WHERE estado='ACTIVO') AS prestamos_activos,
     (SELECT COUNT(*) FROM prestamo WHERE estado='VENCIDO') AS prestamos_vencidos,
     (SELECT COUNT(*) FROM prestamo WHERE estado='PARCIALMENTE_DEVUELTO') AS prestamos_parciales,
+    (SELECT COUNT(*) FROM prestamo WHERE estado='DEVUELTO') AS prestamos_devueltos,
     (SELECT COUNT(*) FROM sancion WHERE estado='ACTIVA') AS sanciones_activas;
+
+SELECT estado, COUNT(*) AS cantidad FROM prestamo GROUP BY estado;
+
+-- Prestamos activos: 1, 2, 4 y los casos 3 y 6 si sus plazos siguen vigentes.
+SELECT p.id_prestamo, p.tipo_prestamo, p.estado, pe.nombres, pe.apellidos,
+       p.fecha_entrega
+FROM prestamo p JOIN persona pe ON pe.dni=p.dni_persona
+WHERE p.estado='ACTIVO'
+ORDER BY p.id_prestamo;
 
 SELECT r.nombre, b.codigo_inventario, b.estado, b.ubicacion
 FROM bien_material b JOIN recurso r ON r.id_recurso=b.id_recurso
 ORDER BY b.id_bien;
 
--- Los nueve bienes prestados deben aparecer en este resultado (requisito minimo: cinco).
+-- Los nueve bienes prestados deben aparecer en este resultado.
 SELECT p.id_prestamo, p.tipo_prestamo, p.estado, pe.nombres, pe.apellidos, r.nombre,
        b.codigo_inventario, d.fecha_limite_devolucion
 FROM detalle_prestamo d
@@ -793,7 +903,7 @@ WHERE d.fecha_devolucion IS NULL AND d.fecha_regularizacion IS NULL
   AND b.estado='PRESTADO' AND p.estado IN ('ACTIVO','VENCIDO','PARCIALMENTE_DEVUELTO')
 ORDER BY p.id_prestamo, d.id_detalle;
 
--- Otros participantes adicionales de los prestamos grupales.
+-- Participantes adicionales de los prestamos grupales.
 SELECT p.id_prestamo, p.tipo_prestamo, pe.nombres, pe.apellidos,
        CASE WHEN e.dni IS NOT NULL THEN 'ESTUDIANTE'
             WHEN doc.dni IS NOT NULL THEN 'DOCENTE' ELSE 'ADMINISTRATIVO' END AS tipo_persona
@@ -812,12 +922,20 @@ LEFT JOIN detalle_prestamo d ON d.id_bien=b.id_bien
 WHERE (b.estado='PRESTADO' AND d.id_detalle IS NULL)
    OR (b.estado<>'PRESTADO' AND d.id_detalle IS NOT NULL);
 
--- Verificar que las reservas asignadas corresponden al recurso: cero filas.
+-- Reservas asignadas al recurso incorrecto: cero filas.
 SELECT dr.id_detalle_reserva
 FROM detalle_reserva dr JOIN bien_material b ON b.id_bien=dr.id_bien
 WHERE dr.id_recurso<>b.id_recurso;
 
--- Verificacion de los roles y nombres de usuario de prueba.
+-- Politicas de prestamo de categoria incorrecta: cero filas.
+SELECT d.id_detalle, r.id_categoria AS categoria_recurso, pp.id_categoria AS categoria_politica
+FROM detalle_prestamo d
+JOIN bien_material b ON b.id_bien=d.id_bien
+JOIN recurso r ON r.id_recurso=b.id_recurso
+JOIN politica_prestamo pp ON pp.id_politica=d.id_politica
+WHERE r.id_categoria<>pp.id_categoria;
+
+-- Verificacion de los roles y nombres de usuario.
 SELECT rol, COUNT(*) AS cuentas FROM usuario_sistema GROUP BY rol ORDER BY rol;
 SELECT p.nombres, p.apellidos, u.nombre_usuario, u.rol
 FROM usuario_sistema u JOIN persona p ON p.dni=u.dni_persona
@@ -826,7 +944,39 @@ SELECT COUNT(*) AS usuarios_distintos_del_correo
 FROM usuario_sistema u JOIN persona p ON p.dni=u.dni_persona
 WHERE u.nombre_usuario<>p.correo;
 
--- Operaciones registradas por Quisocala (administradora de prueba).
+-- Operaciones registradas por Quisocala.
 SELECT fecha, entidad, id_entidad, estado_anterior, estado_nuevo, observacion
 FROM historial_estado WHERE dni_responsable = '99000032'
 ORDER BY fecha, id_historial_estado;
+
+-- Comprobar horarios en Lima: las entregas y devoluciones deben devolver cero filas.
+SELECT 'ENTREGA' AS operacion, id_prestamo AS id, fecha_entrega - INTERVAL 5 HOUR AS fecha_lima
+FROM prestamo
+WHERE fecha_entrega IS NOT NULL AND (
+    WEEKDAY(fecha_entrega - INTERVAL 5 HOUR) >= 5
+    OR TIME(fecha_entrega - INTERVAL 5 HOUR) NOT BETWEEN '08:00:00' AND '16:00:00'
+)
+UNION ALL
+SELECT 'DEVOLUCION', id_detalle, fecha_devolucion - INTERVAL 5 HOUR
+FROM detalle_prestamo
+WHERE fecha_devolucion IS NOT NULL AND (
+    WEEKDAY(fecha_devolucion - INTERVAL 5 HOUR) >= 5
+    OR TIME(fecha_devolucion - INTERVAL 5 HOUR) NOT BETWEEN '08:00:00' AND '16:00:00'
+);
+
+
+-- Historial de los seis prestamos nuevos: deben aparecer seis filas, todas DEVUELTO.
+SELECT p.id_prestamo, p.dni_persona, CONCAT(pe.nombres, ' ', pe.apellidos) AS estudiante,
+       r.nombre AS recurso, b.codigo_inventario,
+       p.fecha_entrega - INTERVAL 5 HOUR AS entrega_lima,
+       d.fecha_limite_devolucion - INTERVAL 5 HOUR AS limite_lima,
+       d.fecha_devolucion - INTERVAL 5 HOUR AS devolucion_lima,
+       p.estado
+FROM prestamo p
+JOIN estudiante e ON e.dni = p.dni_persona
+JOIN persona pe ON pe.dni = p.dni_persona
+JOIN detalle_prestamo d ON d.id_prestamo = p.id_prestamo
+JOIN bien_material b ON b.id_bien = d.id_bien
+JOIN recurso r ON r.id_recurso = b.id_recurso
+WHERE p.id_prestamo BETWEEN 10 AND 15
+ORDER BY p.dni_persona, p.fecha_entrega;
