@@ -242,6 +242,8 @@ eventos AS (
         h.fecha,
         CASE
             WHEN h.entidad = 'BIEN_MATERIAL' THEN 'Estado del bien'
+            WHEN h.entidad = 'PERSONA' THEN 'Estado de la persona'
+            WHEN h.entidad = 'CUENTA' THEN 'Estado de la cuenta'
             WHEN h.entidad = 'RESERVA' THEN
                 IF(h.estado_anterior IS NULL AND h.estado_nuevo = 'EN_ESPERA',
                    'Reserva registrada', 'Estado de reserva')
@@ -401,6 +403,8 @@ SELECT
     CASE
         WHEN e.entidad = 'SANCION' THEN CONCAT('Sanción #', e.id_entidad)
         WHEN e.entidad = 'SOLICITUD_AMPLIACION' THEN CONCAT('Solicitud de ampliación #', e.id_entidad)
+        WHEN e.entidad = 'PERSONA' THEN CONCAT('DNI ', e.dni_objetivo)
+        WHEN e.entidad = 'CUENTA' THEN CONCAT('Cuenta #', e.id_entidad)
         WHEN p.id_prestamo IS NOT NULL THEN CONCAT('Préstamo #', p.id_prestamo,
             COALESCE(CONCAT(' / detalle #', d.id_detalle), ''))
         WHEN e.id_reserva IS NOT NULL THEN CONCAT('Reserva #', e.id_reserva)
@@ -492,7 +496,7 @@ JOIN persona per ON per.dni = sujeto.dni
 JOIN eventos e ON e.clave_evento = sujeto.clave_evento
 LEFT JOIN reporte_inventario b ON b.id_bien = e.id_bien
 LEFT JOIN persona reg ON reg.dni = e.dni_registrador
-ORDER BY e.fecha DESC, e.clave_evento;
+ORDER BY e.fecha DESC, e.id_historial_estado DESC, e.clave_evento;
 
 
 -- 11. Recursos. Una fila por recurso, incluso si no tiene bienes registrados.

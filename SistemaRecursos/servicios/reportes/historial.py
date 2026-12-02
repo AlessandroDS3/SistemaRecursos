@@ -342,9 +342,18 @@ def construir_cronologia_historial(datos):
                 dni_registrador=a.get('dni_resolucion'), registrado_por=a.get('resuelto_por'),
                 estado_nuevo=a['estado'], observacion=a.get('observacion_resolucion'))
     for h in datos.get('otros_eventos', ()):
-        agregar_evento_a_cronologia(h, h['fecha'], 'Estado de ' + h['entidad'].lower().replace('_', ' '),
-            f'{h["entidad"]} #{h["id_entidad"]}', entidad_estado=h['entidad'],
-            dni_registrador=h.get('dni_responsable'))
+        entidad = h['entidad']
+        if entidad == 'PERSONA':
+            evento, referencia = 'Estado de la persona', f'DNI {h["dni_objetivo"]}'
+        elif entidad == 'CUENTA':
+            evento, referencia = 'Estado de la cuenta', f'Cuenta #{h["id_entidad"]}'
+        else:
+            evento = 'Estado de ' + entidad.lower().replace('_', ' ')
+            referencia = f'{entidad} #{h["id_entidad"]}'
+        agregar_evento_a_cronologia(
+            h, h['fecha'], evento, referencia, entidad_estado=entidad,
+            dni_registrador=h.get('dni_responsable'),
+        )
 
     filas.sort(key=lambda fila: fila['fecha'] or datetime.min, reverse=True)
     prestamos = [

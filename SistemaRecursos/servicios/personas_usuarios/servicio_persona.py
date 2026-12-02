@@ -133,4 +133,9 @@ class ServicioAplicacionPersona:
                 operacion.cambiar_tipo_persona(anterior, persona, motivo_cambio_tipo, actor_cuenta['dni_persona'])
             else:
                 operacion.editar_persona(documento_anterior, persona)
+            if ficha_anterior.estado != persona.estado:
+                operacion.registrar_historial_estado(
+                    'PERSONA', None, ficha_anterior.estado, persona.estado, actor_cuenta['dni_persona'],
+                    '', dni_objetivo=persona.dni,
+                )
         return persona.dni

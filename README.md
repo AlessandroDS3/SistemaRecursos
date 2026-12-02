@@ -14,6 +14,8 @@ Aplicación web para la gestión de recursos, préstamos, reservas, devoluciones
 
 Abre y ejecuta el archivo `SistemaRecursos/sql/schema.sql` en MySQL Workbench. Este archivo crea la base de datos `prestamos_escuela` y sus tablas.
 
+Para habilitar la auditoría de cambios de estado en una base instalada anteriormente, selecciona el esquema que usa la aplicación en MySQL Workbench y ejecuta [actualizar_historial_personas.sql](SistemaRecursos/sql/actualizar_historial_personas.sql).
+
 ### 2. Instalación de dependencias
 
 Desde PowerShell, ingresa al directorio de la aplicación y crea el entorno virtual:

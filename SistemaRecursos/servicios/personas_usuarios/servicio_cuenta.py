@@ -227,3 +227,8 @@ class ServicioAplicacionCuenta:
             operacion.actualizar_cuenta(actual['id_usuario'], cambios)
             if any(actual[campo] != nueva[campo] for campo in ('rol', 'estado_cuenta')):
                 operacion.cerrar_sesiones_de_cuenta(actual['id_usuario'])
+            if actual['estado_cuenta'] != nueva['estado_cuenta']:
+                operacion.registrar_historial_estado(
+                    'CUENTA', actual['id_usuario'], actual['estado_cuenta'], nueva['estado_cuenta'],
+                    cuenta['dni_persona'], '', dni_objetivo=actual['dni_persona'],
+                )

@@ -266,5 +266,5 @@ class RepositorioHistorialSQL(RepositorioSQL):
                     FROM historial_estado h LEFT JOIN persona reg ON reg.dni=h.dni_responsable
                     WHERE (h.dni_responsable=%s OR h.dni_objetivo=%s)
                     AND h.entidad NOT IN ('PRESTAMO','RESERVA','SANCION','RECTIFICACION_DEVOLUCION','INCIDENCIA_HISTORICA')
-                    ORDER BY h.fecha,h.id_historial_estado""", (valor, valor))
+                    ORDER BY h.fecha DESC,h.id_historial_estado DESC""", (valor, valor))
         return resultado
