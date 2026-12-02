@@ -1,4 +1,4 @@
-from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
 from dominio.compartido.validacion import convertir_fecha_local_de_lima_a_utc, validar_entero
 from dominio.gestion_prestamos.reserva import AccionReserva, ESTADOS_POR_ACCION, ESTADOS_RESERVA
 from presentacion.seguridad import requiere_permiso
@@ -17,6 +17,7 @@ class ControladorReserva:
         self.blueprint.add_url_rule(
             '/nueva', 'registrar_reserva', self.registrar_reserva, methods=['GET', 'POST']
         )
+        self.blueprint.add_url_rule('/participantes', 'buscar_participantes', self.buscar_participantes)
         self.blueprint.add_url_rule(
             '/<int:identificador>', 'consultar_reserva', self.consultar_reserva
         )
@@ -34,6 +35,10 @@ class ControladorReserva:
     @staticmethod
     def _proporcionar_estados_de_reserva():
         return dict(estados_reserva=ESTADOS_RESERVA, estados_por_accion=ESTADOS_POR_ACCION)
+
+    @requiere_permiso('RESERVAS_PROPIAS_GESTIONAR')
+    def buscar_participantes(self):
+        return jsonify(self.servicio.buscar_participantes(g.usuario.dni, request.args.get('q', '')))
 
     @requiere_permiso('RESERVAS_PROPIAS_GESTIONAR', 'PRESTAMOS_GESTIONAR')
     def consultar_reservas(self):

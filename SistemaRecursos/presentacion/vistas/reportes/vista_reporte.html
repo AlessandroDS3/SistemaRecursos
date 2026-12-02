@@ -27,7 +27,6 @@
     </div>
   </div>
   {{ selector_reporte(reportes, filtro.tipo) }}
-  <p class="suave descripcion-reporte">{{ reporte.descripcion }}</p>
   <form class="filtros filtros-bloque" method="get">
     <input type="hidden" name="tipo" value="{{ filtro.tipo }}">
     <div class="rejilla filtros-reportes">
@@ -67,9 +66,6 @@
       </label>
       {% endif %}
     </div>
-    {% if reporte.fecha %}
-      <p class="suave">Fechas de {{ reporte.fecha }}. Se incluyen ambos días.</p>
-    {% endif %}
     <div class="acciones">
       <button>Consultar reporte</button>
       <a href="{{ url_for('reportes.consultar_reportes',tipo=filtro.tipo) }}">Limpiar filtros</a>
@@ -87,7 +83,6 @@
           <a class="boton secundario" href="{{ url_for('reportes.exportar_reportes_csv', **parametros) }}">Descargar CSV</a>
           <a class="boton secundario" href="{{ url_for('reportes.exportar_reportes_pdf', **parametros) }}">Descargar PDF</a>
         </div>
-        <p class="suave">Ambas descargas respetan los filtros aplicados.</p>
       </div>
     </div>
     <div class="tabla tabla-teclado" role="region" aria-labelledby="titulo-resultados">
@@ -149,7 +144,7 @@
             </tr>
           {% else %}
             <tr>
-              <td colspan="{{ columnas|length }}">No se encontraron registros. Ajusta los filtros para ampliar la búsqueda.</td>
+              <td colspan="{{ columnas|length }}">No se encontraron registros.</td>
             </tr>
           {% endfor %}
         </tbody>

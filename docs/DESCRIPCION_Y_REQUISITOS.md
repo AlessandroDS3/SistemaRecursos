@@ -490,18 +490,39 @@ La siguiente propuesta organiza las actividades de los cuatro integrantes a part
 
 | Integrante | Módulo principal | Actividades |
 | --- | --- | --- |
-| Claudia | Catálogo e inventario | Implementar la gestión de categorías, recursos y bienes. Incorporar la identificación de las unidades físicas, la consulta de disponibilidad y el registro de sus cambios de estado. |
-| Diego | Personas y usuarios | Implementar el registro y la edición de personas, la gestión y activación de cuentas, el inicio de sesión y la comprobación de permisos por rol. |
-| Álvaro | Préstamos y devoluciones | Implementar los préstamos individuales y grupales, el cálculo del vencimiento por bien y las devoluciones totales y parciales. Actualizar el estado del préstamo según los bienes pendientes. |
-| Fernando | Reservas | Implementar el registro y la consulta de reservas, su preparación, la asignación de bienes y la entrega vinculada con el préstamo. Liberar los bienes preparados cuando la reserva se cierre sin entrega. |
+| Claudia | Catálogo e inventario | Organizar los recursos del catálogo por categoría y registrar cada bien físico con un código de inventario único. Mostrar la disponibilidad de cada recurso y registrar los cambios de estado de cada bien. |
+| Diego | Personas y usuarios | Registrar y actualizar los datos de las personas. Gestionar las cuentas de usuario y su activación, habilitar el inicio de sesión y verificar los permisos del rol en cada operación. |
+| Álvaro | Préstamos y devoluciones | Registrar préstamos individuales y grupales al confirmar la entrega. Calcular la fecha límite de devolución de cada bien. Admitir devoluciones totales y parciales y actualizar el estado del préstamo según los bienes pendientes. |
+| Fernando | Reservas | Registrar y consultar reservas por recurso y cantidad. Asignar los bienes al preparar la reserva y vincularla con el préstamo al confirmar la entrega. Liberar los bienes asignados si la reserva se cierra sin entrega. |
 
-## 9.3. Tercera unidad. Reportes, sanciones y ampliaciones
+## 9.3. Tercera unidad. Reportes, sanciones, ampliaciones y ajustes a los módulos existentes
 
-Tras el retiro de Álvaro y Fernando del proyecto, Diego y Claudia fueron los únicos integrantes de la tercera unidad. Compartieron por igual la implementación de **reportes y sanciones** y se distribuyeron las **ampliaciones** y los ajustes a los módulos existentes.
+Tras el retiro de Álvaro y Fernando, Claudia y Diego compartieron por igual el desarrollo de los módulos de reportes y sanciones en la tercera unidad. También implementaron las ampliaciones del plazo de devolución e integraron estas funciones con los módulos de la segunda unidad. El módulo de reportes reunió ocho reportes generales y dos historiales, con filtros de consulta, gráficos en los reportes y descargas en CSV y PDF.
 
-| Actividad | Diego | Claudia |
-| --- | --- | --- |
-| **Reportes** | Desarrollar los reportes e historiales por persona, aplicar los permisos de consulta e incorporar los filtros y las exportaciones en CSV y PDF. | Desarrollar los reportes de inventario y el historial por bien, con filtros y exportaciones en CSV y PDF. |
-| **Sanciones** | Implementar las sanciones por retraso, la revisión de su cumplimiento y el bloqueo de nuevas reservas o entregas cuando un integrante tiene una sanción activa. | Implementar la evaluación de daños y pérdidas y el registro de su regularización por reparación, recuperación o reposición, según corresponda. |
-| **Ampliaciones** | Implementar el registro de solicitudes por bien, su aprobación o rechazo y la ampliación directa. Registrar el motivo cuando una solicitud pendiente deje de proceder. | Implementar el cálculo de la nueva fecha límite según la política aplicada y el calendario de atención. Comprobar que queden suficientes bienes para atender las reservas en espera antes de conceder la ampliación. |
-| **Ajustes a módulos existentes** | Vincular los historiales con las fichas de las personas. Ajustar préstamos y devoluciones para actualizar la fecha límite al aprobar una ampliación y rechazar solicitudes pendientes cuando cambie la situación del bien. | Integrar los cambios de estado por daño o pérdida con el inventario y conservar el historial del bien original cuando se reponga. Ajustar el cupo para contar una sola vez las unidades que pasan de una reserva al préstamo. |
+El módulo de sanciones permitió registrar faltas por retraso, daño, pérdida, salida no autorizada y falta de custodia. Incluyó la evaluación de la gravedad, el registro de la regularización y el seguimiento de cada sanción hasta su cumplimiento, levantamiento o anulación, según el caso y los permisos del operador.
+
+Los aportes individuales siguen el reparto propuesto para los seis reportes desarrollados en conjunto.
+
+### Claudia
+
+Desarrollé el reporte de **Inventario** para consultar qué bienes tenía la escuela, dónde estaban y en qué estado se encontraban. La consulta permitía localizar una unidad por su código de inventario o número de serie, así como filtrar el listado por categoría, ubicación y estado. Así se podía revisar, por ejemplo, cuántos bienes de una categoría estaban disponibles o en mantenimiento. También incorporé el **Historial por bien** para seguir lo que había ocurrido con una unidad concreta desde su ficha. Allí se podían consultar sus préstamos, devoluciones, reservas, cambios de estado y movimientos de mantenimiento.
+
+En el reporte de **Reservas** incluí los recursos solicitados, la fecha de solicitud, la fecha prevista de retiro y el estado de la reserva. Los filtros por periodo y estado permitían revisar, por ejemplo, qué unidades se habían solicitado en una semana y cuáles seguían pendientes. En **Devoluciones y cumplimiento** comparé la fecha límite de cada bien con la fecha en que se recibió. Esto permitía saber qué devoluciones se hicieron a tiempo, cuánto se retrasaron las demás y en qué condición se recibió cada bien.
+
+En **Daños y pérdidas** incluí la fecha de la incidencia, el bien afectado, la observación registrada y la persona que anotó el hecho. La consulta conservaba la incidencia aunque el bien se hubiera recuperado después. Los reportes se podían descargar en CSV o PDF con los filtros aplicados. En el historial por bien, el CSV contenía la cronología de los movimientos y el PDF reunía el historial completo de la unidad.
+
+En sanciones, implementé la evaluación de los bienes devueltos con daños y el registro de las pérdidas confirmadas. En caso de daño, el encargado podía indicar si era atribuible al usuario o si todavía faltaba determinarlo. También incorporé el registro de la reparación, la recuperación o la reposición, según el caso, y vinculé esas operaciones con el inventario. Si se entregaba un reemplazo, se registraba como una unidad con su propio código y se conservaban los préstamos y las incidencias del bien original.
+
+Para las ampliaciones, implementé el cálculo de la nueva fecha límite a partir del plazo de cada bien, la política de préstamo y el calendario de atención. También incorporé la comprobación de disponibilidad. Por ejemplo, si las unidades disponibles eran insuficientes para cubrir las reservas en espera del mismo recurso, el sistema impedía ampliar el préstamo. Ajusté además el cálculo del cupo en las entregas de reservas. Si un grupo retiraba dos bienes reservados, esas dos unidades seguían ocupando dos lugares en el cupo de cada integrante al convertirse la reserva en préstamo.
+
+### Diego
+
+Desarrollé el reporte de **Personas** para buscar a las personas registradas por DNI, nombre o correo y filtrar por tipo y estado. Desde cada ficha incorporé el acceso al **Historial por persona**. En la cronología se podía identificar si la persona había solicitado un préstamo, participado en uno grupal o intervenido como parte del personal, por ejemplo, al recibir una devolución o resolver una ampliación. También configuré el acceso a **Mi historial** para que cada usuario pudiera consultar y descargar los préstamos en los que figuraba como solicitante o participante.
+
+En el reporte de **Préstamos** incluí el solicitante, los participantes, los bienes entregados y la fecha límite de cada unidad. La consulta permitía filtrar por periodo, estado y tipo de préstamo. Esto servía para revisar un préstamo grupal con devolución parcial y ver qué bienes se habían recibido y cuáles seguían pendientes. En **Bienes vencidos** mostré los bienes que seguían pendientes después de su fecha límite y el tiempo de retraso al momento de la consulta. El gráfico permitía ver cuántos bienes correspondían a cada intervalo de atraso.
+
+Desarrollé también el reporte de **Sanciones** para consultar la causa, la gravedad, el estado y las fechas de aplicación, regularización y cierre, cuando correspondían. El personal podía filtrar las sanciones por periodo y estado, revisar los resultados y descargarlos en CSV o PDF con los filtros aplicados.
+
+En el módulo de sanciones, implementé la revisión de los bienes que seguían pendientes después del vencimiento. Cuando correspondía, el sistema aplicaba una sanción leve por retraso y conservaba el registro y el periodo de la sanción si el caso ya se había procesado. También incorporé la revisión del cumplimiento una vez vencido el periodo de sanción y registrada la regularización. En los préstamos y reservas grupales, la comprobación incluía al solicitante y a los demás participantes. Si alguno tenía una sanción activa, se bloqueaba la nueva reserva o entrega. La devolución del bien seguía disponible para regularizar el pendiente.
+
+Para las ampliaciones, incorporé la opción de solicitar tiempo adicional desde el detalle de cada bien. El personal autorizado podía revisar la solicitud, aprobarla o rechazarla indicando el motivo. También podía conceder una ampliación directa cuando el bien cumplía las condiciones y carecía de una solicitud pendiente. Mientras se resolvía una solicitud, seguía vigente la fecha original. Al concederla, el sistema guardaba la nueva fecha límite para ese bien. Ajusté los flujos de préstamos y devoluciones para que el sistema rechazara la solicitud con un motivo registrado si el bien vencía, se devolvía, se regularizaba, se declaraba perdido o ya se había ampliado.

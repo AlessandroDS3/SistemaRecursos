@@ -121,10 +121,22 @@
       </label>
       {{ campo_de_formulario('fecha_requerida','Fecha requerida de retiro (hora de Lima)',tipo='datetime-local',requerido=true) }}
     </div>
-    <label data-participantes-reserva {% if tipo_reserva != 'GRUPAL' %}hidden{% endif %}>DNI de los participantes, separados por comas
-      <input name="participantes" value="{{ participantes }}" maxlength="999" autocomplete="off">
+    <fieldset data-participantes-reserva {% if tipo_reserva != 'GRUPAL' %}hidden disabled{% endif %}>
+      <legend>Otros participantes</legend>
+      <label data-participantes-manual>DNI de los participantes, separados por comas
+        <input name="participantes" value="{{ participantes }}" maxlength="999" autocomplete="off" required>
+      </label>
+      <div class="busqueda-participantes-reserva" data-buscador-participantes
+           data-url="{{ url_for('reservas.buscar_participantes') }}" hidden>
+        <label for="buscar-participante-reserva">Buscar por DNI, nombre o apellido</label>
+        <input id="buscar-participante-reserva" type="search" maxlength="120" autocomplete="off"
+               placeholder="Escribe al menos 2 caracteres" aria-describedby="estado-busqueda-participantes">
+        <small id="estado-busqueda-participantes" role="status"></small>
+        <ul class="resultados-participantes-reserva" aria-label="Resultados de búsqueda" hidden></ul>
+        <ul class="participantes-elegidos-reserva" aria-label="Participantes agregados" hidden></ul>
+      </div>
       <small>Cada bien ocupa un cupo de cada participante, incluido el solicitante.</small>
-    </label>
+    </fieldset>
     <fieldset>
       <legend>Recursos solicitados</legend>
       <div data-lineas-reserva>

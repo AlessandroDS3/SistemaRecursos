@@ -72,6 +72,18 @@ class CierreMySQLTest(BaseMySQLTest):
                 dias_atencion,plazo_espera,plazo_retiro) VALUES(1,'00:00','23:59',127,2,24)""")
         self.servicios = crear_servicios(self.conexion)
 
+    def test_busca_participantes_por_dni_y_nombre_sin_incluir_al_solicitante(self):
+        servicio = self.servicios['reservas']
+        esperado = [dict(dni='20000002', nombre_completo='Diego Prueba')]
+        for termino in ('20000002', 'Diego', 'Prueba', 'prueba die', '200000'):
+            with self.subTest(termino=termino):
+                self.assertEqual(servicio.buscar_participantes('20000001', termino), esperado)
+        self.assertEqual(servicio.buscar_participantes('20000001', '%%'), [])
+        self.ejecutar_sql_de_prueba(
+            "UPDATE estudiante SET estado_matricula='NO_VIGENTE' WHERE dni='20000002'"
+        )
+        self.assertEqual(servicio.buscar_participantes('20000001', 'Diego'), [])
+
     # Utilidades
 
     def test_sql_exige_identificador_unico_del_bien(self):

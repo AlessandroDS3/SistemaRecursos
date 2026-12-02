@@ -34,6 +34,7 @@
                           action="{{ url_for('politicas.editar_politica_prestamo',identificador=p.id_politica) if p else url_for('politicas.registrar_politica_prestamo') }}"
                           class="formulario politica-celda" data-guardar-modificada>
                       {{ campo_oculto_csrf() }}
+                      <input type="hidden" name="_formulario" value="{{ 'editar-politica' if p else 'registrar-politica' }}">
                       <input type="hidden" name="id_categoria" value="{{ c.id_categoria }}">
                       <input type="hidden" name="tipo_persona" value="{{ tipo }}">
                       <input type="hidden" name="version" value="{{ p.get('version', '') }}">
@@ -50,8 +51,10 @@
                           </select>
                         </label>
                       </div>
-                      <input type="hidden" name="permite_salida" value="{{ '1' if p.get('permite_salida') else '0' }}">
-                      <a class="editar-politica-enlace" href="{{ url_for('politicas.editar_politica_prestamo',identificador=p.id_politica) if p else url_for('politicas.registrar_politica_prestamo',id_categoria=c.id_categoria,tipo_persona=tipo) }}">{{ 'Editar política' if p else 'Configurar política' }}</a>
+                      <label class="check">
+                        <input type="checkbox" name="permite_salida" value="1" {% if p.get('permite_salida') %}checked{% endif %}>
+                        <span>Permite salida de la institución<span class="solo-lectores"> para {{ tipo|lower }} en {{ c.nombre }}</span></span>
+                      </label>
                       <button class="secundario" data-guardar-cambios>Guardar</button>
                     </form>
                   </td>
@@ -82,25 +85,26 @@
         {{ selector_de_opciones('tipo_persona','Tipo de persona',tipos,politica.tipo_persona|default(tipo_seleccionado),formulario=formulario_politica) }}
         <label>
           Categoría
+          {% set categoria_actual = valor_formulario('id_categoria', politica.id_categoria|default(categoria_seleccionada), formulario_politica) %}
           <select name="id_categoria" required>
             {% for c in categorias %}
               <option value="{{ c.id_categoria }}"
-                      {% if c.id_categoria|string == (politica.id_categoria|string if politica else categoria_seleccionada) %}selected{% endif %}>{{ c.nombre }}
+                      {% if c.id_categoria|string == categoria_actual|string %}selected{% endif %}>{{ c.nombre }}
               </option>
             {% endfor %}
           </select>
         </label>
         {{ campo_de_formulario('plazo_maximo','Plazo máximo',politica.plazo_maximo,tipo='number',requerido=true,formulario=formulario_politica) }}
         {{ selector_de_opciones('unidad_plazo','Unidad',('HORAS','DIAS'),politica.unidad_plazo,formulario=formulario_politica) }}
-        {% if politica %}
+        {% set permite_salida = valor_formulario('permite_salida', '', formulario_politica) == '1'
+          if g.formulario_id == formulario_politica else politica.permite_salida %}
         <label class="check">
           <input name="permite_salida"
                  type="checkbox"
                  value="1"
-                 {% if politica.permite_salida %}checked{% endif %}>
+                 {% if permite_salida %}checked{% endif %}>
           Permite salida de la institución
         </label>
-        {% else %}<input type="hidden" name="permite_salida" value="0">{% endif %}
       </div>
       {% if politica %}<p class="suave">Los cambios de política se aplican a nuevas entregas.</p>{% endif %}
       <button>Guardar</button>

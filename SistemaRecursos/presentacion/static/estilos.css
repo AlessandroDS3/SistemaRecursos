@@ -1469,11 +1469,6 @@ img {
     max-width: 520px;
 }
 
-.descripcion-reporte {
-    max-width: 72ch;
-    color: var(--suave);
-}
-
 .tabla-reporte td {
     max-width: 300px;
 }
@@ -1509,11 +1504,6 @@ img {
     margin: 0;
 }
 
-.cabecera-resultados .suave {
-    margin-top: 6px;
-    text-align: right;
-}
-
 @media (max-width: 600px) {
     .cabecera.cabecera-resultados > div {
         flex-basis: 100%;
@@ -1529,10 +1519,6 @@ img {
         justify-content: center;
         padding-inline: 8px;
         text-align: center;
-    }
-
-    .cabecera-resultados .suave {
-        text-align: left;
     }
 }
 
@@ -2068,6 +2054,7 @@ img {
 .politicas-matriz .check {
     font-size: var(--letra-pequena);
     align-items: center;
+    justify-self: start;
     gap: 8px;
     margin: 0;
 }
@@ -2745,7 +2732,6 @@ html [hidden], body[hidden] {
 .buscador-politicas button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); padding: 0; min-height: 30px; width: 30px; border: 0; background: transparent; color: var(--suave); box-shadow: none; font-size: 20px; }
 .buscador-politicas button::after { display: none; }
 .buscador-politicas button[hidden] { display: none; }
-.editar-politica-enlace { font-size: 12px; justify-self: start; }
 
 /* ===== 15. Ajustes del lenguaje de píldoras ===== */
 

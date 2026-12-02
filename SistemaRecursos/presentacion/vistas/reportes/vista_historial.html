@@ -9,7 +9,6 @@
   <div class="cabecera">
     <div>
       <h1>{{ 'Mi historial de préstamos' if propio else reporte.titulo }}</h1>
-      {% if not propio %}<p class="suave">{{ reporte.descripcion }}</p>{% endif %}
     </div>
     {% if sujeto %}
     <div>
@@ -71,7 +70,6 @@
   </nav>
 
   <section id="cronologia" class="seccion-historial"><h2 id="titulo-cronologia">Cronología</h2>
-    <p class="suave">{{ 'Hora de Lima.' if propio else 'Eventos del más reciente al más antiguo, en hora de Lima.' }}</p>
     <div class="tabla panel tabla-cronologia tabla-teclado" role="region" aria-labelledby="titulo-cronologia"><table>
       <thead><tr><th scope="col">Evento y fecha</th><th scope="col">Referencia</th>{% if not propio and filtro.tipo == "historial_persona" %}<th scope="col">Intervención</th>{% endif %}<th scope="col">Resultado</th><th scope="col">Registrado por</th><th scope="col">Observación</th></tr></thead><tbody>
       {% for e in filas %}<tr>

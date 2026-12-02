@@ -27,6 +27,12 @@ class ServicioAplicacionReserva:
     def consultar_recursos_para_reserva(self, documento: str) -> list[dict]:
         return self.repositorio.consultar_recursos_para_reserva(validar_dni(documento))
 
+    def buscar_participantes(self, documento: str, termino: str) -> list[dict]:
+        termino = validar_texto(termino, 'Búsqueda', 120)
+        if len(termino) < 2:
+            return []
+        return self.repositorio.buscar_participantes(validar_dni(documento), termino)
+
     def contar_reservas_pendientes(self, documento: str | None = None) -> int:
         return self.repositorio.contar_reservas_pendientes(documento)
 

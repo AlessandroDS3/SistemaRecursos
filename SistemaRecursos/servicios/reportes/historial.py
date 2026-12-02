@@ -122,7 +122,7 @@ def construir_cronologia_historial(datos):
                 None,
                 (
                     f'Condición de entrega: {d["condicion_entrega"]}.',
-                    f'{etiqueta_plazo}: {plazo:%d/%m/%Y %H:%M} (Lima).',
+                    f'{etiqueta_plazo}: {plazo:%d/%m/%Y %H:%M}.',
                     d.get('observaciones_entrega'),
                     d.get('observaciones_prestamo'),
                 ),

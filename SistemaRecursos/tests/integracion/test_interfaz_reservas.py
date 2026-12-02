@@ -36,6 +36,7 @@ class InterfazReservasTest(unittest.TestCase):
             respuesta = self.cliente.post('/reservas/nueva', data=datos)
         reserva = registrar.call_args.args[0]
         self.assertEqual(reserva['recursos'], [(1, 2), (2, 3)])
+        self.assertEqual(reserva['participantes'], ['20000003'])
         self.assertEqual(reserva['fecha_requerida'], datetime(2026, 12, 1, 15))
         self.assertIs(reserva['acepta_condiciones'], True)
         html = respuesta.get_data(as_text=True)
@@ -47,6 +48,21 @@ class InterfazReservasTest(unittest.TestCase):
         self.assertIn('data-buscador-recurso',html)
         self.assertIn('Salida de la institución: permitida',html)
         self.assertNotIn('name="salida_solicitada"',html)
+
+    def test_usuario_puede_buscar_participantes_desde_la_reserva(self):
+        cliente = crear_cliente_con_sesion_simulada(self, self.app, crear_cuenta_de_prueba('USUARIO'))
+        personas = [dict(dni='20000002', nombre_completo='Diego Prueba')]
+        with patch.object(self.servicio.repositorio, 'buscar_participantes', return_value=personas) as buscar:
+            html = cliente.get('/reservas/nueva').get_data(as_text=True)
+            self.assertIn('Buscar por DNI, nombre o apellido', html)
+            self.assertIn('data-url="/reservas/participantes"', html)
+            self.assertEqual(cliente.get('/reservas/participantes?q=D').json, [])
+            buscar.assert_not_called()
+            respuesta = cliente.get('/reservas/participantes', query_string={'q': 'Prueba Diego'})
+            self.assertEqual(respuesta.json, personas)
+            buscar.assert_called_once_with('20000001', 'Prueba Diego')
+        sin_sesion = self.app.test_client().get('/reservas/participantes?q=Diego')
+        self.assertEqual(sin_sesion.status_code, 302)
 
     def test_ficha_agrupa_cantidades_y_conserva_ids_y_politica_aplicada(self):
         bien = self.reserva['bienes'][0]

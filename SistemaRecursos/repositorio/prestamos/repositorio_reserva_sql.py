@@ -14,7 +14,7 @@ from dominio.gestion_prestamos.reserva import (
 )
 from repositorio.base_datos.base_sql import RepositorioSQL
 from repositorio.recursos.repositorio_bien_material_sql import RepositorioBienMaterialSQL
-from repositorio.personas_usuarios.repositorio_persona_sql import CONSULTA_PARA_PRESTAMO
+from repositorio.personas_usuarios.repositorio_persona_sql import CONSULTA_PARA_PRESTAMO, PERSONAS_INSTITUCIONALES
 from repositorio.prestamos.repositorio_prestamo_sql import RepositorioPrestamoSQL
 
 MARCAS_PENDIENTES = ','.join(['%s'] * len(ESTADOS_PENDIENTES))
@@ -39,6 +39,26 @@ class RepositorioReservaSQL(RepositorioSQL):
             AND p.tipo_persona=%s AND p.vigente=TRUE
             LEFT JOIN configuracion_general c ON c.id_configuracion=1 ORDER BY r.nombre''',
             (persona['tipo'] if persona else None,),
+        )
+
+    def buscar_participantes(self, documento: str, termino: str) -> list[dict]:
+        patrones = [
+            '%' + palabra.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
+            for palabra in termino.split()
+        ]
+        coincidencias = ' AND '.join(
+            "(p.dni LIKE %s ESCAPE '!' OR CONCAT(p.nombres,' ',p.apellidos) LIKE %s ESCAPE '!')"
+            for _ in patrones
+        )
+        return self.consultar_sql(
+            f'''SELECT p.dni,CONCAT(p.nombres,' ',p.apellidos) AS nombre_completo
+            {PERSONAS_INSTITUCIONALES}
+            WHERE p.dni<>%s AND p.estado='ACTIVA'
+            AND (e.estado_matricula='VIGENTE' OR
+                (e.dni IS NULL AND (d.dni IS NOT NULL OR a.dni IS NOT NULL)))
+            AND {coincidencias}
+            ORDER BY p.dni=%s DESC,p.apellidos,p.nombres,p.dni LIMIT 20''',
+            (documento, *(valor for patron in patrones for valor in (patron, patron)), termino),
         )
 
     @property

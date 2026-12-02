@@ -300,7 +300,7 @@ class PantallasCierreTest(unittest.TestCase):
         self.assertIn('<button>Entregar y registrar préstamo</button>', preparada)
         self.assertNotIn('action="/reservas/6/entregar"', vencida)
 
-    def test_politicas_muestra_el_guardado_compartido_y_las_politicas_faltantes(self):
+    def test_politicas_muestra_el_permiso_de_salida_en_cada_celda(self):
         cliente = self.crear_cliente_para_rol('ADMINISTRADOR')
         politicas = self.servicios['politicas']
         politica = dict(id_politica=1, id_categoria=1, tipo_persona='ESTUDIANTE',
@@ -320,9 +320,48 @@ class PantallasCierreTest(unittest.TestCase):
         self.assertEqual(html.count('<button type="submit" form="configuracion-general">'), 1)
         self.assertIn('action="/politicas/1/editar"', html)
         self.assertIn('action="/politicas/nueva"', html)
-        self.assertIn('name="permite_salida" value="1"', html)
-        self.assertNotIn('Permite salida de la institución', html)
+        self.assertEqual(html.count('type="checkbox" name="permite_salida"'), 3)
+        self.assertEqual(html.count('Permite salida de la institución'), 3)
+        self.assertEqual(html.count('name="permite_salida" value="1" checked'), 1)
+        self.assertNotIn('Editar política', html)
+        self.assertNotIn('Configurar política', html)
         self.assertIn('Cómo se calculan los plazos', html)
+
+    def test_politicas_guarda_la_casilla_al_crear_o_editar(self):
+        cliente = self.crear_cliente_para_rol('ADMINISTRADOR')
+        politicas = self.servicios['politicas']
+        casos = (
+            ('/politicas/nueva', 'registrar_politica_prestamo', 'registrar-politica'),
+            ('/politicas/1/editar', 'editar_politica_prestamo', 'editar-politica'),
+        )
+        for ruta, operacion, formulario in casos:
+            for marcado in (True, False):
+                with self.subTest(ruta=ruta, marcado=marcado), patch.object(politicas, operacion) as guardar:
+                    datos = dict(csrf_token='token', version='v', id_categoria='1', tipo_persona='ESTUDIANTE',
+                                 plazo_maximo='3', unidad_plazo='DIAS', _formulario=formulario)
+                    if marcado:
+                        datos['permite_salida'] = '1'
+                    respuesta = cliente.post(ruta, data=datos)
+                    self.assertEqual((respuesta.status_code, respuesta.location), (302, '/politicas'))
+                    guardar.assert_called_once()
+                    self.assertIs(guardar.call_args.args[-2]['permite_salida'], marcado)
+
+    def test_politicas_conserva_la_casilla_desmarcada_tras_un_error(self):
+        cliente = self.crear_cliente_para_rol('ADMINISTRADOR')
+        politicas = self.servicios['politicas']
+        politica = dict(id_politica=1, id_categoria=1, tipo_persona='ESTUDIANTE',
+                        plazo_maximo=3, unidad_plazo='DIAS', permite_salida=True)
+        with patch.object(self.servicios['recursos'], 'consultar_categorias',
+                          return_value=[dict(id_categoria=1, nombre='Equipos')]), \
+                patch.object(politicas, 'consultar_politica_prestamo', return_value=(politica, 'v')), \
+                patch.object(politicas, 'editar_politica_prestamo', side_effect=ValueError('Plazo inválido.')):
+            respuesta = cliente.post('/politicas/1/editar', data=dict(
+                csrf_token='token', version='v', id_categoria='1', tipo_persona='ESTUDIANTE',
+                plazo_maximo='0', unidad_plazo='DIAS', _formulario='editar-politica',
+            ))
+        html = respuesta.get_data(as_text=True)
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertRegex(html, r'<input name="permite_salida"\s+type="checkbox"\s+value="1"\s*>')
 
 
 if __name__ == '__main__':

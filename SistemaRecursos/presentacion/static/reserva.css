@@ -11,6 +11,34 @@
 [data-linea-reserva] + [data-linea-reserva] { margin-top: 14px; }
 [data-texto-condiciones-reserva] { margin: 6px 0; }
 [data-cantidad-reserva] { margin-left: 12px; }
+.busqueda-participantes-reserva { display: grid; gap: 6px; margin-bottom: 8px; }
+.busqueda-participantes-reserva [role="status"]:empty { display: none; }
+.resultados-participantes-reserva, .participantes-elegidos-reserva {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.resultados-participantes-reserva { max-height: 220px; overflow-y: auto; }
+.resultados-participantes-reserva button {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+    background: transparent;
+    color: var(--texto);
+    border: 0;
+    box-shadow: none;
+}
+.resultados-participantes-reserva button:hover, .resultados-participantes-reserva button:focus-visible {
+    background: var(--fondo-hover);
+}
+.participantes-elegidos-reserva li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 5px 0;
+}
 .bien-asignado-reserva + .bien-asignado-reserva { margin-top: 10px; }
 .acciones-reserva { margin: 16px 0; }
 @media (max-width: 800px) { .filtros-reservas { grid-template-columns: repeat(2,minmax(0,1fr)); } .filtros-reservas .acciones { grid-column: 1 / -1; } }
